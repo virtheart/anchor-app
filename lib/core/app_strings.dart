@@ -751,4 +751,439 @@ class AppStrings {
       _zh ? '已改为按月付费，下次续费 \$4.99' : r'Now billed monthly at $4.99';
   String get planSwitchedToAnnual =>
       _zh ? '已改为按年付费，下次续费 \$39.99' : r'Now billed yearly at $39.99';
+
+  // ── D · Inbox & Projects ───────────────────────────────────────────────────
+  // 任务标题按 key 翻译；项目名是用户数据，示例项目名恰好就是英文原名，
+  // 所以 [inboxProjectName] 命中表就翻译、不命中（用户新建的项目）原样返回。
+
+  String get inboxThisWeek => _zh ? '本周' : 'THIS WEEK';
+  String get inboxSomeday => _zh ? '以后再说' : 'SOMEDAY';
+  String triageTip(int count) => _zh ? '$count 项待整理' : '$count tasks to sort';
+  String get triageTipBody =>
+      _zh ? '用整理功能，大约一分钟' : 'Takes about a minute with triage';
+  String get triageAction => _zh ? '整理' : 'Triage';
+
+  /// D01 右上角「更多」菜单：把 D/G/K 里没有独立 Tab 的入口都收在这里。
+  String get inboxMenuTitle => _zh ? '更多' : 'More';
+  String get inboxMenuBrowse => _zh ? '浏览项目' : 'Browse projects';
+  String get inboxMenuTriage => _zh ? '整理收件箱' : 'Triage inbox';
+  String get inboxMenuPriority => _zh ? '优先级矩阵' : 'Priority matrix';
+  String get inboxMenuNotifications => _zh ? '通知' : 'Notifications';
+  String get inboxMenuSearch => _zh ? '搜索' : 'Search';
+
+  String inboxTaskTitle(String key) => switch (key) {
+    'call_landlord' => _zh ? '联系房东修水槽' : 'Call landlord about the sink',
+    'book_vet' => _zh ? '给 Ollie 约兽医' : 'Book vet appointment for Ollie',
+    'expense_report' => _zh ? '完成报销单' : 'Finish expense report',
+    'watercolor' => _zh ? '学水彩基础' : 'Learn the basics of watercolor',
+    'coffee_filters' => _zh ? '买咖啡滤纸' : 'Buy coffee filters',
+    'renew_passport' => _zh ? '续办护照' : 'Renew passport',
+    'draft_q4_brief' => _zh ? '起草 Q4 发布简报' : 'Draft Q4 launch brief',
+    'legal_review' => _zh ? '定价的法律审核' : 'Legal review of pricing',
+    'hero_image' => _zh ? '主视觉图方案' : 'Hero image options',
+    'collect_logos' => _zh ? '收集 logo 文件' : 'Collect logo files',
+    'press_list' => _zh ? '发布日媒体名单' : 'Press list for launch day',
+    'landing_wireframe' => _zh ? '落地页线框图' : 'Landing page wireframe',
+    'share_brief_legal' => _zh ? '把简报同步给法务' : 'Share the brief with legal',
+    'creative_brief' => _zh ? '主视觉创意简报' : 'Creative brief for hero image',
+    'sink_note' => _zh ? '厨房水槽又下水变慢了，这周问问水管工。' : 'Kitchen sink is draining slow again. Ask about a plumber this week.',
+    'comment_goals_doc' =>
+      _zh
+          ? '目标都写在文档里了，简报控制在一页可以吗？'
+          : 'Goals are in the doc. Keep the brief to one page?',
+    _ => key,
+  };
+
+  String inboxProjectName(String name) => switch (name) {
+    'Q4 Launch' => _zh ? 'Q4 发布' : 'Q4 Launch',
+    'Studio' => _zh ? '工作室' : 'Studio',
+    'Personal' => _zh ? '个人' : 'Personal',
+    'Home' => _zh ? '家居' : 'Home',
+    'Health' => _zh ? '健康' : 'Health',
+    _ => name,
+  };
+
+  /// D01 任务第三列的日期（`Fri` / `Nov 18`）。
+  String inboxDue(String key) => switch (key) {
+    'today' => _zh ? '今天' : 'Today',
+    'tomorrow' => _zh ? '明天' : 'Tomorrow',
+    'fri' => _zh ? '周五' : 'Fri',
+    'nov10' => _zh ? '11 月 10 日' : 'Nov 10',
+    'nov17' => _zh ? '11 月 17 日' : 'Nov 17',
+    'nov18' => _zh ? '11 月 18 日' : 'Nov 18',
+    'nov19' => _zh ? '11 月 19 日' : 'Nov 19',
+    'nov20' => _zh ? '11 月 20 日' : 'Nov 20',
+    'nov21' => _zh ? '11 月 21 日' : 'Nov 21',
+    _ => key,
+  };
+
+  /// 没有日期的任务用「收件箱图标 + 相对时间」。
+  String inboxSource(String key) => switch (key) {
+    'addedToday' => _zh ? '今天加入' : 'Added today',
+    'twoWeeksAgo' => _zh ? '两周前' : '2 weeks ago',
+    'addedToday812' => _zh ? '今天加入，8:12' : 'Added today, 8:12 AM',
+    _ => key,
+  };
+
+  /// D02 六个动作格。
+  String get triageToday => _zh ? '今天' : 'Today';
+  String get triageTomorrow => _zh ? '明天' : 'Tomorrow';
+  String get triagePickDate => _zh ? '选日期' : 'Pick date';
+  String get triageProject => _zh ? '项目' : 'Project';
+  String get triageSomeday => _zh ? '以后' : 'Someday';
+  String get triageDelete => _zh ? '删除' : 'Delete';
+  String triageStep(int index, int total) =>
+      _zh ? '$index / $total' : '$index of $total';
+  String get triageSwipeUp => _zh ? '上滑跳过' : 'Swipe up to skip';
+  String get triageDoneTitle => _zh ? '整理完了' : 'All sorted';
+  String get triageDoneBody =>
+      _zh ? '收件箱已经没有待整理的任务。' : 'Nothing left to sort in your inbox.';
+  String get triagePickProjectTitle => _zh ? '放到哪个项目' : 'Move to project';
+  /// D02 卡片底部的建议条。设计稿写死成 `Suggest: Home, tomorrow 9 AM, 10 min`，
+  /// 这里改成用当前任务的项目 / 日期拼出来，免得每条任务都写「去家里」。
+  String triageSuggestion(String place, String due, int minutes) => _zh
+      ? '建议：$place，$due，$minutes 分钟'
+      : 'Suggest: $place, $due, $minutes min';
+  String get triagePersonal => _zh ? '个人' : 'Personal';
+
+  // D03 Browse
+  String get browseTitle => _zh ? '浏览' : 'Browse';
+  String get browseToday => _zh ? '今天' : 'Today';
+  String get browseUpcoming => _zh ? '待安排' : 'Upcoming';
+  String get browsePriorityOne => _zh ? '优先级 1' : 'Priority 1';
+  String get browseAssigned => _zh ? '分配给我' : 'Assigned to me';
+  String get browseProjects => _zh ? '项目' : 'Projects';
+  String get browseEdit => _zh ? '编辑' : 'Edit';
+
+  // D04 / D05 项目页
+  String projectMeta(int members, String due) =>
+      _zh ? '截止 $due · $members 名成员' : 'Due $due · $members members';
+  String get projectViewList => _zh ? '列表' : 'List';
+  String get projectViewBoard => _zh ? '看板' : 'Board';
+  String get projectViewTimeline => _zh ? '时间线' : 'Timeline';
+  String projectCount(int n) => '$n';
+  String get projectAddMember => _zh ? '添加成员' : 'Add member';
+  String get projectMore => _zh ? '更多' : 'More';
+  String get boardToDo => _zh ? '待办' : 'To do';
+  String get boardDoing => _zh ? '进行中' : 'Doing';
+  String get projectProgress => _zh ? '完成进度' : 'Progress';
+
+  String memberName(String key) => switch (key) {
+    'jonah' => 'Jonah',
+    'maya' => 'Maya',
+    _ => key,
+  };
+
+  // D06 New project sheet
+  String get newProjectTitle => _zh ? '新建项目' : 'New project';
+  String get newProjectNameHint => _zh ? '项目名称' : 'Project name';
+  String get newProjectColor => _zh ? '颜色' : 'Color';
+  String get newProjectIcon => _zh ? '图标' : 'Icon';
+  String get newProjectDefaultView => _zh ? '默认视图' : 'Default view';
+  String get newProjectShareWith => _zh ? '共享给' : 'Share with';
+  String get newProjectJustMe => _zh ? '仅自己' : 'Just me';
+  String get newProjectCreate => _zh ? '创建项目' : 'Create project';
+  String get newProjectCancel => _zh ? '取消' : 'Cancel';
+
+  // D07 Priority matrix
+  String get priorityMatrixTitle => _zh ? '优先级矩阵' : 'Priority matrix';
+  String get priorityDoFirst => _zh ? '先做' : 'Do first';
+  String get prioritySchedule => _zh ? '安排' : 'Schedule';
+  String get priorityDelegate => _zh ? '委派' : 'Delegate';
+  String get priorityLater => _zh ? '稍后' : 'Later';
+  String get priorityDoFirstHint => _zh ? '紧急且重要' : 'Urgent and important';
+  String get priorityScheduleHint => _zh ? '重要，不紧急' : 'Important, not urgent';
+  String get priorityDelegateHint => _zh ? '紧急，不重要' : 'Urgent, less important';
+  String get priorityLaterHint => _zh ? '都不算' : 'Neither';
+  String get priorityDragHint =>
+      _zh ? '拖动任务到别的象限即可改优先级' : 'Drag tasks between boxes to change priority';
+
+  // ── G · Habits ─────────────────────────────────────────────────────────────
+
+  String habitSummary(int done, int total) =>
+      _zh ? '$done / $total' : '$done of $total';
+  String habitSummaryLine(int done, int total) => _zh
+      ? '今天完成 $done 项，还差 ${total - done} 项'
+      : 'habits done today. ${total - done} to go.';
+  String dayStreak(int n) => _zh ? '连续 $n 天' : '$n day streak';
+
+  String get habitsMorning => _zh ? '早上' : 'MORNING';
+  String get habitsEvening => _zh ? '晚上' : 'EVENING';
+
+  String habitName(String key) => switch (key) {
+    'morning_run' => _zh ? '晨跑' : 'Morning run',
+    'read_20' => _zh ? '读 20 页' : 'Read 20 pages',
+    'drink_water' => _zh ? '喝水' : 'Drink water',
+    'no_screens' => _zh ? '十点后不看屏幕' : 'No screens after 10',
+    'stretch' => _zh ? '拉伸' : 'Stretch',
+    'meditate' => _zh ? '冥想' : 'Meditate',
+    _ => key,
+  };
+
+  String habitUnit(String key) => switch (key) {
+    'glasses' => _zh ? '杯' : 'glasses',
+    'pages' => _zh ? '页' : 'pages',
+    'mi' => _zh ? '英里' : 'mi',
+    'minutes' => _zh ? '分钟' : 'minutes',
+    'reps' => _zh ? '次' : 'reps',
+    _ => key,
+  };
+
+  /// G01 习惯卡第二行。三种形态对应设计稿四条习惯：
+  /// 计数型（`5 of 8 glasses`）/ 带连续天数的布尔型（`3 mi · 12 day streak`）/
+  /// 纯频率（`Every day`）。
+  String habitSubtitle({
+    required int progress,
+    required int goal,
+    required String unit,
+    required String cadence,
+    String? goalText,
+    int streak = 0,
+    bool usesStreak = false,
+  }) {
+    if (goal > 0) {
+      // 达标了就不再写 20 / 20，直接说「20 页」——设计稿里读 20 页就是这样。
+      if (progress >= goal) return '$goal $unit';
+      return _zh ? '$progress / $goal $unit' : '$progress of $goal $unit';
+    }
+    if (usesStreak) {
+      return _zh
+          ? '$goalText · 连续 $streak 天'
+          : '$goalText · $streak day streak';
+    }
+    return cadence;
+  }
+
+  String get cadenceEveryDay => _zh ? '每天' : 'Every day';
+  String get cadenceWeekdays => _zh ? '工作日' : 'Weekdays';
+  String get cadenceThreePerWeek => _zh ? '每周三次' : '3x a week';
+
+  /// 按 [HabitCadenceX.key] 取频率文案，避免每个页面各写一套 switch。
+  String habitCadence(String key) => switch (key) {
+    'weekdays' => cadenceWeekdays,
+    'three_per_week' => cadenceThreePerWeek,
+    _ => cadenceEveryDay,
+  };
+
+  /// 布尔型习惯的副标题前半段（设计稿里的 `3 mi`）。
+  String habitGoalText(String key) => switch (key) {
+    '3 mi' => _zh ? '3 英里' : '3 mi',
+    _ => key,
+  };
+
+  /// G02 保存后的轻提示。
+  String get newHabitStarted => _zh ? '已加入今天的习惯' : 'Added to today';
+
+  /// 星期一 = 一 / M，星期二 = 二 / T…
+  String weekdayLetter(int weekday) => _zh
+      ? const <String>['一', '二', '三', '四', '五', '六', '日'][(weekday - 1) % 7]
+      : const <String>['M', 'T', 'W', 'T', 'F', 'S', 'S'][(weekday - 1) % 7];
+
+  String weekdayShort(DateTime date) => _zh
+      ? const <String>['周一', '周二', '周三', '周四', '周五', '周六', '周日'][date.weekday -
+            1]
+      : const <String>[
+          'Mon',
+          'Tue',
+          'Wed',
+          'Thu',
+          'Fri',
+          'Sat',
+          'Sun',
+        ][date.weekday - 1];
+
+  // G02 New habit
+  String get newHabitTitle => _zh ? '新习惯' : 'New habit';
+  String get newHabitHowOften => _zh ? '频率' : 'How often';
+  String get newHabitDailyGoal => _zh ? '每日目标' : 'Daily goal';
+  String get newHabitReminder => _zh ? '提醒' : 'Reminder';
+  String get newHabitShowOnCalendar => _zh ? '显示在日历' : 'Show on calendar';
+  String get newHabitStart => _zh ? '开始习惯' : 'Start habit';
+  String get newHabitNameHint => _zh ? '给习惯起个名字' : 'Name your habit';
+
+  /// 四个快捷模板的短标签（设计稿里的 `Water / Stretch / Read / Sleep`）。
+  String habitTemplate(String key) => switch (key) {
+    'water' => _zh ? '喝水' : 'Water',
+    'stretch' => _zh ? '拉伸' : 'Stretch',
+    'read' => _zh ? '阅读' : 'Read',
+    'sleep' => _zh ? '睡眠' : 'Sleep',
+    _ => key,
+  };
+
+  /// 加减器的无障碍标签（图标按钮没有可见文字）。
+  String get habitDecrease => _zh ? '减少' : 'Decrease';
+  String get habitIncrease => _zh ? '增加' : 'Increase';
+
+  // G03 Habit detail
+  String get habitStreakLabel => _zh ? '连续' : 'Streak';
+  String get habitBestLabel => _zh ? '最佳' : 'Best';
+  String get habitRateLabel => _zh ? '达成率' : 'Rate';
+  String get habitLast5Weeks => _zh ? '最近 5 周' : 'Last 5 weeks';
+  String get habitLegendDone => _zh ? '完成' : 'Done';
+  String get habitLegendMissed => _zh ? '错过' : 'Missed';
+  String get habitEdit => _zh ? '编辑' : 'Edit';
+
+  /// G03 头部第二行：`3 mi · Every day before 8:30 AM`。
+  String habitDetailSubtitle({
+    String? goalText,
+    required String cadence,
+    String? time,
+  }) {
+    final String when = time == null
+        ? cadence
+        : (_zh ? '$cadence $time 之前' : '$cadence before $time');
+    if (goalText == null || goalText.isEmpty) return when;
+    return '$goalText · $when';
+  }
+
+  /// G03 打卡记录右侧：`3.1 mi · 26:40`。
+  String habitLogValue(String distance, String duration) =>
+      _zh ? '$distance 英里 · $duration' : '$distance mi · $duration';
+
+  String get editHabitTitle => _zh ? '编辑习惯' : 'Edit habit';
+  String get saveLabel => _zh ? '保存' : 'Save';
+  String get habitDelete => _zh ? '删除习惯' : 'Delete habit';
+  String get habitDeleteTitle => _zh ? '删除这个习惯？' : 'Delete this habit?';
+  String get habitDeleteBody => _zh
+      ? '打卡记录会一起消失，这个操作无法撤销。'
+      : 'Its check-in history goes with it. This cannot be undone.';
+
+  // G04 Check-in sheet
+  String habitGoalLine(int goal, String unit) =>
+      _zh ? '目标：每天 $goal $unit' : 'Goal: $goal $unit a day';
+  String get habitAddNote => _zh ? '添加备注' : 'Add a note';
+  String get habitSaveCheckIn => _zh ? '保存打卡' : 'Save check-in';
+
+  // G05 Habit stats
+  String get habitStatsTitle => _zh ? '习惯统计' : 'Habit stats';
+  String get habitRangeWeek => _zh ? '周' : 'Week';
+  String get habitRangeMonth => _zh ? '月' : 'Month';
+  String get habitRangeYear => _zh ? '年' : 'Year';
+  String habitCompletionIn(String month) =>
+      _zh ? '$month完成率' : 'Completion in $month';
+  String habitDelta(int delta, String prev) =>
+      _zh ? '比 $prev +$delta%' : '+$delta% vs $prev';
+  String get habitByHabit => _zh ? '按习惯' : 'By habit';
+  String get habitShare => _zh ? '分享' : 'Share';
+
+  /// 分享按钮复制摘要后的轻提示（设计稿没有分享弹层）。
+  String get habitStatsCopied => _zh ? '统计摘要已复制' : 'Summary copied';
+
+  String monthName(int month) => _zh
+      ? const <String>[
+          '1 月',
+          '2 月',
+          '3 月',
+          '4 月',
+          '5 月',
+          '6 月',
+          '7 月',
+          '8 月',
+          '9 月',
+          '10 月',
+          '11 月',
+          '12 月',
+        ][(month - 1) % 12]
+      : const <String>[
+          'January',
+          'February',
+          'March',
+          'April',
+          'May',
+          'June',
+          'July',
+          'August',
+          'September',
+          'October',
+          'November',
+          'December',
+        ][(month - 1) % 12];
+
+  String monthShort(int month) => _zh
+      ? '${(month - 1) % 12 + 1} 月'
+      : const <String>[
+          'Jan',
+          'Feb',
+          'Mar',
+          'Apr',
+          'May',
+          'Jun',
+          'Jul',
+          'Aug',
+          'Sep',
+          'Oct',
+          'Nov',
+          'Dec',
+        ][(month - 1) % 12];
+
+  // G06 Streak milestone
+  String get milestoneHeadline => _zh ? '连续三周阅读' : 'Three weeks of reading';
+  String get milestoneBody => _zh
+      ? '自 10 月 22 日起读了 420 页，已经超过你的最佳记录。'
+      : '420 pages since Oct 22. That is longer than your best streak ever.';
+  String get milestoneBadgeTitle => _zh ? '新徽章：书虫' : 'New badge: Bookworm';
+  String get milestoneBadgeBody => _zh ? '连续 21 天阅读' : 'Read 21 days in a row';
+  String get milestoneKeepGoing => _zh ? '继续坚持' : 'Keep going';
+
+  // ── K · Search & Notifications ─────────────────────────────────────────────
+
+  String get searchHint => _zh ? '搜索任务、项目、笔记' : 'Search tasks, projects, notes';
+  String get searchChipDueWeek => _zh ? '本周到期' : 'Due this week';
+  String get searchChipPriorityOne => 'P1';
+  String get searchChipAssigned => _zh ? '分配给我' : 'Assigned to me';
+  String get searchRecent => _zh ? '最近' : 'Recent';
+  String get searchClear => _zh ? '清空' : 'Clear';
+
+  /// 「最近搜索」是示例历史，保存时存的是当时输入的词，所以按当前语言给默认值。
+  String get searchRecentExpense => _zh ? '报销单' : 'expense report';
+  String get searchRecentPerson => 'Maya';
+  String get searchJumpTo => _zh ? '跳转到' : 'Jump to';
+  String searchAll(int n) => _zh ? '全部 $n' : 'All $n';
+  String searchTasks(int n) => _zh ? '任务 $n' : 'Tasks $n';
+  String searchProjects(int n) => _zh ? '项目 $n' : 'Projects $n';
+  String get searchGroupTasks => _zh ? '任务' : 'Tasks';
+  String get searchGroupProjects => _zh ? '项目' : 'Projects';
+  String get searchGroupComments => _zh ? '评论' : 'Comments';
+  String get searchEmpty => _zh ? '没有匹配的结果' : 'No matches';
+  String searchCommentHeader(String author, String taskTitle) =>
+      _zh ? '$author 评论了「$taskTitle」' : '$author on $taskTitle';
+
+  String get notificationsTitle => _zh ? '通知' : 'Notifications';
+  String get notificationsAll => _zh ? '全部' : 'All';
+  String notificationsMentions(int n) => _zh ? '提到我 $n' : 'Mentions $n';
+  String get notificationsAssigned => _zh ? '分配' : 'Assigned';
+  String get notificationsToday => _zh ? '今天' : 'Today';
+  String get notificationsEarlier => _zh ? '更早' : 'Earlier';
+  String get notificationsEmptyTitle => _zh ? '没有新通知' : 'Nothing new';
+  String get notificationsEmptyBody => _zh
+      ? '提到、分配与提醒都会出现在这里。'
+      : 'Mentions, assignments and reminders will land here.';
+  String get notificationsSettings => _zh ? '通知设置' : 'Notification settings';
+
+  /// 通知列表里的时间戳：`9:12 AM` 这类原样显示，相对时间要翻译。
+  String notificationTime(String raw) => switch (raw) {
+    'Yesterday' => _zh ? '昨天' : 'Yesterday',
+    _ => raw,
+  };
+
+  String notificationTitle(String key) => switch (key) {
+    'mention_title' => _zh ? 'Jonah 提到了你' : 'Jonah mentioned you',
+    'assign_title' =>
+      _zh ? 'Maya 给你分配了主视觉图方案' : 'Maya assigned you Hero image options',
+    'brief_title' => _zh ? '你的早间简报已就绪' : 'Your morning brief is ready',
+    'reminder_title' => _zh ? '提醒：交电费' : 'Reminder: Pay electricity bill',
+    'streak_title' => _zh ? '连续 11 天' : '11 day streak',
+    _ => key,
+  };
+
+  String notificationBody(String key) => switch (key) {
+    'mention_body' =>
+      _zh ? '“@Riley 能控制在一页以内吗？”' : '"@Riley can we keep it to one page?"',
+    'assign_body' => _zh ? 'Q4 发布 · 11 月 19 日截止' : 'Q4 Launch · Due Nov 19',
+    'brief_body' =>
+      _zh ? '9 项任务、2 个会议、3 小时 20 分空档' : '9 tasks, 2 meetings, 3h 20m free',
+    'reminder_body' => _zh ? '11 月 15 日到期' : 'Due Nov 15',
+    'streak_body' => _zh ? '晨跑正连着' : 'Morning run is on a roll',
+    _ => key,
+  };
 }

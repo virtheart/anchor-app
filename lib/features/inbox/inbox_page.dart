@@ -1,15 +1,397 @@
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
-import 'package:anchor_app/widgets/page_placeholder.dart';
+import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/features/inbox/browse_page.dart';
+import 'package:anchor_app/features/inbox/inbox_data.dart';
+import 'package:anchor_app/features/inbox/priority_matrix_page.dart';
+import 'package:anchor_app/features/inbox/triage_page.dart';
+import 'package:anchor_app/features/inbox/widgets/inbox_task_tile.dart';
+import 'package:anchor_app/features/search/notifications_page.dart';
+import 'package:anchor_app/features/search/search_page.dart';
+import 'package:anchor_app/widgets/anchor_controls.dart';
 
-/// 收件箱：设计稿 D01 Inbox，当前只放占位。
-class InboxPage extends StatelessWidget {
-  const InboxPage({super.key});
+/// D01 Inbox：Inbox Tab 的首屏。
+///
+/// 流程（设计稿没有原型连线，按控件语义推断）：
+///   标题右侧搜索 → K01 Search
+///   标题右侧更多 → 菜单（Triage / Browse / Priority matrix / Notifications）
+///   Triage tip 按钮 → D02 Triage
+///   点任务卡      → D02 并定位到该条
+///   勾选圆点      → 直接完成（从列表消失，与 B · Today 的处理一致）
+///
+/// [store] 可注入：主页面不传（Tab 里自建并常驻），测试里传固定数据。
+class InboxPage extends StatefulWidget {
+  const InboxPage({super.key, this.store});
+
+  final InboxStore? store;
+
+  @override
+  State<InboxPage> createState() => _InboxPageState();
+}
+
+class _InboxPageState extends State<InboxPage> {
+  late final InboxStore _store = widget.store ?? InboxStore();
+
+  void _openSearch() => Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(builder: (_) => SearchPage(store: _store)),
+  );
+
+  void _openNotifications() => Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(builder: (_) => const NotificationsCenterPage()),
+  );
+
+  void _openBrowse() => Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(builder: (_) => BrowsePage(store: _store)),
+  );
+
+  void _openPriority() => Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(builder: (_) => PriorityMatrixPage(store: _store)),
+  );
+
+  Future<void> _openTriage({String? taskId}) async {
+    if (!_store.hasTriage) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => TriagePage(store: _store, initialTaskId: taskId),
+      ),
+    );
+  }
+
+  Future<void> _openMenu() async {
+    final AppStrings s = AppStrings.of(context);
+    final _InboxMenuAction? action =
+        await showModalBottomSheet<_InboxMenuAction>(
+          context: context,
+          backgroundColor: AppSemanticColors.of(context).bgSurface,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(AppRadius.xxl),
+            ),
+          ),
+          builder: (BuildContext ctx) =>
+              _InboxMenuSheet(strings: s, showTriage: _store.hasTriage),
+        );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case _InboxMenuAction.browse:
+        _openBrowse();
+      case _InboxMenuAction.triage:
+        await _openTriage();
+      case _InboxMenuAction.priority:
+        _openPriority();
+      case _InboxMenuAction.notifications:
+        _openNotifications();
+      case _InboxMenuAction.search:
+        _openSearch();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
-    return PagePlaceholder(text: s.placeholder(s.inboxTitle));
+    final AppSemanticColors c = AppSemanticColors.of(context);
+
+    final double systemTop = MediaQuery.viewPaddingOf(context).top;
+    final double top = systemTop > 0 ? systemTop + 8 : 70;
+    const double bottom =
+        AppTabBarMetrics.height +
+        AppTabBarMetrics.bottomInset +
+        AppSplashMetrics.homeIndicatorHeight +
+        16;
+
+    return AnimatedBuilder(
+      animation: _store,
+      builder: (BuildContext context, Widget? _) => ColoredBox(
+        color: c.bgCanvas,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(20, top, 20, bottom),
+          children: <Widget>[
+            _TitleRow(
+              count: _store.pendingCount,
+              strings: s,
+              onSearch: _openSearch,
+              onMenu: _openMenu,
+            ),
+            if (_store.hasTriage) ...<Widget>[
+              const SizedBox(height: 16),
+              _TriageTip(
+                count: _store.triageCount,
+                strings: s,
+                onTriage: () => _openTriage(),
+              ),
+            ],
+            const SizedBox(height: 16),
+            AnchorSectionLabel(s.inboxThisWeek),
+            const SizedBox(height: 16),
+            ..._cards(_store.bucketTasks(InboxBucket.thisWeek), s),
+            const SizedBox(height: 16),
+            AnchorSectionLabel(s.inboxSomeday),
+            const SizedBox(height: 16),
+            ..._cards(_store.bucketTasks(InboxBucket.someday), s),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _cards(List<InboxTask> tasks, AppStrings s) => <Widget>[
+    for (int i = 0; i < tasks.length; i++) ...<Widget>[
+      InboxTaskTile(
+        key: ValueKey<String>(tasks[i].id),
+        task: tasks[i],
+        strings: s,
+        onToggle: () => _store.toggleDone(tasks[i].id),
+        onTap: () => _openTriage(taskId: tasks[i].id),
+      ),
+      if (i < tasks.length - 1) const SizedBox(height: 8),
+    ],
+  ];
+}
+
+class _TitleRow extends StatelessWidget {
+  const _TitleRow({
+    required this.count,
+    required this.strings,
+    required this.onSearch,
+    required this.onMenu,
+  });
+
+  final int count;
+  final AppStrings strings;
+  final VoidCallback onSearch;
+  final VoidCallback onMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    return SizedBox(
+      height: 40,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: <Widget>[
+          Text(
+            strings.inboxTitle,
+            style: AppTextStyles.headingH1.copyWith(color: c.textPrimary),
+          ),
+          const SizedBox(width: 10),
+          Container(
+            constraints: const BoxConstraints(minWidth: 28),
+            height: 20,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: c.bgSurface,
+              borderRadius: BorderRadius.circular(AppRadius.full),
+              border: Border.all(color: c.borderSubtle),
+            ),
+            child: Text(
+              '$count',
+              style: AppTextStyles.numberXSmall.copyWith(
+                color: c.textSecondary,
+              ),
+            ),
+          ),
+          const Spacer(),
+          AnchorRoundIconButton(
+            key: const Key('inbox_search'),
+            icon: Icons.search,
+            label: strings.inboxMenuSearch,
+            onTap: onSearch,
+          ),
+          const SizedBox(width: 8),
+          AnchorRoundIconButton(
+            key: const Key('inbox_menu'),
+            icon: Icons.more_horiz,
+            label: strings.inboxMenuTitle,
+            onTap: onMenu,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TriageTip extends StatelessWidget {
+  const _TriageTip({
+    required this.count,
+    required this.strings,
+    required this.onTriage,
+  });
+
+  final int count;
+  final AppStrings strings;
+  final VoidCallback onTriage;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: c.bgSubtle,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(Icons.bolt_outlined, size: 20, color: c.textPrimary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  strings.triageTip(count),
+                  style: AppTextStyles.bodyMediumMedium.copyWith(
+                    color: c.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  strings.triageTipBody,
+                  maxLines: 2,
+                  style: AppTextStyles.captionRegular.copyWith(
+                    color: c.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Semantics(
+            button: true,
+            label: strings.triageAction,
+            child: GestureDetector(
+              key: const Key('inbox_triage_button'),
+              onTap: onTriage,
+              child: Container(
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(
+                  color: c.bgPrimary,
+                  borderRadius: BorderRadius.circular(AppRadius.full),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      strings.triageAction,
+                      style: AppTextStyles.labelSmall.copyWith(
+                        color: c.textOnPrimary,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(
+                      Icons.keyboard_double_arrow_right,
+                      size: 16,
+                      color: c.textOnPrimary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+enum _InboxMenuAction { browse, triage, priority, notifications, search }
+
+/// D01 的「更多」菜单（设计稿只画了按钮，没有展开态）。
+/// 用系统 bottom sheet + 与 L 分区一致的行样式，避免再造一套弹窗。
+class _InboxMenuSheet extends StatelessWidget {
+  const _InboxMenuSheet({required this.strings, required this.showTriage});
+
+  final AppStrings strings;
+  final bool showTriage;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    final List<(_InboxMenuAction, IconData, String)>
+    items = <(_InboxMenuAction, IconData, String)>[
+      if (showTriage)
+        (_InboxMenuAction.triage, Icons.bolt_outlined, strings.inboxMenuTriage),
+      (_InboxMenuAction.browse, Icons.folder_outlined, strings.inboxMenuBrowse),
+      (
+        _InboxMenuAction.priority,
+        Icons.grid_on_outlined,
+        strings.inboxMenuPriority,
+      ),
+      (
+        _InboxMenuAction.notifications,
+        Icons.notifications_none,
+        strings.inboxMenuNotifications,
+      ),
+      (_InboxMenuAction.search, Icons.search, strings.inboxMenuSearch),
+    ];
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Center(
+              child: Container(
+                width: 36,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: c.borderStrong,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              strings.inboxMenuTitle,
+              textAlign: TextAlign.center,
+              style: AppTextStyles.headingH5.copyWith(color: c.textPrimary),
+            ),
+            const SizedBox(height: 8),
+            for (final (_InboxMenuAction action, IconData icon, String label)
+                in items)
+              Semantics(
+                button: true,
+                label: label,
+                child: GestureDetector(
+                  key: Key('inbox_menu_${action.name}'),
+                  onTap: () => Navigator.of(context).pop(action),
+                  behavior: HitTestBehavior.opaque,
+                  child: Container(
+                    height: 56,
+                    decoration: BoxDecoration(
+                      border: Border(bottom: BorderSide(color: c.borderSubtle)),
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        Icon(icon, size: 20, color: c.textPrimary),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            label,
+                            style: AppTextStyles.bodyLargeRegular.copyWith(
+                              color: c.textPrimary,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right,
+                          size: 20,
+                          color: c.textTertiary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 }

@@ -1,0 +1,455 @@
+import 'package:flutter/material.dart';
+
+/// G · Habits 的数据层（本地内存 + 示例数据，交互真实）。
+///
+/// 与 Inbox 一样：文案存 key、状态存值，切语言只影响显示。
+/// 习惯分两种形态：
+///   - 计数型（喝水 5/8、阅读 20 页）—— 点右侧圆环进入打卡弹层累加
+///   - 布尔型（晨跑、睡前不看屏幕）—— 点一下直接完成/取消
+/// 这个区别决定 D04 打卡弹层的形态，所以模型里用 [Habit.counted] 显式区分。
+
+enum HabitSection { morning, evening }
+
+enum HabitCadence { everyDay, weekdays, threePerWeek }
+
+enum HabitIcon { run, book, water, sleep, stretch, meditate, pills, walk }
+
+extension HabitIconX on HabitIcon {
+  IconData get data => switch (this) {
+    HabitIcon.run => Icons.bolt_outlined,
+    HabitIcon.book => Icons.menu_book_outlined,
+    HabitIcon.water => Icons.water_drop_outlined,
+    HabitIcon.sleep => Icons.nightlight_outlined,
+    HabitIcon.stretch => Icons.accessibility_new,
+    HabitIcon.meditate => Icons.self_improvement,
+    HabitIcon.pills => Icons.medication_outlined,
+    HabitIcon.walk => Icons.directions_walk,
+  };
+}
+
+/// 计数单位（`glasses` / `pages` / `mi`），页面用 `AppStrings.habitUnit` 翻译。
+enum HabitUnit { none, glasses, pages, mi, minutes, reps }
+
+extension HabitUnitX on HabitUnit {
+  /// 翻译用的 key，交给 `AppStrings.habitUnit` 处理。
+  String get key => switch (this) {
+    HabitUnit.none => '',
+    HabitUnit.glasses => 'glasses',
+    HabitUnit.pages => 'pages',
+    HabitUnit.mi => 'mi',
+    HabitUnit.minutes => 'minutes',
+    HabitUnit.reps => 'reps',
+  };
+}
+
+extension HabitCadenceX on HabitCadence {
+  /// 翻译用的 key，交给 `AppStrings.habitCadence` 处理。
+  String get key => switch (this) {
+    HabitCadence.everyDay => 'every_day',
+    HabitCadence.weekdays => 'weekdays',
+    HabitCadence.threePerWeek => 'three_per_week',
+  };
+}
+
+class Habit {
+  const Habit({
+    required this.id,
+    required this.nameKey,
+    required this.icon,
+    required this.section,
+    required this.cadence,
+    this.goal = 0,
+    this.unit = HabitUnit.none,
+    this.progress = 0,
+    this.done = false,
+    this.streak = 0,
+    this.best = 0,
+    this.rate = 0,
+    this.goalText,
+    this.subtitleUsesStreak = false,
+    this.detailTime,
+  });
+
+  final String id;
+  final String nameKey;
+  final HabitIcon icon;
+  final HabitSection section;
+  final HabitCadence cadence;
+
+  /// 0 = 布尔型习惯；>0 = 每天要达成的量。
+  final int goal;
+  final HabitUnit unit;
+  final int progress;
+  final bool done;
+  final int streak;
+  final int best;
+
+  /// G05 `By habit` 的完成率（0–100）。
+  final int rate;
+
+  /// 布尔型习惯的副标题前半段，例如晨跑的 `3 mi`；null 则用频率文案。
+  final String? goalText;
+
+  /// 布尔型习惯是否在副标题里带上连续天数（晨跑有、睡前不看屏幕没有）。
+  final bool subtitleUsesStreak;
+
+  /// G03 头部里那个「之前几点」的时刻，例如晨跑的 `8:30 AM`；没有就不写。
+  final String? detailTime;
+
+  bool get counted => goal > 0;
+
+  double get ratio =>
+      counted ? (goal == 0 ? 0 : progress / goal) : (done ? 1 : 0);
+
+  Habit copyWith({
+    int? progress,
+    bool? done,
+    int? streak,
+    int? best,
+    String? nameKey,
+    int? goal,
+    HabitCadence? cadence,
+  }) => Habit(
+    id: id,
+    nameKey: nameKey ?? this.nameKey,
+    icon: icon,
+    section: section,
+    cadence: cadence ?? this.cadence,
+    goal: goal ?? this.goal,
+    unit: unit,
+    progress: progress ?? this.progress,
+    done: done ?? this.done,
+    streak: streak ?? this.streak,
+    best: best ?? this.best,
+    rate: rate,
+    goalText: goalText,
+    subtitleUsesStreak: subtitleUsesStreak,
+    detailTime: detailTime,
+  );
+}
+
+/// G01 的日期条：本周 7 天 + 每天的完成情况。
+///
+/// 日期用真实时间生成（周一起），「今天」按系统日期判断；设计稿画的是
+/// 10–16 号、今天 12 号，真机上显示当前这一周更合理。
+class HabitWeek {
+  HabitWeek._(this.days);
+
+  factory HabitWeek.of(DateTime now) {
+    final DateTime monday = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(Duration(days: now.weekday - DateTime.monday));
+    return HabitWeek._(<HabitDay>[
+      for (int i = 0; i < 7; i++)
+        HabitDay(
+          date: monday.add(Duration(days: i)),
+          isToday: _sameDay(monday.add(Duration(days: i)), now),
+        ),
+    ]);
+  }
+
+  final List<HabitDay> days;
+
+  static bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+}
+
+class HabitDay {
+  const HabitDay({required this.date, required this.isToday});
+
+  final DateTime date;
+  final bool isToday;
+
+  /// 前几天默认算「已完成」（画实心环），今天与未来不画。
+  bool get hasRing => !isToday && date.isBefore(DateTime.now());
+}
+
+class HabitsStore extends ChangeNotifier {
+  HabitsStore({List<Habit>? habits}) : _habits = habits ?? habitsSample();
+
+  List<Habit> _habits;
+
+  List<Habit> get habits => List<Habit>.unmodifiable(_habits);
+
+  List<Habit> section(HabitSection section) => <Habit>[
+    for (final Habit h in _habits)
+      if (h.section == section) h,
+  ];
+
+  int get total => _habits.length;
+
+  int get doneCount => _habits.where((Habit h) => h.done).length;
+
+  /// G01 黑色汇总条右侧的 `12 day streak`：取所有习惯里最长的一条。
+  int get longestStreak =>
+      _habits.fold<int>(0, (int m, Habit h) => h.streak > m ? h.streak : m);
+
+  Habit? byId(String id) {
+    for (final Habit h in _habits) {
+      if (h.id == id) return h;
+    }
+    return null;
+  }
+
+  /// 布尔型习惯点一下直接完成；计数型点一下进入打卡弹层（由页面决定）。
+  void toggle(String id) {
+    _habits = <Habit>[
+      for (final Habit h in _habits)
+        if (h.id == id)
+          h.copyWith(
+            done: !h.done,
+            streak: !h.done ? h.streak + 1 : (h.streak - 1).clamp(0, 999),
+          )
+        else
+          h,
+    ];
+    notifyListeners();
+  }
+
+  /// G04 保存打卡：写成 [progress]，达标即完成并推连续天数。
+  void checkIn(String id, int value, {String? note}) {
+    _habits = <Habit>[
+      for (final Habit h in _habits)
+        if (h.id == id) _applyCheckIn(h, value) else h,
+    ];
+    notifyListeners();
+  }
+
+  static Habit _applyCheckIn(Habit h, int value) {
+    final int progress = value.clamp(0, h.goal == 0 ? value : h.goal);
+    final bool done = h.goal > 0 && progress >= h.goal;
+    final int streak = done && !h.done
+        ? h.streak + 1
+        : (!done && h.done ? (h.streak - 1).clamp(0, 999) : h.streak);
+    return h.copyWith(
+      progress: progress,
+      done: done,
+      streak: streak,
+      best: streak > h.best ? streak : h.best,
+    );
+  }
+
+  /// G02 新建习惯：加到 MORNING 分组末尾，立刻出现在 G01。
+  void addHabit({
+    required String name,
+    required HabitIcon icon,
+    required HabitCadence cadence,
+    required int goal,
+    required HabitUnit unit,
+  }) {
+    _habits = <Habit>[
+      ..._habits,
+      Habit(
+        id: 'h${DateTime.now().microsecondsSinceEpoch}',
+        nameKey: name,
+        icon: icon,
+        section: HabitSection.morning,
+        cadence: cadence,
+        goal: goal,
+        unit: unit,
+      ),
+    ];
+    notifyListeners();
+  }
+
+  /// G03 铅笔按钮：改名称 / 频率 / 每日目标（复用 G02 的表单）。
+  void updateHabit(
+    String id, {
+    required String name,
+    required HabitCadence cadence,
+    required int goal,
+  }) {
+    _habits = <Habit>[
+      for (final Habit h in _habits)
+        if (h.id == id)
+          h.copyWith(nameKey: name, cadence: cadence, goal: goal)
+        else
+          h,
+    ];
+    notifyListeners();
+  }
+
+  /// G03 右上角「…」→ 删除习惯。
+  void removeHabit(String id) {
+    _habits = <Habit>[
+      for (final Habit h in _habits)
+        if (h.id != id) h,
+    ];
+    notifyListeners();
+  }
+
+  /// G02 的快捷模板（Water / Stretch / Read / Sleep），点一下预填表单。
+  static const List<HabitTemplate> templates = <HabitTemplate>[
+    HabitTemplate(
+      key: 'water',
+      icon: HabitIcon.water,
+      nameKey: 'drink_water',
+      goal: 8,
+      unit: HabitUnit.glasses,
+    ),
+    HabitTemplate(
+      key: 'stretch',
+      icon: HabitIcon.stretch,
+      nameKey: 'stretch',
+      goal: 10,
+      unit: HabitUnit.minutes,
+    ),
+    HabitTemplate(
+      key: 'read',
+      icon: HabitIcon.book,
+      nameKey: 'read_20',
+      goal: 20,
+      unit: HabitUnit.pages,
+    ),
+    HabitTemplate(
+      key: 'sleep',
+      icon: HabitIcon.sleep,
+      nameKey: 'no_screens',
+      goal: 0,
+      unit: HabitUnit.none,
+    ),
+  ];
+}
+
+class HabitTemplate {
+  const HabitTemplate({
+    required this.key,
+    required this.icon,
+    required this.nameKey,
+    required this.goal,
+    required this.unit,
+  });
+
+  final String key;
+  final HabitIcon icon;
+  final String nameKey;
+  final int goal;
+  final HabitUnit unit;
+}
+
+/// G01 的四条习惯（数字逐项来自设计稿）。
+List<Habit> habitsSample() => const <Habit>[
+  Habit(
+    id: 'h-run',
+    nameKey: 'morning_run',
+    icon: HabitIcon.run,
+    section: HabitSection.morning,
+    cadence: HabitCadence.everyDay,
+    goalText: '3 mi',
+    subtitleUsesStreak: true,
+    detailTime: '8:30 AM',
+    done: true,
+    streak: 12,
+    best: 21,
+    rate: 86,
+  ),
+  Habit(
+    id: 'h-read',
+    nameKey: 'read_20',
+    icon: HabitIcon.book,
+    section: HabitSection.morning,
+    cadence: HabitCadence.everyDay,
+    goal: 20,
+    unit: HabitUnit.pages,
+    progress: 20,
+    done: true,
+    streak: 21,
+    best: 21,
+    rate: 85,
+  ),
+  Habit(
+    id: 'h-water',
+    nameKey: 'drink_water',
+    icon: HabitIcon.water,
+    section: HabitSection.morning,
+    cadence: HabitCadence.everyDay,
+    goal: 8,
+    unit: HabitUnit.glasses,
+    progress: 5,
+    streak: 4,
+    best: 9,
+    rate: 74,
+  ),
+  Habit(
+    id: 'h-screens',
+    nameKey: 'no_screens',
+    icon: HabitIcon.sleep,
+    section: HabitSection.evening,
+    cadence: HabitCadence.everyDay,
+    streak: 3,
+    best: 11,
+    rate: 58,
+  ),
+];
+
+/// G03 热力图：5 周 × 7 天。`2` = 完成、`1` = 漏、`0` = 未来、今天单独标记。///
+/// [todayIndex] 是网格线性序号（设计稿今天在最后一行第 3 格 = 4×7+2）。
+/// 用习惯 id 与格子序号做确定性哈希，保证同一习惯每次进页面图案一致
+/// （随机数会让热力图每次刷新都在变，看起来像 bug）。
+List<List<int>> habitHeatmap(String id, {required int todayIndex}) {
+  int seed = id.hashCode & 0x7fffffff;
+  return <List<int>>[
+    for (int week = 0; week < 5; week++)
+      <int>[
+        for (int day = 0; day < 7; day++)
+          if (week * 7 + day > todayIndex)
+            0
+          else if (week * 7 + day == todayIndex)
+            3 // 今天：黄色
+          else
+            _heatValue(seed, week * 7 + day),
+      ],
+  ];
+}
+
+int _heatValue(int seed, int index) {
+  final int v = (seed + index * 2654435761) & 0x7fffffff;
+  return (v % 10) < 8 ? 2 : 1;
+}
+
+/// G05 的柱状图：按周期生成柱高（0–1），最后一根高亮为「今天/本周」。
+List<double> habitChartSeries(HabitStatsRange range, int seed) => <double>[
+  for (int i = 0; i < (range == HabitStatsRange.week ? 7 : 12); i++)
+    0.45 + (((seed + i * 37) % 60) / 100),
+];
+
+enum HabitStatsRange { week, month, year }
+
+extension HabitStatsRangeX on HabitStatsRange {
+  /// G05 顶部大数字与对比胶囊随周期变化（稿件 Month = 82% / +9% vs Oct）。
+  int get completion => switch (this) {
+    HabitStatsRange.week => 78,
+    HabitStatsRange.month => 82,
+    HabitStatsRange.year => 74,
+  };
+
+  int get delta => switch (this) {
+    HabitStatsRange.week => 4,
+    HabitStatsRange.month => 9,
+    HabitStatsRange.year => 6,
+  };
+}
+
+/// G03 底部三条打卡记录：`Today 3.1 mi · 26:40`。
+///
+/// 距离与用时分开存，展示时按语言拼（中文 `3.1 英里 · 26:40`）；
+/// [daysAgo] 决定左侧标签是「今天」还是「周三」。
+class HabitLog {
+  const HabitLog({
+    required this.daysAgo,
+    required this.distance,
+    required this.duration,
+  });
+
+  final int daysAgo;
+  final String distance;
+  final String duration;
+}
+
+List<HabitLog> habitLogSample() => const <HabitLog>[
+  HabitLog(daysAgo: 0, distance: '3.1', duration: '26:40'),
+  HabitLog(daysAgo: 1, distance: '3.0', duration: '27:12'),
+  HabitLog(daysAgo: 2, distance: '3.2', duration: '27:58'),
+];

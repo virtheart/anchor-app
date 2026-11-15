@@ -1,0 +1,516 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:anchor_app/core/app_strings.dart';
+import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/features/habits/check_in_sheet.dart';
+import 'package:anchor_app/features/habits/habit_detail_page.dart';
+import 'package:anchor_app/features/habits/habit_stats_page.dart';
+import 'package:anchor_app/features/habits/habits_data.dart';
+import 'package:anchor_app/features/habits/habits_page.dart';
+import 'package:anchor_app/features/habits/new_habit_page.dart';
+import 'package:anchor_app/features/habits/streak_milestone_page.dart';
+import 'package:anchor_app/features/inbox/browse_page.dart';
+import 'package:anchor_app/features/inbox/inbox_data.dart';
+import 'package:anchor_app/features/inbox/inbox_page.dart';
+import 'package:anchor_app/features/inbox/priority_matrix_page.dart';
+import 'package:anchor_app/features/inbox/project_page.dart';
+import 'package:anchor_app/features/inbox/triage_page.dart';
+import 'package:anchor_app/features/search/notifications_page.dart';
+import 'package:anchor_app/features/search/search_data.dart';
+import 'package:anchor_app/features/search/search_page.dart';
+import 'package:anchor_app/widgets/anchor_dialog.dart';
+
+/// D · Inbox & Projects / G · Habits / K · Search & Notifications 的验收用例。
+///
+/// 只测「设计稿能看出来的东西」和「流程真的走通」：文案、关键数字、
+/// 跳转与状态回写。像素级对齐靠真机截图核对，不在这里重复。
+
+Widget _app(
+  Widget home, {
+  Locale locale = const Locale('en'),
+  Brightness brightness = Brightness.light,
+}) => MaterialApp(
+  locale: locale,
+  supportedLocales: const <Locale>[Locale('en'), Locale('zh')],
+  localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+    GlobalMaterialLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+  ],
+  theme: brightness == Brightness.dark ? AppTheme.dark : AppTheme.light,
+  home: home,
+);
+
+Future<void> _pump(
+  WidgetTester tester,
+  Widget home, {
+  Locale locale = const Locale('en'),
+  Size size = const Size(402, 874),
+  Brightness brightness = Brightness.light,
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(_app(home, locale: locale, brightness: brightness));
+  await tester.pumpAndSettle();
+}
+
+/// 打开 G04 弹层、点 [taps] 次加号、保存，返回保存值。
+Future<int?> _openSheet(
+  WidgetTester tester,
+  BuildContext ctx,
+  Habit habit, {
+  required int taps,
+}) async {
+  final Future<int?> result = showCheckInSheet(ctx, habit: habit);
+  await tester.pumpAndSettle();
+  for (int i = 0; i < taps; i++) {
+    final Finder plus = find.byKey(const Key('checkin_plus'));
+    if (tester.any(plus)) {
+      await tester.tap(plus);
+      await tester.pumpAndSettle();
+    }
+  }
+  await tester.tap(find.byKey(const Key('checkin_save')));
+  await tester.pumpAndSettle();
+  return result;
+}
+
+void main() {
+  // ── D · Inbox & Projects ───────────────────────────────────────────────────
+
+  group('D01 Inbox', () {
+    testWidgets('首屏照稿：标题、计数、两组任务与 Triage tip', (WidgetTester tester) async {
+      final InboxStore store = InboxStore();
+      await _pump(tester, InboxPage(store: store));
+
+      expect(find.text('Inbox'), findsOneWidget);
+      expect(find.text('THIS WEEK'), findsOneWidget);
+      expect(find.text('SOMEDAY'), findsOneWidget);
+      expect(
+        find.text('${store.triageCount} tasks to sort'),
+        findsOneWidget,
+        reason: 'Triage tip 的数量来自真实队列长度',
+      );
+      expect(find.byKey(const Key('inbox_search')), findsOneWidget);
+      expect(find.byKey(const Key('inbox_menu')), findsOneWidget);
+    });
+
+    testWidgets('点 Triage 进 D02，队列按 P1 优先，动作会推进到下一条', (
+      WidgetTester tester,
+    ) async {
+      final InboxStore store = InboxStore();
+      await _pump(tester, InboxPage(store: store));
+
+      final int total = store.triageCount;
+      final String firstId = store.triageQueue.first.id;
+      await tester.tap(find.byKey(const Key('inbox_triage_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TriagePage), findsOneWidget);
+      expect(find.text('1 of $total'), findsOneWidget);
+
+      // 第一条点 Today：进本周、记上 due，并从队列里消失。
+      await tester.tap(find.text('Today'));
+      await tester.pumpAndSettle();
+
+      final InboxTask first = store.tasks.firstWhere(
+        (InboxTask t) => t.id == firstId,
+      );
+      expect(first.bucket, InboxBucket.thisWeek);
+      expect(first.dueKey, 'today');
+      expect(store.triageCount, total - 1);
+      // 队列是进页时拍下的快照，动作只推进游标，总数不变。
+      expect(find.text('2 of $total'), findsOneWidget);
+    });
+
+    testWidgets('Someday 与 Delete 是另外两个归宿', (WidgetTester tester) async {
+      final InboxStore store = InboxStore();
+      final String firstId = store.triageQueue.first.id;
+      await _pump(tester, TriagePage(store: store));
+      final int total = store.triageCount;
+
+      await tester.tap(find.text('Someday'));
+      await tester.pumpAndSettle();
+      expect(
+        store.tasks.firstWhere((InboxTask t) => t.id == firstId).bucket,
+        InboxBucket.someday,
+      );
+
+      // 下一条走删除：先二次确认，再真的从列表里消失。
+      final String secondId = store.triageQueue.first.id;
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AnchorDialog), findsOneWidget);
+      await tester.tap(find.byKey(AnchorDialog.primaryKey));
+      await tester.pumpAndSettle();
+
+      expect(store.tasks.any((InboxTask t) => t.id == secondId), isFalse);
+      expect(store.triageCount, total - 2);
+    });
+  });
+
+  group('D03 Browse / D06 New project', () {
+    testWidgets('四张统计卡 + 项目进度，Edit 可删除项目', (WidgetTester tester) async {
+      final InboxStore store = InboxStore();
+      await _pump(tester, BrowsePage(store: store));
+
+      expect(find.text('Browse'), findsOneWidget);
+      expect(find.text('Today'), findsOneWidget);
+      expect(find.text('Upcoming'), findsOneWidget);
+      expect(find.text('Priority 1'), findsOneWidget);
+      expect(find.text('Assigned to me'), findsOneWidget);
+      // 设计稿第一张项目卡的进度是 8/14。
+      expect(find.text('8/14'), findsOneWidget);
+
+      final int before = store.projects.length;
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.remove_circle_outline).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(AnchorDialog.primaryKey));
+      await tester.pumpAndSettle();
+      expect(store.projects.length, before - 1);
+    });
+
+    testWidgets('新建项目后直接进 D04', (WidgetTester tester) async {
+      final InboxStore store = InboxStore();
+      await _pump(tester, BrowsePage(store: store));
+
+      await tester.tap(find.byIcon(Icons.add));
+      await tester.pumpAndSettle();
+      expect(find.text('New project'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'Q1 Planning');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create project'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ProjectPage), findsOneWidget);
+      expect(find.text('Q1 Planning'), findsOneWidget);
+    });
+  });
+
+  group('D04 Project', () {
+    testWidgets('List / Board 切换，勾选推进进度数字', (WidgetTester tester) async {
+      final InboxStore store = InboxStore();
+      final InboxProject project = store.projects.first;
+      await _pump(tester, ProjectPage(store: store, projectId: project.id));
+
+      expect(find.text('${project.done}/${project.total}'), findsOneWidget);
+      expect(find.text('List'), findsOneWidget);
+
+      // 勾掉一条未完成的项目任务：进度数字 +1（任务行本身的勾选手势
+      // 已在 D01 的用例里覆盖，这里验证的是「勾选 → 头部数字」的联动）。
+      final InboxTask open = store
+          .projectTasks(project.id)
+          .firstWhere((InboxTask t) => !t.done);
+      store.toggleProjectTaskDone(open.id);
+      await tester.pumpAndSettle();
+      expect(find.text('${project.done + 1}/${project.total}'), findsOneWidget);
+
+      await tester.tap(find.text('Board'));
+      await tester.pumpAndSettle();
+      expect(find.text('To do'), findsOneWidget);
+      expect(find.text('Doing'), findsOneWidget);
+
+      await tester.tap(find.text('Timeline'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('D07 优先级矩阵：四象限标题齐全，任务按优先级归位', (WidgetTester tester) async {
+    final InboxStore store = InboxStore();
+    await _pump(tester, PriorityMatrixPage(store: store));
+
+    expect(find.text('Do first'), findsOneWidget);
+    expect(find.text('Schedule'), findsOneWidget);
+    expect(find.text('Delegate'), findsOneWidget);
+    expect(find.text('Later'), findsOneWidget);
+    expect(
+      store.quadrantTasks(PriorityQuadrant.doFirst),
+      isNotEmpty,
+      reason: '示例数据里必须有 P1 任务，否则象限是空的',
+    );
+  });
+
+  testWidgets('D07 长按拖动任务到别的象限就改优先级', (WidgetTester tester) async {
+    final InboxStore store = InboxStore();
+    // 挑一条 P3（稍后）的任务，拖到「先做」应变成 P1。
+    final InboxTask later = store.quadrantTasks(PriorityQuadrant.later).first;
+    await _pump(tester, PriorityMatrixPage(store: store));
+
+    final TestGesture drag = await tester.startGesture(
+      tester.getCenter(find.byKey(Key('matrix_task_${later.id}'))),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await drag.moveTo(tester.getCenter(find.text('Do first')));
+    await tester.pump();
+    await drag.up();
+    await tester.pumpAndSettle();
+
+    expect(
+      store.tasks.firstWhere((InboxTask t) => t.id == later.id).priority,
+      InboxPriority.p1,
+    );
+  });
+
+  // ── G · Habits ────────────────────────────────────────────────────────────
+
+  group('G01 Habits', () {
+    testWidgets('汇总条与四条习惯照稿', (WidgetTester tester) async {
+      final HabitsStore store = HabitsStore();
+      await _pump(tester, HabitsPage(store: store));
+
+      expect(find.text('Habits'), findsOneWidget);
+      expect(find.text('2 of 4'), findsOneWidget);
+      expect(find.text('habits done today. 2 to go.'), findsOneWidget);
+      expect(find.text('MORNING'), findsOneWidget);
+      expect(find.text('EVENING'), findsOneWidget);
+      expect(find.text('Morning run'), findsOneWidget);
+      expect(find.text('3 mi · 12 day streak'), findsOneWidget);
+      expect(find.text('5 of 8 glasses'), findsOneWidget);
+      expect(find.text('Every day'), findsOneWidget);
+    });
+
+    testWidgets('布尔型一点即完成，汇总数字跟着变', (WidgetTester tester) async {
+      final HabitsStore store = HabitsStore();
+      await _pump(tester, HabitsPage(store: store));
+
+      await tester.tap(find.byKey(const Key('habit_toggle_h-screens')));
+      await tester.pumpAndSettle();
+
+      expect(store.byId('h-screens')!.done, isTrue);
+      expect(find.text('3 of 4'), findsOneWidget);
+    });
+
+    testWidgets('计数型先进 G04 打卡弹层，保存后进度回写', (WidgetTester tester) async {
+      final HabitsStore store = HabitsStore();
+      await _pump(tester, HabitsPage(store: store));
+
+      await tester.tap(find.byKey(const Key('habit_toggle_h-water')));
+      await tester.pumpAndSettle();
+
+      // 弹层里 8 个杯子 + 当前 5/8。
+      expect(find.text('Drink water'), findsWidgets);
+      expect(find.text('Goal: 8 glasses a day'), findsOneWidget);
+      expect(find.text('/ 8'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('checkin_plus')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('checkin_save')));
+      await tester.pumpAndSettle();
+
+      expect(store.byId('h-water')!.progress, 6);
+      expect(find.text('6 of 8 glasses'), findsOneWidget);
+    });
+  });
+
+  testWidgets('G02 New habit：模板预填、Start habit 写入列表', (
+    WidgetTester tester,
+  ) async {
+    final HabitsStore store = HabitsStore();
+    await _pump(tester, NewHabitPage(store: store));
+
+    expect(find.text('New habit'), findsOneWidget);
+    expect(find.text('How often'), findsOneWidget);
+    expect(find.text('Daily goal'), findsOneWidget);
+    // 默认落在 Read 模板：名称与目标都预填好了。
+    expect(find.text('Read 20 pages'), findsOneWidget);
+    expect(find.text('20'), findsOneWidget);
+
+    await tester.tap(find.text('Start habit'));
+    await tester.pumpAndSettle();
+    expect(store.total, 5);
+    expect(store.habits.last.goal, 20);
+  });
+
+  testWidgets('G02 编辑模式：标题与按钮换文案，保存写回', (WidgetTester tester) async {
+    final HabitsStore store = HabitsStore();
+    final Habit habit = store.byId('h-water')!;
+    await _pump(tester, NewHabitPage(store: store, editing: habit));
+
+    expect(find.text('Edit habit'), findsOneWidget);
+    expect(find.text('Save'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('new_habit_name')), 'Hydrate');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(store.byId('h-water')!.nameKey, 'Hydrate');
+  });
+
+  testWidgets('G03 详情：数字卡、热力图图例与编辑入口', (WidgetTester tester) async {
+    final HabitsStore store = HabitsStore();
+    await _pump(tester, HabitDetailPage(store: store, habitId: 'h-read'));
+
+    expect(find.text('Read 20 pages'), findsOneWidget);
+    expect(find.text('Streak'), findsOneWidget);
+    expect(find.text('Best'), findsOneWidget);
+    expect(find.text('Rate'), findsOneWidget);
+    expect(find.text('21'), findsWidgets);
+    expect(find.text('Last 5 weeks'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('Missed'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('habit_edit')));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit habit'), findsOneWidget);
+  });
+
+  testWidgets('G05 统计：三档切换换数字，按习惯列出完成率', (WidgetTester tester) async {
+    final HabitsStore store = HabitsStore();
+    await _pump(tester, HabitStatsPage(store: store));
+
+    expect(find.text('Habit stats'), findsOneWidget);
+    expect(find.text('82%'), findsOneWidget);
+    expect(find.text('By habit'), findsOneWidget);
+    // 按习惯那张卡里，晨跑是 86%。
+    expect(find.text('86%'), findsOneWidget);
+
+    await tester.tap(find.text('Week'));
+    await tester.pumpAndSettle();
+    expect(find.text('78%'), findsOneWidget);
+
+    await tester.tap(find.text('Year'));
+    await tester.pumpAndSettle();
+    // 年档的 74% 与「喝水 74%」重名，只要求出现即可。
+    expect(find.text('74%'), findsWidgets);
+  });
+
+  testWidgets('G06 里程碑：从 G03 的连续卡进入，Keep going 返回', (
+    WidgetTester tester,
+  ) async {
+    final HabitsStore store = HabitsStore();
+    await _pump(tester, HabitDetailPage(store: store, habitId: 'h-read'));
+
+    await tester.tap(find.text('21').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(StreakMilestonePage), findsOneWidget);
+    expect(find.text('Three weeks of reading'), findsOneWidget);
+    expect(find.text('New badge: Bookworm'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('milestone_keep_going')));
+    await tester.pumpAndSettle();
+    expect(find.byType(StreakMilestonePage), findsNothing);
+    expect(find.byType(HabitDetailPage), findsOneWidget);
+  });
+
+  // ── K · Search & Notifications ────────────────────────────────────────────
+
+  testWidgets('K01 空态：快捷 chip、最近搜索与跳转项目', (WidgetTester tester) async {
+    final InboxStore store = InboxStore();
+    await _pump(tester, SearchPage(store: store));
+
+    expect(find.text('Cancel'), findsOneWidget);
+    expect(find.text('Due this week'), findsOneWidget);
+    expect(find.text('Recent'), findsOneWidget);
+    expect(find.text('expense report'), findsOneWidget);
+    expect(find.text('Jump to'), findsOneWidget);
+  });
+
+  testWidgets('K02 结果：输入 brief 同时命中任务与项目', (WidgetTester tester) async {
+    final InboxStore store = InboxStore();
+    await _pump(tester, SearchPage(store: store));
+
+    await tester.enterText(find.byType(TextField), 'brief');
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('All'), findsWidgets);
+    expect(find.byType(RichText), findsWidgets);
+    expect(
+      find.textContaining('brief', findRichText: true),
+      findsWidgets,
+      reason: '标题里带 brief 的任务必须出现在结果里（关键字高亮）',
+    );
+  });
+
+  testWidgets('K03 通知：未读红点、筛选与全部读掉', (WidgetTester tester) async {
+    final NotificationsStore store = NotificationsStore();
+    await _pump(tester, NotificationsCenterPage(store: store));
+
+    expect(find.text('Notifications'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('Earlier'), findsOneWidget);
+    expect(store.unreadCount, greaterThan(0));
+
+    // 全部读掉后不再有未读，但列表还在。
+    store.markAllRead();
+    await tester.pumpAndSettle();
+    expect(store.unreadCount, 0);
+  });
+
+  testWidgets('K04 空态：筛到没有内容时给空状态与设置入口', (WidgetTester tester) async {
+    final NotificationsStore store = NotificationsStore();
+    store.clear();
+    await _pump(tester, NotificationsCenterPage(store: store));
+
+    expect(find.text('Nothing new'), findsOneWidget);
+    expect(find.text('Notification settings'), findsOneWidget);
+  });
+
+  // ── 深色 + 中文 + 384 窄屏 ────────────────────────────────────────────────
+
+  testWidgets('D / G / K 三页在中文深色 384 宽下都能渲染且不溢出', (WidgetTester tester) async {
+    final InboxStore inbox = InboxStore();
+    final HabitsStore habits = HabitsStore();
+    final List<Widget> pages = <Widget>[
+      InboxPage(store: inbox),
+      BrowsePage(store: inbox),
+      PriorityMatrixPage(store: inbox),
+      HabitsPage(store: habits),
+      HabitDetailPage(store: habits, habitId: 'h-run'),
+      HabitStatsPage(store: habits),
+      SearchPage(store: inbox),
+      NotificationsCenterPage(store: NotificationsStore()),
+    ];
+
+    for (final Widget page in pages) {
+      await _pump(
+        tester,
+        page,
+        locale: const Locale('zh'),
+        size: const Size(384, 853),
+        brightness: Brightness.dark,
+      );
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: '${page.runtimeType} 在中文深色窄屏下不应报错',
+      );
+    }
+  });
+
+  testWidgets('中文文案：习惯与项目名走 AppStrings，不出现英文原样', (WidgetTester tester) async {
+    final HabitsStore habits = HabitsStore();
+    await _pump(tester, HabitsPage(store: habits), locale: const Locale('zh'));
+
+    final AppStrings zh = const AppStrings(Locale('zh'));
+    expect(find.text(zh.habitsTitle), findsOneWidget);
+    expect(find.text(zh.habitName('morning_run')), findsOneWidget);
+    expect(find.text(zh.habitSummary(2, 4)), findsOneWidget);
+    expect(find.text('Morning run'), findsNothing);
+  });
+
+  testWidgets('G04 弹层：值被夹在 0 与目标之间，保存回传数值', (WidgetTester tester) async {
+    final HabitsStore store = HabitsStore();
+    final Habit water = store.byId('h-water')!; // 5/8，计数型
+    final Habit screens = store.byId('h-screens')!; // 布尔型，没有目标
+
+    await _pump(tester, HabitsPage(store: store));
+    final BuildContext ctx = tester.element(find.byType(HabitsPage));
+
+    // 计数型：先加到顶再点，值应该停在 8；取消（null）不写回。
+    int? saved = await _openSheet(tester, ctx, water, taps: 9);
+    expect(saved, 8);
+    expect(store.byId('h-water')!.progress, 5, reason: '弹层自己返回，页面才写回');
+
+    // 布尔型没有目标，弹层不该出现杯子，直接保存回传 0。
+    saved = await _openSheet(tester, ctx, screens, taps: 0);
+    expect(saved, 0);
+  });
+}

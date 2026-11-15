@@ -1,0 +1,686 @@
+import 'package:flutter/material.dart';
+
+import 'package:anchor_app/core/app_strings.dart';
+import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/features/inbox/inbox_data.dart';
+import 'package:anchor_app/features/inbox/widgets/inbox_task_tile.dart';
+import 'package:anchor_app/widgets/anchor_controls.dart';
+
+/// D04 / D05 Project：同一个页面的三种视图（List / Board / Timeline）。
+///
+/// 设计稿把 List 和 Board 画成两张画框，但它们共享同一套头部（图标、名称、
+/// 副标题、成员头像、8/14 进度）与同一个分段控件，所以实现成一个页面切换
+/// 视图，避免两份头部各改一半。
+///
+/// Timeline 设计稿没画，按同样头部补一个按日期分列的版本 —— 保留入口，
+/// 不让分段控件里有一个点不动的选项。
+class ProjectPage extends StatefulWidget {
+  const ProjectPage({
+    super.key,
+    required this.store,
+    required this.projectId,
+    this.initialView,
+  });
+
+  final InboxStore store;
+  final String projectId;
+  final InboxProjectView? initialView;
+
+  @override
+  State<ProjectPage> createState() => _ProjectPageState();
+}
+
+class _ProjectPageState extends State<ProjectPage> {
+  late InboxProjectView _view =
+      widget.initialView ??
+      widget.store.projectById(widget.projectId)?.defaultView ??
+      InboxProjectView.list;
+
+  final Set<InboxSection> _collapsed = <InboxSection>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final AppStrings s = AppStrings.of(context);
+    final AppSemanticColors c = AppSemanticColors.of(context);
+
+    return AnimatedBuilder(
+      animation: widget.store,
+      builder: (BuildContext context, Widget? _) {
+        final InboxProject? project = widget.store.projectById(
+          widget.projectId,
+        );
+        if (project == null) {
+          return ColoredBox(color: c.bgCanvas);
+        }
+        final double systemTop = MediaQuery.viewPaddingOf(context).top;
+        final double top = systemTop > 0 ? systemTop : 62;
+        final double bottom = MediaQuery.viewPaddingOf(context).bottom;
+
+        return Scaffold(
+          backgroundColor: c.bgCanvas,
+          body: Column(
+            children: <Widget>[
+              Padding(
+                padding: EdgeInsets.fromLTRB(20, top, 20, 0),
+                child: AnchorPageTopBar(
+                  title: '',
+                  onBack: () => Navigator.of(context).maybePop(),
+                  trailing: <Widget>[
+                    AnchorRoundIconButton(
+                      icon: Icons.person_add_alt,
+                      label: s.projectAddMember,
+                      onTap: () {},
+                    ),
+                    AnchorRoundIconButton(
+                      icon: Icons.more_horiz,
+                      label: s.projectMore,
+                      onTap: () {},
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: _Header(
+                  project: project,
+                  strings: s,
+                  store: widget.store,
+                ),
+              ),
+              const SizedBox(height: 20),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: _ViewSwitch(
+                  value: _view,
+                  onChanged: (InboxProjectView v) => setState(() => _view = v),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Expanded(
+                child: switch (_view) {
+                  InboxProjectView.list => _ListView(
+                    store: widget.store,
+                    projectId: project.id,
+                    strings: s,
+                    collapsed: _collapsed,
+                    onToggleSection: (InboxSection section) => setState(() {
+                      if (!_collapsed.remove(section)) _collapsed.add(section);
+                    }),
+                  ),
+                  InboxProjectView.board => _BoardView(
+                    store: widget.store,
+                    projectId: project.id,
+                    strings: s,
+                  ),
+                  InboxProjectView.timeline => _TimelineView(
+                    store: widget.store,
+                    projectId: project.id,
+                    strings: s,
+                  ),
+                },
+              ),
+            ],
+          ),
+          bottomNavigationBar: bottom > 0
+              ? SizedBox(height: bottom)
+              : const SizedBox(height: 16),
+        );
+      },
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header({
+    required this.project,
+    required this.strings,
+    required this.store,
+  });
+
+  final InboxProject project;
+  final AppStrings strings;
+  final InboxStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    return Column(
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: c.bgSurface,
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(color: c.borderDefault),
+              ),
+              alignment: Alignment.center,
+              child: Icon(
+                project.icon.data,
+                size: 22,
+                color: project.color.colorOf(c),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    strings.inboxProjectName(project.name),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.headingH3.copyWith(
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    project.dueKey == null
+                        ? '${project.members}'
+                        : strings.projectMeta(
+                            project.members,
+                            strings.inboxDue(project.dueKey!),
+                          ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.labelSmall.copyWith(
+                      color: c.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            _AvatarStack(members: project.members),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: AnchorProgressBar(value: project.progress, height: 6),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              '${project.done}/${project.total}',
+              style: AppTextStyles.numberXSmall.copyWith(
+                color: c.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// 成员头像：设计稿是照片，仓库里没有这些人的头像资源，用首字母圆代替，
+/// 颜色取 accent 语义色，深色下自动提亮。
+class _AvatarStack extends StatelessWidget {
+  const _AvatarStack({required this.members});
+
+  final int members;
+
+  static const List<String> _initials = <String>['J', 'M', 'R'];
+
+  @override
+  Widget build(BuildContext context) {
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    final List<Color> colors = <Color>[
+      c.accentPurple,
+      c.accentOrange,
+      c.accentSky,
+    ];
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        for (int i = 0; i < members.clamp(0, 3); i++)
+          Transform.translate(
+            offset: Offset(i == 0 ? 0 : -10.0 * i, 0),
+            child: Container(
+              width: 34,
+              height: 34,
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: c.bgSurface,
+                shape: BoxShape.circle,
+              ),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: colors[i % colors.length].withValues(alpha: 0.18),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  _initials[i % _initials.length],
+                  style: AppTextStyles.labelSmall.copyWith(
+                    color: colors[i % colors.length],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _ViewSwitch extends StatelessWidget {
+  const _ViewSwitch({required this.value, required this.onChanged});
+
+  final InboxProjectView value;
+  final ValueChanged<InboxProjectView> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppStrings s = AppStrings.of(context);
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    final List<(InboxProjectView, IconData, String)> items =
+        <(InboxProjectView, IconData, String)>[
+          (
+            InboxProjectView.list,
+            Icons.format_list_bulleted,
+            s.projectViewList,
+          ),
+          (InboxProjectView.board, Icons.grid_view, s.projectViewBoard),
+          (
+            InboxProjectView.timeline,
+            Icons.calendar_today_outlined,
+            s.projectViewTimeline,
+          ),
+        ];
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: c.bgSurface,
+          borderRadius: BorderRadius.circular(AppRadius.full),
+          border: Border.all(color: c.borderSubtle),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (final (InboxProjectView v, IconData icon, String label)
+                in items)
+              GestureDetector(
+                key: Key('project_view_${v.name}'),
+                onTap: () => onChanged(v),
+                child: Container(
+                  height: 28,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    // 设计稿的选中项是「描边胶囊」而不是实心块（D04 的 List）。
+                    borderRadius: BorderRadius.circular(AppRadius.full),
+                    border: v == value
+                        ? Border.all(color: c.textPrimary, width: 1.5)
+                        : null,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        icon,
+                        size: 16,
+                        color: v == value ? c.textPrimary : c.textTertiary,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        label,
+                        style: AppTextStyles.labelSmall.copyWith(
+                          color: v == value ? c.textPrimary : c.textSecondary,
+                          fontWeight: v == value
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ListView extends StatelessWidget {
+  const _ListView({
+    required this.store,
+    required this.projectId,
+    required this.strings,
+    required this.collapsed,
+    required this.onToggleSection,
+  });
+
+  final InboxStore store;
+  final String projectId;
+  final AppStrings strings;
+  final Set<InboxSection> collapsed;
+  final ValueChanged<InboxSection> onToggleSection;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    final Map<InboxSection, List<InboxTask>> grouped = store.tasksBySection(
+      projectId,
+    );
+    final List<InboxSection> sections = grouped.keys.toList();
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      children: <Widget>[
+        for (final InboxSection section in sections) ...<Widget>[
+          GestureDetector(
+            onTap: () => onToggleSection(section),
+            behavior: HitTestBehavior.opaque,
+            child: SizedBox(
+              height: 20,
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    collapsed.contains(section)
+                        ? Icons.chevron_right
+                        : Icons.keyboard_arrow_down,
+                    size: 16,
+                    color: c.textTertiary,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    section.label,
+                    style: AppTextStyles.bodyMediumMedium.copyWith(
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${grouped[section]!.length}',
+                    style: AppTextStyles.numberXSmall.copyWith(
+                      color: c.textTertiary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (!collapsed.contains(section))
+            for (final InboxTask task in grouped[section]!)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: InboxTaskTile(
+                  task: task,
+                  strings: strings,
+                  onToggle: () => store.toggleProjectTaskDone(task.id),
+                ),
+              ),
+          const SizedBox(height: 14),
+        ],
+      ],
+    );
+  }
+}
+
+/// D05 看板：按状态分列（To do / Doing），卡片带分组标签与负责人。
+class _BoardView extends StatelessWidget {
+  const _BoardView({
+    required this.store,
+    required this.projectId,
+    required this.strings,
+  });
+
+  final InboxStore store;
+  final String projectId;
+  final AppStrings strings;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<InboxTask> open = <InboxTask>[
+      for (final InboxTask t in store.projectTasks(projectId))
+        if (!t.done) t,
+    ];
+    final List<InboxTask> doing = <InboxTask>[
+      for (final InboxTask t in open)
+        if (t.doing) t,
+    ];
+    final List<InboxTask> todo = <InboxTask>[
+      for (final InboxTask t in open)
+        if (!t.doing) t,
+    ];
+
+    return ListView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      children: <Widget>[
+        _BoardColumn(title: strings.boardToDo, tasks: todo, strings: strings),
+        const SizedBox(width: 12),
+        _BoardColumn(title: strings.boardDoing, tasks: doing, strings: strings),
+      ],
+    );
+  }
+}
+
+class _BoardColumn extends StatelessWidget {
+  const _BoardColumn({
+    required this.title,
+    required this.tasks,
+    required this.strings,
+  });
+
+  final String title;
+  final List<InboxTask> tasks;
+  final AppStrings strings;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    return Container(
+      width: 256,
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: c.bgSurface,
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        border: Border.all(color: c.borderSubtle),
+      ),
+      // 看板是横向滚动，每列的高度被视口锁死；卡片多了必须让列自己纵向滚动，
+      // 否则 Column 会直接溢出。
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
+              child: Row(
+                children: <Widget>[
+                  Text(
+                    title,
+                    style: AppTextStyles.bodyMediumMedium.copyWith(
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${tasks.length}',
+                    style: AppTextStyles.numberXSmall.copyWith(
+                      color: c.textTertiary,
+                    ),
+                  ),
+                  const Spacer(),
+                  Icon(Icons.add, size: 18, color: c.textTertiary),
+                ],
+              ),
+            ),
+            for (final InboxTask task in tasks)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _BoardCard(task: task, strings: strings),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BoardCard extends StatelessWidget {
+  const _BoardCard({required this.task, required this.strings});
+
+  final InboxTask task;
+  final AppStrings strings;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: c.bgSurface,
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        border: Border.all(color: c.borderSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: c.bgSubtle,
+              borderRadius: BorderRadius.circular(AppRadius.full),
+            ),
+            child: Text(
+              (task.section ?? InboxSection.brief).label,
+              style: AppTextStyles.labelSmall.copyWith(
+                color: c.textPrimary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            strings.inboxTaskTitle(task.titleKey),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyles.bodyMediumMedium.copyWith(
+              color: c.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: <Widget>[
+              Icon(
+                Icons.calendar_today_outlined,
+                size: 14,
+                color: c.textTertiary,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                task.dueKey == null ? '' : strings.inboxDue(task.dueKey!),
+                style: AppTextStyles.labelSmall.copyWith(
+                  color: c.textSecondary,
+                ),
+              ),
+              const Spacer(),
+              if (task.assigneeKey != null)
+                Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: c.accentPurple.withValues(alpha: 0.18),
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    strings.memberName(task.assigneeKey!).characters.first,
+                    style: AppTextStyles.captionMicro.copyWith(
+                      color: c.accentPurple,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Timeline：设计稿没画，按「日期列 + 卡片」补一个最小可用版本。
+class _TimelineView extends StatelessWidget {
+  const _TimelineView({
+    required this.store,
+    required this.projectId,
+    required this.strings,
+  });
+
+  final InboxStore store;
+  final String projectId;
+  final AppStrings strings;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    final List<InboxTask> open = <InboxTask>[
+      for (final InboxTask t in store.projectTasks(projectId))
+        if (!t.done) t,
+    ];
+    // 按日期 key 分组，保持设计稿里的时间顺序（today → nov17 → nov21）。
+    const List<String> order = <String>[
+      'today',
+      'tomorrow',
+      'fri',
+      'nov10',
+      'nov17',
+      'nov18',
+      'nov19',
+      'nov20',
+      'nov21',
+    ];
+    final Map<String, List<InboxTask>> byDate = <String, List<InboxTask>>{};
+    for (final InboxTask t in open) {
+      final String key = t.dueKey ?? 'someday';
+      byDate.putIfAbsent(key, () => <InboxTask>[]).add(t);
+    }
+    final List<String> dates = <String>[
+      for (final String key in order)
+        if (byDate.containsKey(key)) key,
+      if (byDate.containsKey('someday')) 'someday',
+    ];
+
+    return ListView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      children: <Widget>[
+        for (final String date in dates) ...<Widget>[
+          SizedBox(
+            width: 220,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  date == 'someday'
+                      ? strings.inboxSomeday
+                      : strings.inboxDue(date),
+                  style: AppTextStyles.labelSmall.copyWith(
+                    color: c.textTertiary,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                for (final InboxTask task in byDate[date]!)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _BoardCard(task: task, strings: strings),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+        ],
+      ],
+    );
+  }
+}

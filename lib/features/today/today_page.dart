@@ -4,6 +4,7 @@ import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/features/profile/profile_page.dart';
+import 'package:anchor_app/features/search/notifications_page.dart';
 import 'package:anchor_app/features/today/today_data.dart';
 import 'package:anchor_app/features/today/today_task.dart';
 import 'package:anchor_app/features/today/widgets/day_ribbon.dart';
@@ -176,6 +177,11 @@ class _TodayPageState extends State<TodayPage> {
               date: s.todayDate,
               greeting: s.todayGreeting,
               onAvatar: () => _openProfile(context),
+              onNotifications: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => const NotificationsCenterPage(),
+                ),
+              ),
             ),
             if (widget.banner != null) ...<Widget>[
               const SizedBox(height: 16),
