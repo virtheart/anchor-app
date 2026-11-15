@@ -67,3 +67,4 @@ app.*.map.json
 
 # AI 工具本地工作数据（非项目源码）
 .workbuddy-ai/
+.workbuddy/
