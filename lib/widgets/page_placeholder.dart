@@ -18,7 +18,7 @@ class PagePlaceholder extends StatelessWidget {
         text,
         textAlign: TextAlign.center,
         style: AppTextStyles.headingH2.copyWith(
-          color: AppSemanticColors.light.textTertiary,
+          color: AppSemanticColors.of(context).textTertiary,
         ),
       ),
     );

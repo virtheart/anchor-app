@@ -19,8 +19,6 @@ class AnchorCaptureButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const AppSemanticColors c = AppSemanticColors.light;
-
     return Semantics(
       button: true,
       label: label,
@@ -31,7 +29,7 @@ class AnchorCaptureButton extends StatelessWidget {
           width: AppTabBarMetrics.itemSize,
           height: AppTabBarMetrics.itemSize,
           decoration: BoxDecoration(
-            color: c.bgSurface,
+            color: AppTabBarColors.pill,
             borderRadius: BorderRadius.circular(AppTabBarMetrics.itemRadius),
           ),
           child: Center(
@@ -39,7 +37,7 @@ class AnchorCaptureButton extends StatelessWidget {
               'assets/icons/nav/plus.png',
               width: AppTabBarMetrics.captureIconSize,
               height: AppTabBarMetrics.captureIconSize,
-              color: c.textPrimary,
+              color: AppTabBarColors.content,
               colorBlendMode: BlendMode.srcIn,
             ),
           ),

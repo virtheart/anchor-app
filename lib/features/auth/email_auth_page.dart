@@ -59,19 +59,12 @@ class _EmailAuthPageState extends State<EmailAuthPage> {
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
     final bool emailStep = _step == _AuthStep.email;
     final int index = emailStep ? 0 : 1;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.dark,
-        statusBarBrightness: Brightness.light,
-        systemNavigationBarColor: Colors.transparent,
-        systemNavigationBarIconBrightness: Brightness.dark,
-        systemNavigationBarContrastEnforced: false,
-      ),
+      value: AppSystemUi.of(context),
       child: Scaffold(
         backgroundColor: c.bgCanvas,
         // 输入框聚焦时保持设计稿的完整高度比例，键盘覆盖而不压缩布局。
@@ -146,7 +139,7 @@ class _EmailAuthPageState extends State<EmailAuthPage> {
                       ? EmailStep(strings: s, onSubmit: _onEmailSubmitted)
                       : VerifyStep(strings: s, onVerified: _onVerified),
                 ),
-                const HomeIndicator(color: AppWelcomeColors.homeIndicator),
+                HomeIndicator(color: AppWelcomeColors.homeIndicatorOf(context)),
               ],
             );
           },
@@ -163,7 +156,7 @@ class _CloseButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
 
     return Semantics(
       button: true,

@@ -57,7 +57,7 @@ class _FocusTabState extends State<FocusTab> {
   }
 
   Widget _chip(int i) {
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
     final bool selected = _selected.contains(i);
     const double radius = 18;
 
@@ -117,11 +117,11 @@ class _IconTile extends StatelessWidget {
       width: 36,
       height: 36,
       decoration: BoxDecoration(
-        color: AppSemanticColors.light.bgSurface,
+        color: AppSemanticColors.of(context).bgSurface,
         borderRadius: BorderRadius.circular(AppRadius.md - 1),
-        border: Border.all(color: AppSemanticColors.light.borderDefault),
+        border: Border.all(color: AppSemanticColors.of(context).borderDefault),
       ),
-      child: Icon(icon, size: 18, color: AppSemanticColors.light.textPrimary),
+      child: Icon(icon, size: 18, color: AppSemanticColors.of(context).textPrimary),
     );
   }
 }
@@ -132,7 +132,7 @@ class _Check extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
     return Container(
       width: 20,
       height: 20,

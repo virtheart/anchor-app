@@ -68,7 +68,7 @@ class _VerifyStepState extends State<VerifyStep> {
 
   @override
   Widget build(BuildContext context) {
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
 
     return Stack(
       children: <Widget>[

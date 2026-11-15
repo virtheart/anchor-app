@@ -35,7 +35,7 @@ class _CalendarTabState extends State<CalendarTab> {
   }
 
   Widget _card(int i) {
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
     final bool connected = _connected.contains(i);
 
     return Container(
@@ -96,7 +96,7 @@ class _Logo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
     final Widget mark = switch (index) {
       0 => const Text(
           'G',
@@ -130,7 +130,7 @@ class _ConnectedChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
     return Container(
       height: 28,
       padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -161,7 +161,7 @@ class _ConnectButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
     return Material(
       color: c.bgSurface,
       borderRadius: BorderRadius.circular(AppRadius.full),

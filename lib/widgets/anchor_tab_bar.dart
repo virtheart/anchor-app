@@ -24,9 +24,13 @@ class AnchorTabBar extends StatefulWidget {
     required this.onSelect,
     required this.onCapture,
     required this.captureLabel,
+    this.onLongPress,
   });
 
   static const Key captureKey = Key('anchor_capture');
+
+  /// 深色胶囊容器，测试用它读 Light / Dark 两态的容器色。
+  static const Key barKey = Key('anchor_tab_bar_container');
 
   /// 共享白药丸，测试用它量动画中间态的位置。
   static const Key pillKey = Key('anchor_active_pill');
@@ -36,6 +40,9 @@ class AnchorTabBar extends StatefulWidget {
   final ValueChanged<int> onSelect;
   final VoidCallback onCapture;
   final String captureLabel;
+
+  /// 长按某个 Tab（开发预览入口），正常产品交互不使用。
+  final ValueChanged<int>? onLongPress;
 
   @override
   State<AnchorTabBar> createState() => _AnchorTabBarState();
@@ -185,13 +192,19 @@ class _AnchorTabBarState extends State<AnchorTabBar>
         return _buildBar(
           _from!.lerpTo(_to!, value),
           value.clamp(0.0, 1.0),
+          AppTabBarColors.containerOf(context),
         );
       },
     );
   }
 
-  Widget _buildBar(AnchorTabLayout layout, double progress) {
-    const AppSemanticColors c = AppSemanticColors.light;
+  /// [container] 由 build 传入，确保取的是当前子树里的 Theme 亮度。
+  /// 除容器外全部用固定的反色 token，见 [AppTabBarColors]。
+  Widget _buildBar(
+    AnchorTabLayout layout,
+    double progress,
+    Color container,
+  ) {
     final int fromIndex = _from!.index;
     final int toIndex = _to!.index;
 
@@ -206,10 +219,11 @@ class _AnchorTabBarState extends State<AnchorTabBar>
       fit: BoxFit.scaleDown,
       alignment: Alignment.center,
       child: Container(
+        key: AnchorTabBar.barKey,
         width: layout.barWidth,
         height: AppTabBarMetrics.height,
         decoration: BoxDecoration(
-          color: c.bgContrast,
+          color: container,
           borderRadius: BorderRadius.circular(AppTabBarMetrics.radius),
           boxShadow: AppTabBarMetrics.shadows,
         ),
@@ -224,7 +238,7 @@ class _AnchorTabBarState extends State<AnchorTabBar>
               child: DecoratedBox(
                 key: AnchorTabBar.pillKey,
                 decoration: BoxDecoration(
-                  color: c.bgSurface,
+                  color: AppTabBarColors.pill,
                   borderRadius: BorderRadius.circular(
                     AppTabBarMetrics.itemRadius,
                   ),
@@ -244,6 +258,9 @@ class _AnchorTabBarState extends State<AnchorTabBar>
                   selected: i == widget.index,
                   activation: activationFor(i),
                   onTap: () => widget.onSelect(i),
+                  onLongPress: widget.onLongPress == null
+                      ? null
+                      : () => widget.onLongPress!(i),
                 ),
               ),
             // 3. Tab 区和 Capture 之间的 1 × 28 竖线。
@@ -282,7 +299,7 @@ class _TabDivider extends StatelessWidget {
     return Container(
       width: AppTabBarMetrics.dividerWidth,
       height: AppTabBarMetrics.dividerHeight,
-      color: AppSemanticColors.light.textOnContrast,
+      color: AppTabBarColors.onContainer,
     );
   }
 }

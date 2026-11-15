@@ -43,7 +43,7 @@ class WelcomeContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
 
     return FadeTransition(
       opacity: fade,
@@ -125,7 +125,7 @@ class WelcomeContent extends StatelessWidget {
                 onTap: onEmail,
               ),
             ),
-            const HomeIndicator(color: AppWelcomeColors.homeIndicator),
+            HomeIndicator(color: AppWelcomeColors.homeIndicatorOf(context)),
           ],
         ),
       ),
@@ -149,7 +149,7 @@ class _BrandGlyph extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppSemanticColors.light.highlightMarker,
+        color: AppSemanticColors.of(context).highlightMarker,
         borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Center(
@@ -157,7 +157,9 @@ class _BrandGlyph extends StatelessWidget {
           'assets/images/anchor_symbol.png',
           width: 26,
           height: 15,
-          color: AppSemanticColors.light.textPrimary,
+          // 黄色块上的符号两态都是 ink（highlight/on-marker 在 Light / Dark 同值），
+          // 不能跟着 text/primary 变成白色。
+          color: AppSemanticColors.of(context).highlightOnMarker,
           colorBlendMode: BlendMode.srcIn,
           semanticLabel: AppStrings.of(context).brandLabel,
         ),

@@ -47,7 +47,7 @@ class _HoursTabState extends State<HoursTab> {
 
   @override
   Widget build(BuildContext context) {
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
 
     return SingleChildScrollView(
       child: Column(
@@ -102,7 +102,7 @@ class _HoursTabState extends State<HoursTab> {
       );
 
   Widget _periodRow(int i) {
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
     final bool selected = _period == i;
 
     return Material(
@@ -177,7 +177,7 @@ class _TimeBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
     const double radius = AppRadius.md + 2;
 
     return Material(
@@ -220,7 +220,7 @@ class _Radio extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
     return Container(
       width: 22,
       height: 22,

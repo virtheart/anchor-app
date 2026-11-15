@@ -108,7 +108,7 @@ class _TimePickerSheetState extends State<TimePickerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
 
     // 抽屉高度固定 360，矮屏按屏高 62% 收窄。
     final double height = math.min(
@@ -269,7 +269,7 @@ class _TimePickerSheetState extends State<TimePickerSheet> {
     required String Function(int) label,
     required ValueChanged<int> onChanged,
   }) {
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
 
     return ListWheelScrollView.useDelegate(
       key: key,

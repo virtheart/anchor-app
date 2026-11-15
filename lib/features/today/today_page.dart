@@ -1,15 +1,172 @@
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
-import 'package:anchor_app/widgets/page_placeholder.dart';
+import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/features/today/today_data.dart';
+import 'package:anchor_app/features/today/today_task.dart';
+import 'package:anchor_app/features/today/widgets/day_ribbon.dart';
+import 'package:anchor_app/features/today/widgets/swipeable_task_card.dart';
+import 'package:anchor_app/features/today/widgets/today_empty_state.dart';
+import 'package:anchor_app/features/today/widgets/today_header.dart';
+import 'package:anchor_app/features/today/widgets/today_section_header.dart';
+import 'package:anchor_app/features/today/widgets/today_title_row.dart';
+import 'package:anchor_app/widgets/anchor_dialog.dart';
 
-/// 今天：设计稿 B01 Today，当前只放占位。
-class TodayPage extends StatelessWidget {
-  const TodayPage({super.key});
+/// B · Today：只保留 B01 单视图（node 2009:178）。
+///
+/// 产品决策：不做 B02 List view，因此没有 Plan | List 切换、没有 Morning /
+/// Afternoon 分组、没有 `Just show my list`；B02 独有的筛选 / 更多菜单也不补。
+/// 页面 = 头部 + Today/进度 + Day Ribbon + Top 3 + Later today，向下滚动。
+///
+/// B04 的滑动手势平移到这里的任务卡；B06 是「列表为空」时的空态，
+/// 与星期无关。B05 逾期重排 sheet、B07 全完成、B08 晚间回顾是后续流程页，
+/// 不在这个页面的 build 里。
+///
+/// [initialTasks] 只用于测试 / 预览：null = 设计稿示例数据，空列表 = B06 空态。
+class TodayPage extends StatefulWidget {
+  const TodayPage({super.key, this.initialTasks, this.banner});
+
+  final List<TodayTask>? initialTasks;
+
+  /// M01 Offline 预览用：插在 Header 与 Today 标题之间的状态横幅。
+  /// 正常页面不传，设计稿 B01 本身没有这一条。
+  final Widget? banner;
+
+  @override
+  State<TodayPage> createState() => _TodayPageState();
+}
+
+class _TodayPageState extends State<TodayPage> {
+  late List<TodayTask> _tasks;
+  int _sequence = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _tasks = widget.initialTasks ?? todaySampleTasks();
+  }
+
+  void _toggle(String id) => setState(() {
+        _tasks = <TodayTask>[
+          for (final TodayTask t in _tasks)
+            if (t.id == id) t.copyWith(done: !t.done) else t,
+        ];
+      });
+
+  void _remove(String id) => setState(() {
+        _tasks = <TodayTask>[
+          for (final TodayTask t in _tasks)
+            if (t.id != id) t,
+        ];
+      });
+
+  void _add(String titleKey) => setState(() {
+        _tasks = <TodayTask>[
+          ..._tasks,
+          todayNewTask(titleKey, _sequence++),
+        ];
+      });
+
+  /// B04：左滑「Tomorrow」= 改期到明天，先按「不再属于今天」从列表移除；
+  /// 真实日程写入后只换这里，卡片与手势都不用改。
+  void _reschedule(String id) => _remove(id);
+
+  /// 删除二次确认：沿用 M02 Sync error 的对话框规格，主按钮改用
+  /// B04 Delete 已有的 `bg/danger`，不引入新的弹窗风格。
+  Future<bool> _confirmDelete(TodayTask task) {
+    final AppStrings s = AppStrings.of(context);
+    return AnchorDialog.show(
+      context,
+      title: s.deleteConfirmTitle,
+      description: s.deleteConfirmDescription(s.taskTitle(task.titleKey)),
+      primaryLabel: s.deleteConfirmPrimary,
+      secondaryLabel: s.cancelLabel,
+      icon: Icons.delete_outline,
+      badgeIcon: Icons.priority_high,
+      destructive: true,
+    );
+  }
+
+  List<Widget> _cards(List<TodayTask> tasks, AppStrings s) => <Widget>[
+        for (int i = 0; i < tasks.length; i++) ...<Widget>[
+          SwipeableTaskCard(
+            key: ValueKey<String>(tasks[i].id),
+            task: tasks[i],
+            strings: s,
+            onToggleDone: () => _toggle(tasks[i].id),
+            onReschedule: () => _reschedule(tasks[i].id),
+            confirmDelete: () => _confirmDelete(tasks[i]),
+            onDelete: () => _remove(tasks[i].id),
+          ),
+          if (i < tasks.length - 1) const SizedBox(height: 8),
+        ],
+      ];
 
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
-    return PagePlaceholder(text: s.placeholder(s.todayTitle));
+    final AppSemanticColors c = AppSemanticColors.of(context);
+
+    // 设计稿状态栏 62；真机用真实安全区，测试 / 无安全区环境按设计稿留 70。
+    final double systemTop = MediaQuery.viewPaddingOf(context).top;
+    final double top = systemTop > 0 ? systemTop + 8 : 70;
+
+    // 底部胶囊（64）+ 留白（6）+ Home Indicator（34）之外再留 16 呼吸。
+    const double bottom = AppTabBarMetrics.height +
+        AppTabBarMetrics.bottomInset +
+        AppSplashMetrics.homeIndicatorHeight +
+        16;
+
+    final List<TodayTask> top3 = <TodayTask>[
+      for (final TodayTask t in _tasks)
+        if (t.group == TodayGroup.top3) t,
+    ];
+    final List<TodayTask> later = <TodayTask>[
+      for (final TodayTask t in _tasks)
+        if (t.group == TodayGroup.later) t,
+    ];
+    final int done = _tasks.where((TodayTask t) => t.done).length;
+    final int remaining = later.where((TodayTask t) => !t.done).length;
+
+    return ColoredBox(
+      color: c.bgCanvas,
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.screenMargin,
+          top,
+          AppSpacing.screenMargin,
+          bottom,
+        ),
+        children: <Widget>[
+          if (_tasks.isEmpty)
+            TodayEmptyState(strings: s, onAdd: _add)
+          else ...<Widget>[
+            TodayHeader(
+              strings: s,
+              date: s.todayDate,
+              greeting: s.todayGreeting,
+            ),
+            if (widget.banner != null) ...<Widget>[
+              const SizedBox(height: 16),
+              widget.banner!,
+            ],
+            const SizedBox(height: 16),
+            TodayTitleRow(strings: s, done: done, total: _tasks.length),
+            const SizedBox(height: 16),
+            DayRibbon(strings: s),
+            const SizedBox(height: 16),
+            TopThreeHeader(strings: s),
+            const SizedBox(height: 16),
+            ..._cards(top3, s),
+            const SizedBox(height: 16),
+            LaterHeader(strings: s, remaining: remaining),
+            const SizedBox(height: 16),
+            ..._cards(later, s),
+            const SizedBox(height: 16),
+            SwipeHint(strings: s),
+          ],
+        ],
+      ),
+    );
   }
 }

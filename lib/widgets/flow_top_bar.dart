@@ -23,7 +23,7 @@ class FlowTopBar extends StatelessWidget {
           child: Text(
             label,
             style: AppTextStyles.bodyMediumMedium
-                .copyWith(color: AppSemanticColors.light.textTertiary),
+                .copyWith(color: AppSemanticColors.of(context).textTertiary),
           ),
         ),
         trailing,

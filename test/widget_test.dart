@@ -21,12 +21,32 @@ import 'package:anchor_app/features/setup/widgets/setup_button.dart';
 import 'package:anchor_app/features/setup/widgets/time_picker_sheet.dart';
 import 'package:anchor_app/features/splash/splash_page.dart';
 import 'package:anchor_app/features/splash/widgets/splash_logo.dart';
+import 'package:anchor_app/features/today/all_done_page.dart';
+import 'package:anchor_app/features/today/evening_review_page.dart';
+import 'package:anchor_app/features/today/loading_state_page.dart';
+import 'package:anchor_app/features/today/morning_brief_page.dart';
+import 'package:anchor_app/features/today/overdue_reschedule_sheet.dart';
+import 'package:anchor_app/features/today/today_flow_preview.dart';
+import 'package:anchor_app/features/today/today_page.dart';
+import 'package:anchor_app/features/today/today_task.dart';
+import 'package:anchor_app/features/today/widgets/day_ribbon.dart';
+import 'package:anchor_app/features/today/widgets/offline_banner.dart';
+import 'package:anchor_app/features/today/widgets/swipeable_task_card.dart';
+import 'package:anchor_app/features/today/widgets/task_card.dart';
+import 'package:anchor_app/features/today/widgets/today_empty_state.dart';
+import 'package:anchor_app/features/today/widgets/today_section_header.dart';
+import 'package:anchor_app/features/today/widgets/today_title_row.dart';
 import 'package:anchor_app/features/welcome/welcome_page.dart';
 import 'package:anchor_app/features/welcome/widgets/login_button.dart';
+import 'package:anchor_app/features/welcome/widgets/welcome_background.dart';
+import 'package:anchor_app/widgets/anchor_actions.dart';
+import 'package:anchor_app/widgets/anchor_dialog.dart';
+import 'package:anchor_app/widgets/anchor_sheet.dart';
 import 'package:anchor_app/widgets/anchor_tab_bar.dart';
 import 'package:anchor_app/widgets/anchor_tab_item.dart';
 import 'package:anchor_app/widgets/anchor_tab_spec.dart';
 import 'package:anchor_app/widgets/home_indicator.dart';
+import 'package:anchor_app/widgets/page_placeholder.dart';
 import 'package:anchor_app/widgets/setup_ribbon.dart';
 
 /// 与真实 MaterialApp 一致的语言配置，测试里用 locale 指定当前语言。
@@ -34,6 +54,9 @@ Widget _app(
   Locale locale,
   Widget home, {
   bool disableAnimations = false,
+  // 默认不指定 theme，保留原有 51 项浅色用例的运行环境；只有深色用例
+  // 才挂 AppTheme.dark，让 Theme.of(context).brightness 变成 dark。
+  Brightness brightness = Brightness.light,
 }) =>
     MaterialApp(
       locale: locale,
@@ -50,6 +73,7 @@ Widget _app(
                 child: child!,
               )
           : null,
+      theme: brightness == Brightness.dark ? AppTheme.dark : null,
       home: home,
     );
 
@@ -61,12 +85,18 @@ Future<void> _pumpDesign(
   Locale locale = const Locale('en'),
   Size size = const Size(402, 874),
   bool disableAnimations = false,
+  Brightness brightness = Brightness.light,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
-    _app(locale, home, disableAnimations: disableAnimations),
+    _app(
+      locale,
+      home,
+      disableAnimations: disableAnimations,
+      brightness: brightness,
+    ),
   );
   await tester.pumpAndSettle();
 }
@@ -104,7 +134,7 @@ void main() {
     expect(AppWelcomeGradient.middle, const Color(0xFFEDEDF0));
     expect(AppWelcomeGradient.bottom, const Color(0xFFD2D3D8));
     expect(AppWelcomeGradient.stops, <double>[0.0, 0.5, 1.0]);
-    expect(AppWelcomeColors.inactiveWord, const Color(0x2E15161B));
+    expect(AppWelcomeGradient.bottomGlow, const Color(0x8CB9BAC1));
   });
 
   test('字体统一为 MiSans，排版 / 圆角 / 间距阶梯来自设计稿', () {
@@ -497,15 +527,29 @@ void main() {
     expect(find.byType(WelcomePage), findsNothing);
   });
 
-  testWidgets('占位页文案跟随语言', (WidgetTester tester) async {
+  testWidgets('占位页文案跟随语言（Today 已是 B01 真实页面）', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(_app(const Locale('zh'), const HomePage()));
-    expect(find.text('今天页面占位'), findsOneWidget);
+    expect(find.byType(TodayPage), findsOneWidget);
+    expect(find.text('你的一天'), findsOneWidget);
+    expect(find.text('今天页面占位'), findsNothing);
+    expect(
+      find.byType(PagePlaceholder, skipOffstage: false),
+      findsNWidgets(3),
+      reason: '其余三个 Tab 仍是占位页',
+    );
 
     await tester.pumpWidget(_app(const Locale('zh'), const LoginPage()));
     expect(find.text('登录页占位'), findsOneWidget);
 
     await tester.pumpWidget(_app(const Locale('en'), const HomePage()));
-    expect(find.text('Today page placeholder'), findsOneWidget);
+    expect(find.text('Today page placeholder'), findsNothing);
+    expect(find.text('Your day'), findsOneWidget);
+    expect(
+      find.byType(PagePlaceholder, skipOffstage: false),
+      findsNWidgets(3),
+    );
 
     await tester.pumpWidget(_app(const Locale('en'), const LoginPage()));
     expect(find.text('Login page placeholder'), findsOneWidget);
@@ -560,7 +604,8 @@ void main() {
     expect(find.byType(AnchorTabBar), findsOneWidget);
     expect(find.byType(AnchorTabItem), findsNWidgets(4));
     expect(find.byType(IndexedStack), findsOneWidget);
-    expect(find.text('Today page placeholder'), findsOneWidget);
+    expect(find.byType(TodayPage), findsOneWidget);
+    expect(find.text('Your day'), findsOneWidget);
     expect(find.text('Calendar page placeholder'), findsNothing);
 
     const List<String> titles = <String>[
@@ -578,8 +623,19 @@ void main() {
         ).selected,
         isTrue,
       );
-      expect(find.text(titles[i]), findsOneWidget);
-      expect(find.text('${titles[i]} page placeholder'), findsOneWidget);
+      // B01 的页面标题也叫 Today，必须限定在胶囊内再数 Tab 文案。
+      expect(
+        find.descendant(
+          of: find.byType(AnchorTabBar),
+          matching: find.text(titles[i]),
+        ),
+        findsOneWidget,
+      );
+      if (i == 0) {
+        expect(find.byType(TodayPage), findsOneWidget);
+      } else {
+        expect(find.text('${titles[i]} page placeholder'), findsOneWidget);
+      }
     }
     expect(find.text('Today page placeholder'), findsNothing);
   });
@@ -588,7 +644,13 @@ void main() {
     WidgetTester tester,
   ) async {
     await _pumpDesign(tester, const HomePage(), locale: const Locale('zh'));
-    expect(find.text('今天'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AnchorTabBar),
+        matching: find.text('今天'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('收件箱'), findsNothing);
 
     await tester.tap(find.byKey(AnchorTabBar.captureKey));
@@ -647,15 +709,41 @@ void main() {
 
     final double middle = _pillRect(tester).left;
     expect(middle, greaterThan(start + 5), reason: '药丸应已离开起点');
-    expect(find.text('Today'), findsOneWidget, reason: '旧标题正在淡出');
-    expect(find.text('Calendar'), findsOneWidget, reason: '新标题正在淡入');
+    expect(
+      find.descendant(
+        of: find.byType(AnchorTabBar),
+        matching: find.text('Today'),
+      ),
+      findsOneWidget,
+      reason: '旧标题正在淡出',
+    );
+    expect(
+      find.descendant(
+        of: find.byType(AnchorTabBar),
+        matching: find.text('Calendar'),
+      ),
+      findsOneWidget,
+      reason: '新标题正在淡入',
+    );
 
     await tester.pumpAndSettle();
     final double end = _pillRect(tester).left;
     expect(middle, lessThan(end - 5), reason: '中间态还没到终点');
     expect(end, greaterThan(start + 50));
-    expect(find.text('Today'), findsNothing);
-    expect(find.text('Calendar'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AnchorTabBar),
+        matching: find.text('Today'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(AnchorTabBar),
+        matching: find.text('Calendar'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('弹簧越过目标后回弹，最终精确停在激活项槽位', (
@@ -748,6 +836,175 @@ void main() {
         tester.getRect(find.byKey(AnchorTabItem.keyFor(2)));
     expect(_pillRect(tester).left, closeTo(slot.left, 0.01));
     expect(_pillRect(tester).left, greaterThan(start + 80));
+  });
+
+  // ── Light / Dark 双主题（Colors 15:197 + 各分区的 - Dark 版本） ──────────────
+
+  test('AppTheme 两套 ThemeData 分别使用 light / dark 语义色', () {
+    expect(AppTheme.light.brightness, Brightness.light);
+    expect(AppTheme.dark.brightness, Brightness.dark);
+    expect(
+      AppTheme.light.scaffoldBackgroundColor,
+      AppSemanticColors.light.bgCanvas,
+    );
+    expect(
+      AppTheme.dark.scaffoldBackgroundColor,
+      AppSemanticColors.dark.bgCanvas,
+    );
+    expect(
+      AppTheme.dark.colorScheme.primary,
+      AppSemanticColors.dark.bgPrimary,
+    );
+
+    // 黄色高亮块上的内容两态都是 ink，不随 text/primary 翻白。
+    expect(
+      AppSemanticColors.light.highlightOnMarker,
+      const Color(0xFF15161B),
+    );
+    expect(
+      AppSemanticColors.dark.highlightOnMarker,
+      const Color(0xFF15161B),
+    );
+
+    // 导航是固定反色组件，这三个值在两种模式下都不变。
+    expect(AppTabBarColors.pill, const Color(0xFFFFFFFF));
+    expect(AppTabBarColors.content, const Color(0xFF15161B));
+    expect(AppTabBarColors.onContainer, const Color(0xFFFFFFFF));
+  });
+
+  testWidgets('取色入口、固定色、导航容器与系统栏图标随亮度分流', (
+    WidgetTester tester,
+  ) async {
+    /// 把 Builder 里读到的值带出来再断言 —— MaterialApp 用 AnimatedTheme
+    /// 过渡主题，pumpWidget 当帧亮度可能还没切过去，不能在 builder 里直接 expect。
+    Future<List<Object>> capture(Brightness brightness) async {
+      late AppSemanticColors colors;
+      late Color hi;
+      late Color iw;
+      late Color bar;
+      late SystemUiOverlayStyle ui;
+      await tester.pumpWidget(
+        _app(
+          const Locale('en'),
+          Builder(
+            builder: (BuildContext context) {
+              colors = AppSemanticColors.of(context);
+              hi = AppWelcomeColors.homeIndicatorOf(context);
+              iw = AppWelcomeColors.inactiveWordOf(context);
+              bar = AppTabBarColors.containerOf(context);
+              ui = AppSystemUi.of(context);
+              return const SizedBox.shrink();
+            },
+          ),
+          brightness: brightness,
+        ),
+      );
+      await tester.pumpAndSettle();
+      return <Object>[colors, hi, iw, bar, ui];
+    }
+
+    final List<Object> lightValues = await capture(Brightness.light);
+    expect(lightValues[0], same(AppSemanticColors.light));
+    expect(lightValues[1], const Color(0xFF000000));
+    expect(lightValues[2], const Color(0x2E15161B));
+    expect(lightValues[3], const Color(0xFF15161B));
+    final SystemUiOverlayStyle lightUi = lightValues[4] as SystemUiOverlayStyle;
+    expect(lightUi.statusBarIconBrightness, Brightness.dark);
+    expect(lightUi.statusBarBrightness, Brightness.light);
+    expect(lightUi.systemNavigationBarIconBrightness, Brightness.dark);
+
+    final List<Object> darkValues = await capture(Brightness.dark);
+    expect(darkValues[0], same(AppSemanticColors.dark));
+    expect(darkValues[1], const Color(0xFFFFFFFF));
+    expect(darkValues[2], const Color(0x2EFFFFFF));
+    expect(darkValues[3], const Color(0xFF2D2E36));
+    final SystemUiOverlayStyle darkUi = darkValues[4] as SystemUiOverlayStyle;
+    expect(darkUi.statusBarIconBrightness, Brightness.light);
+    expect(darkUi.statusBarBrightness, Brightness.dark);
+    expect(darkUi.systemNavigationBarIconBrightness, Brightness.light);
+  });
+
+  testWidgets('Dark 下导航只换容器色，白药丸与深色标题保持不变', (
+    WidgetTester tester,
+  ) async {
+    for (final Brightness brightness in Brightness.values) {
+      await _pumpDesign(tester, const HomePage(), brightness: brightness);
+
+      final BoxDecoration bar = tester
+              .widget<Container>(find.byKey(AnchorTabBar.barKey))
+              .decoration! as BoxDecoration;
+      final BoxDecoration pill = tester
+              .widget<DecoratedBox>(find.byKey(AnchorTabBar.pillKey))
+              .decoration as BoxDecoration;
+      final Text label = tester.widget<Text>(
+        find.descendant(
+          of: find.byType(AnchorTabBar),
+          matching: find.text('Today'),
+        ),
+      );
+
+      expect(
+        bar.color,
+        brightness == Brightness.dark
+            ? const Color(0xFF2D2E36)
+            : const Color(0xFF15161B),
+        reason: 'Dark 容器取 surface/inverse，Light 取 bg/contrast',
+      );
+      expect(pill.color, const Color(0xFFFFFFFF), reason: '药丸两态都是白色');
+      expect(
+        label.style?.color,
+        const Color(0xFF15161B),
+        reason: '药丸内文字两态都是深色',
+      );
+    }
+  });
+
+  testWidgets('占位页文字按亮度取 text/tertiary', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(tester, const PagePlaceholder(text: 'placeholder'));
+    expect(
+      tester.widget<Text>(find.text('placeholder')).style?.color,
+      AppSemanticColors.light.textTertiary,
+    );
+
+    await _pumpDesign(
+      tester,
+      const PagePlaceholder(text: 'placeholder'),
+      brightness: Brightness.dark,
+    );
+    expect(
+      tester.widget<Text>(find.text('placeholder')).style?.color,
+      AppSemanticColors.dark.textTertiary,
+    );
+  });
+
+  testWidgets('Welcome 背景：Light 三层渐变，Dark 只有一层纯色', (
+    WidgetTester tester,
+  ) async {
+    final Finder layers = find.descendant(
+      of: find.byType(WelcomeBackground),
+      matching: find.byType(DecoratedBox),
+    );
+    final Finder flat = find.descendant(
+      of: find.byType(WelcomeBackground),
+      matching: find.byType(ColoredBox),
+    );
+
+    await _pumpDesign(tester, const WelcomeBackground());
+    expect(layers, findsNWidgets(3));
+    expect(flat, findsNothing);
+
+    await _pumpDesign(
+      tester,
+      const WelcomeBackground(),
+      brightness: Brightness.dark,
+    );
+    expect(layers, findsNothing);
+    expect(
+      tester.widget<ColoredBox>(flat).color,
+      AppSemanticColors.dark.bgCanvas,
+    );
   });
 
   // ── A05 / A07 邮箱认证（同一个页面的两个状态） ─────────────────────────────
@@ -1216,6 +1473,695 @@ void main() {
     expect(find.text('提醒'), findsOneWidget);
     expect(find.text('继续'), findsOneWidget);
   });
+
+  // ── B · Today：B01 单视图 / B04 手势 / B06 空态 ────────────────────────────
+
+  testWidgets('B01 单视图：区块、文案、示例任务齐全，没有 B02 的控件', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(tester, const TodayPage());
+
+    expect(find.byType(TodayTitleRow), findsOneWidget);
+    expect(find.byType(DayRibbon), findsOneWidget);
+    expect(find.byType(TaskCard), findsWidgets);
+    expect(find.byType(SwipeableTaskCard), findsWidgets);
+
+    expect(_laterCount('4 tasks'), findsOneWidget);
+
+    for (final String text in const <String>[
+      'Today',
+      '3/9',
+      'done',
+      'Your day',
+      '3h 20m',
+      'Top 3',
+      'that move the day',
+      'Edit',
+      'Later today',
+      'Draft Q4 launch brief',
+      'Review homepage copy',
+      'Book dentist checkup',
+      'Send invoice to Northwind',
+    ]) {
+      expect(find.text(text), findsOneWidget, reason: '缺少 B01 文案：$text');
+    }
+
+    // 删掉 B02 后不该出现的东西：双视图切换、时段分组、次要按钮。
+    for (final String text in const <String>[
+      'Plan',
+      'List',
+      'Morning',
+      'Afternoon',
+      'Just show my list',
+    ]) {
+      expect(find.text(text), findsNothing, reason: 'B02 控件不该出现：$text');
+    }
+  });
+
+  test('B03 单按钮文案改为 Start my day（去掉 Just show my list 后）', () {
+    expect(
+      AppStrings(const Locale('en')).morningBriefPrimary,
+      'Start my day',
+    );
+    expect(
+      AppStrings(const Locale('zh')).morningBriefPrimary,
+      '开始我的一天',
+    );
+  });
+
+  testWidgets('B01 中英文案一一切换', (WidgetTester tester) async {
+    await _pumpDesign(
+      tester,
+      const TodayPage(),
+      locale: const Locale('zh'),
+    );
+    expect(find.text('今天'), findsOneWidget);
+    expect(find.text('你的一天'), findsOneWidget);
+    expect(find.text('今天稍后'), findsOneWidget);
+    expect(find.text('4 项'), findsOneWidget);
+    expect(find.text('起草 Q4 发布简报'), findsOneWidget);
+    expect(find.text('3/9'), findsOneWidget);
+    // 每张滑动卡的 Done 动作中文也叫「完成」，进度胶囊要限定在标题行内数。
+    expect(
+      find.descendant(
+        of: find.byType(TodayTitleRow),
+        matching: find.text('完成'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Ask 作为产品术语，中文界面也保持英文', (
+    WidgetTester tester,
+  ) async {
+    expect(const AppStrings(Locale('en')).askLabel, 'Ask');
+    expect(const AppStrings(Locale('zh')).askLabel, 'Ask');
+
+    await _pumpDesign(
+      tester,
+      const TodayPage(),
+      locale: const Locale('zh'),
+    );
+    expect(find.text('Ask'), findsOneWidget);
+    expect(find.text('问一问'), findsNothing);
+  });
+
+  testWidgets('勾选任务后进度与 Later 计数联动，标题加删除线', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(tester, const TodayPage());
+    expect(find.text('3/9'), findsOneWidget);
+    expect(_laterCount('4 tasks'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('today_check_draft_q4')));
+    await tester.pumpAndSettle();
+    expect(find.text('4/9'), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.text('Draft Q4 launch brief'))
+          .style
+          ?.decoration,
+      TextDecoration.lineThrough,
+    );
+
+    await tester.tap(find.byKey(const Key('today_check_send_invoice')));
+    await tester.pumpAndSettle();
+    expect(find.text('5/9'), findsOneWidget);
+    // Day Ribbon 图例里也有「3 tasks」，所以只数 Later 区块头里的计数。
+    expect(_laterCount('3 tasks'), findsOneWidget);
+  });
+
+  testWidgets('B04 右滑完成、左滑展开改期/删除动作', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(tester, const TodayPage());
+    const Key card = ValueKey<String>('draft_q4');
+    expect(_swipeOffset(tester, card), 0);
+
+    await tester.drag(find.byKey(card), const Offset(60, 0));
+    await tester.pumpAndSettle();
+    expect(_swipeOffset(tester, card), 0, reason: '完成动作后回弹归位');
+    expect(find.text('4/9'), findsOneWidget);
+
+    // 再右滑一次取消完成，回到 3/9；然后左滑展开 152 宽动作区。
+    await tester.drag(find.byKey(card), const Offset(60, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('3/9'), findsOneWidget);
+
+    await tester.drag(find.byKey(card), const Offset(-120, 0));
+    await tester.pumpAndSettle();
+    expect(_swipeOffset(tester, card), closeTo(-152, 0.5));
+    // 每张卡都有这两个动作，只检查当前展开的这一张。
+    expect(
+      find.descendant(of: find.byKey(card), matching: find.text('Tomorrow')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: find.byKey(card), matching: find.text('Delete')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('左滑动作会改期或删除任务，任务从 Today 消失', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(tester, const TodayPage());
+    const Key card = ValueKey<String>('draft_q4');
+
+    await tester.drag(find.byKey(card), const Offset(-120, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byKey(card), matching: find.text('Delete')),
+    );
+    await tester.pumpAndSettle();
+    // 删除现在要先过 M02 规格的二次确认。
+    expect(find.text('Delete this task?'), findsOneWidget);
+    await tester.tap(find.byKey(AnchorDialog.primaryKey));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Draft Q4 launch brief'), findsNothing);
+    expect(find.text('3/8'), findsOneWidget, reason: '删掉一条未完成任务');
+    expect(_laterCount('4 tasks'), findsOneWidget);
+  });
+
+  testWidgets('B06 空态：无任务时显示，与星期无关，没有进度胶囊', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(
+      tester,
+      const TodayPage(initialTasks: <TodayTask>[]),
+    );
+
+    expect(find.byType(TodayEmptyState), findsOneWidget);
+    expect(find.text('Welcome, Riley'), findsOneWidget);
+    expect(find.text('Monday, Nov 10'), findsOneWidget);
+    expect(find.text('A clear page to start'), findsOneWidget);
+    expect(find.text('Your first task'), findsOneWidget);
+    expect(find.text('Plan the week'), findsOneWidget);
+    expect(find.text('3/9'), findsNothing);
+    expect(find.text('done'), findsNothing);
+    // 设计稿原写 Docket，产品名统一为 Anchor。
+    expect(find.textContaining('Docket'), findsNothing);
+  });
+
+  testWidgets('B06 点加号添加第一条任务，回到 B01 视图', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(
+      tester,
+      const TodayPage(initialTasks: <TodayTask>[]),
+    );
+
+    await tester.tap(find.byKey(const Key('today_empty_add')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TodayEmptyState), findsNothing);
+    expect(find.text('0/1'), findsOneWidget);
+    expect(_laterCount('1 task'), findsOneWidget);
+    expect(find.text('Your first task'), findsOneWidget);
+  });
+
+  testWidgets('B06 点建议 chip 直接把建议变成任务', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(
+      tester,
+      const TodayPage(initialTasks: <TodayTask>[]),
+    );
+
+    await tester.tap(find.text('Call mom'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TodayEmptyState), findsNothing);
+    expect(find.text('0/1'), findsOneWidget);
+    expect(_laterCount('1 task'), findsOneWidget);
+    expect(find.text('Call mom'), findsOneWidget, reason: 'chip 文案成为任务标题');
+  });
+
+  testWidgets('Today 页面 Light / Dark 都取语义色，黄底文字不反色', (
+    WidgetTester tester,
+  ) async {
+    for (final Brightness brightness in Brightness.values) {
+      await _pumpDesign(
+        tester,
+        const TodayPage(),
+        brightness: brightness,
+      );
+      final AppSemanticColors expected = brightness == Brightness.dark
+          ? AppSemanticColors.dark
+          : AppSemanticColors.light;
+
+      final Container card = tester.widget<Container>(
+        find
+            .descendant(
+              of: find.byType(TaskCard).first,
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      expect(
+        (card.decoration! as BoxDecoration).color,
+        expected.bgSurface,
+        reason: '任务卡底随主题取 bg/surface',
+      );
+      expect(
+        tester
+            .widget<Text>(find.text('Draft Q4 launch brief'))
+            .style
+            ?.color,
+        expected.highlightOnMarker,
+        reason: '黄底文字两态都是 ink，不随主题反色',
+      );
+    }
+  });
+
+  // ── 删除二次确认（沿用 M02 Sync error 的对话框规格） ────────────────────
+
+  testWidgets('B04 点 Delete 先弹确认框，取消后任务仍在且卡片回弹', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(tester, const TodayPage());
+    const Key card = ValueKey<String>('draft_q4');
+
+    await tester.drag(find.byKey(card), const Offset(-120, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byKey(card), matching: find.text('Delete')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AnchorDialog), findsOneWidget);
+    expect(find.text('Delete this task?'), findsOneWidget);
+    expect(
+      find.textContaining('will be removed from today'),
+      findsOneWidget,
+    );
+    expect(find.text('Delete task'), findsOneWidget);
+    expect(find.text('Cancel'), findsOneWidget);
+
+    // 主按钮沿用 B04 Delete 的 bg/danger，不是默认 ink。
+    final GestureDetector primary = tester.widget<GestureDetector>(
+      find.byKey(AnchorDialog.primaryKey),
+    );
+    expect(
+      ((primary.child! as Container).decoration! as BoxDecoration).color,
+      AppSemanticColors.light.bgDanger,
+    );
+
+    await tester.tap(find.byKey(AnchorDialog.secondaryKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(AnchorDialog), findsNothing);
+    expect(find.text('Draft Q4 launch brief'), findsOneWidget);
+    expect(find.text('3/9'), findsOneWidget, reason: '取消不删除');
+    expect(_swipeOffset(tester, card), 0, reason: '取消后卡片回弹归位');
+  });
+
+  testWidgets('删除确认框中文文案随语言切换', (WidgetTester tester) async {
+    await _pumpDesign(
+      tester,
+      const TodayPage(),
+      locale: const Locale('zh'),
+    );
+    const Key card = ValueKey<String>('draft_q4');
+
+    await tester.drag(find.byKey(card), const Offset(-120, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byKey(card), matching: find.text('删除')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('删除这个任务？'), findsOneWidget);
+    expect(find.textContaining('会从今天移除'), findsOneWidget);
+    expect(find.text('删除任务'), findsOneWidget);
+    expect(find.text('取消'), findsOneWidget);
+  });
+
+  // ── B03 早间简报 ────────────────────────────────────────────────────────
+
+  testWidgets('B03 早间简报结构齐全，只剩一颗 Start my day 主按钮', (
+    WidgetTester tester,
+  ) async {
+    bool started = false;
+    await _pumpDesign(
+      tester,
+      MorningBriefPage(onStart: () => started = true),
+    );
+
+    expect(find.text('Morning brief'), findsOneWidget);
+    expect(find.text('Wednesday, Nov 12 · 7:45 AM'), findsOneWidget);
+    expect(
+      find.text('9 tasks, 2 meetings and 3h 20m of free time today.'),
+      findsOneWidget,
+    );
+    expect(find.text('Start with'), findsOneWidget);
+    expect(find.textContaining('sharpest window'), findsOneWidget);
+    expect(find.text('Overdue'), findsOneWidget);
+    expect(find.text('Meetings'), findsOneWidget);
+    expect(find.text('Morning run streak'), findsOneWidget);
+    expect(find.text('Start my day'), findsOneWidget);
+    expect(find.text('Just show my list'), findsNothing);
+    expect(find.text('Plan my day'), findsNothing);
+
+    await tester.tap(find.byKey(MorningBriefPage.primaryKey));
+    await tester.pumpAndSettle();
+    expect(started, isTrue);
+  });
+
+  testWidgets('B03 中文与深色：文案切换，主按钮随主题反色', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(
+      tester,
+      const MorningBriefPage(),
+      locale: const Locale('zh'),
+      brightness: Brightness.dark,
+    );
+    expect(find.text('早间简报'), findsOneWidget);
+    expect(find.text('开始我的一天'), findsOneWidget);
+
+    final Container button = tester.widget<Container>(
+      find
+          .descendant(
+            of: find.byKey(MorningBriefPage.primaryKey),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    expect(
+      (button.decoration! as BoxDecoration).color,
+      AppSemanticColors.dark.bgPrimary,
+      reason: 'B03 Dark 版主按钮是白底黑字',
+    );
+  });
+
+  // ── B05 逾期重排 sheet ──────────────────────────────────────────────────
+
+  testWidgets('B05 逾期重排：两条逾期任务、四个目标 chip、两颗动作按钮', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(
+      tester,
+      const AnchorSheet(
+        height: 520,
+        child: OverdueRescheduleSheet(
+          strings: AppStrings(Locale('en')),
+        ),
+      ),
+    );
+
+    expect(find.byType(OverdueRescheduleSheet), findsOneWidget);
+    expect(find.text('2 tasks slipped from yesterday'), findsOneWidget);
+    expect(
+      find.text('Both are short. Want to fit them into today?'),
+      findsOneWidget,
+    );
+    expect(find.text('Renew parking permit'), findsOneWidget);
+    expect(find.text('Reply to Jonah about Friday'), findsOneWidget);
+    expect(find.text('Yesterday'), findsNWidgets(2));
+    expect(find.text('Move to'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('Tomorrow'), findsOneWidget);
+    expect(find.text('This weekend'), findsOneWidget);
+    expect(find.text('Pick a date'), findsOneWidget);
+    expect(find.text('Not now'), findsOneWidget);
+    expect(find.text('Move 2 to today'), findsOneWidget);
+
+    expect(
+      tester
+          .widget<AnchorChoiceChip>(
+            find.ancestor(
+              of: find.text('Today'),
+              matching: find.byType(AnchorChoiceChip),
+            ),
+          )
+          .selected,
+      isTrue,
+      reason: '默认选中 Today',
+    );
+
+    await tester.tap(find.text('Tomorrow'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<AnchorChoiceChip>(
+            find.ancestor(
+              of: find.text('Tomorrow'),
+              matching: find.byType(AnchorChoiceChip),
+            ),
+          )
+          .selected,
+      isTrue,
+    );
+  });
+
+  // ── B07 全部完成 ────────────────────────────────────────────────────────
+
+  testWidgets('B07 全完成：9/9 徽标、统计卡、明天预览、两个动作', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(tester, const AllDonePage());
+
+    expect(find.text('9/9'), findsOneWidget);
+    expect(find.text('All 9 done.'), findsOneWidget);
+    expect(find.textContaining('clean sheet for Wednesday'), findsOneWidget);
+    expect(find.text('2h 10m'), findsOneWidget);
+    expect(find.text('3/3'), findsOneWidget);
+    expect(find.text('12'), findsOneWidget);
+    expect(find.text('Focus'), findsOneWidget);
+    expect(find.text('Top 3'), findsOneWidget);
+    expect(find.text('Streak · days'), findsOneWidget);
+    expect(find.text('Tomorrow has 6 tasks'), findsOneWidget);
+    expect(find.text('First up: Team retro at 10:00 AM'), findsOneWidget);
+    expect(find.text('Start evening review'), findsOneWidget);
+    expect(find.text('Plan tomorrow'), findsOneWidget);
+  });
+
+  testWidgets('B07 主按钮进 B08 第 1 步，次按钮进第 2 步', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(tester, const AllDonePage());
+
+    await tester.tap(find.byKey(AllDonePage.primaryKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(EveningReviewPage), findsOneWidget);
+    expect(find.byKey(const Key('evening_step_0')), findsOneWidget);
+
+    await tester.tap(find.byKey(EveningReviewPage.closeKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(AllDonePage.secondaryKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('evening_step_1')), findsOneWidget);
+  });
+
+  // ── B08 晚间回顾 3 步 ───────────────────────────────────────────────────
+
+  testWidgets('B08 第 1 步严格照稿：进度条 / 情绪四选 / Wins / Carry 开关', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(tester, const EveningReviewPage());
+
+    expect(find.byType(FlowStepBar), findsOneWidget);
+    expect(find.text('Evening review'), findsOneWidget);
+    expect(find.text('6:40 PM'), findsOneWidget);
+    expect(find.text('How did today feel?'), findsOneWidget);
+    for (final String mood in const <String>['Rough', 'Okay', 'Good', 'Great']) {
+      expect(find.text(mood), findsOneWidget);
+    }
+
+    // 设计稿默认选中 Good（深色实心块）。
+    final Container goodTile = tester.widget<Container>(
+      find
+          .ancestor(
+            of: find.text('Good'),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    expect(
+      (goodTile.decoration! as BoxDecoration).color,
+      AppSemanticColors.light.bgPrimary,
+    );
+
+    expect(find.text('Wins'), findsOneWidget);
+    expect(find.text('7 done'), findsOneWidget);
+    expect(find.text('Carry to tomorrow'), findsOneWidget);
+    expect(find.text('2 left'), findsOneWidget);
+    expect(find.text('Send invoice to Northwind'), findsOneWidget);
+    expect(find.text('Pay electricity bill'), findsOneWidget);
+    expect(find.text('Studio · P2'), findsOneWidget);
+    expect(find.text('Home · Due Nov 15'), findsOneWidget);
+    expect(find.text('Back'), findsOneWidget);
+    expect(find.text('Next: tomorrow'), findsOneWidget);
+
+    await tester.tap(find.text('Great'));
+    await tester.pumpAndSettle();
+    final Container greatTile = tester.widget<Container>(
+      find
+          .ancestor(
+            of: find.text('Great'),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    expect(
+      (greatTile.decoration! as BoxDecoration).color,
+      AppSemanticColors.light.bgPrimary,
+    );
+  });
+
+  testWidgets('B08 三步流程：Next 前进、Back 后退，Step 2/3 是同一套设计延展', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(tester, const EveningReviewPage());
+    expect(find.byKey(const Key('evening_step_0')), findsOneWidget);
+
+    await tester.tap(find.byKey(EveningReviewPage.nextKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('evening_step_1')), findsOneWidget);
+    expect(find.text('What comes first tomorrow?'), findsOneWidget);
+    expect(find.text('Team retro'), findsOneWidget);
+    expect(find.text('Carry 2 tasks to tomorrow'), findsOneWidget);
+
+    await tester.tap(find.byKey(EveningReviewPage.nextKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('evening_step_2')), findsOneWidget);
+    expect(find.text("That's a wrap for today."), findsOneWidget);
+    expect(find.text('2h 10m'), findsOneWidget);
+    expect(find.text('Close the day'), findsOneWidget);
+
+    await tester.tap(find.byKey(EveningReviewPage.backKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('evening_step_1')), findsOneWidget);
+  });
+
+  testWidgets('B08 中文与深色：文案切换、步骤条取当前主题色', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(
+      tester,
+      const EveningReviewPage(),
+      locale: const Locale('zh'),
+      brightness: Brightness.dark,
+    );
+    expect(find.text('晚间回顾'), findsOneWidget);
+    expect(find.text('今天感觉怎么样？'), findsOneWidget);
+    expect(find.text('成果'), findsOneWidget);
+    expect(find.text('顺延到明天'), findsOneWidget);
+    expect(find.text('下一步：明天'), findsOneWidget);
+    expect(find.text('返回'), findsOneWidget);
+  });
+
+  // ── M · States 与隐藏预览入口 ───────────────────────────────────────────
+
+  testWidgets('长按 Today 打开流程预览，7 个入口齐全', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(tester, const HomePage());
+    await tester.longPress(find.byKey(AnchorTabItem.keyFor(0)));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TodayFlowPreview), findsOneWidget);
+    expect(find.text('Flow preview'), findsOneWidget);
+    for (final String item in const AppStrings(Locale('en')).flowPreviewItems) {
+      expect(find.text(item), findsOneWidget);
+    }
+    expect(find.byKey(TodayFlowPreview.keyFor(6)), findsOneWidget);
+  });
+
+  testWidgets('预览入口能打开 B05 逾期重排 sheet，Not now 关闭', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(tester, const HomePage());
+    await tester.longPress(find.byKey(AnchorTabItem.keyFor(0)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(TodayFlowPreview.keyFor(1)));
+    await tester.pumpAndSettle();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(OverdueRescheduleSheet), findsOneWidget);
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+    expect(find.byType(OverdueRescheduleSheet), findsNothing);
+  });
+
+  testWidgets('M01 Offline：B01 上加固定反色离线横幅', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(tester, const HomePage());
+    await tester.longPress(find.byKey(AnchorTabItem.keyFor(0)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(TodayFlowPreview.keyFor(4)));
+    await tester.pumpAndSettle();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(OfflineBanner), findsOneWidget);
+    expect(find.text('You are offline'), findsOneWidget);
+    expect(find.textContaining('Changes are saved here'), findsOneWidget);
+    final Container banner = tester.widget<Container>(
+      find.byKey(OfflineBanner.bannerKey),
+    );
+    expect(
+      (banner.decoration! as BoxDecoration).color,
+      AppSemanticColors.light.bgContrast,
+      reason: 'M01 横幅 Light 用 bg/contrast，不整套反色',
+    );
+  });
+
+  testWidgets('M02 Sync error：同一套对话框，非破坏性主按钮用 bgPrimary', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(tester, const HomePage());
+    await tester.longPress(find.byKey(AnchorTabItem.keyFor(0)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(TodayFlowPreview.keyFor(5)));
+    await tester.pumpAndSettle();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AnchorDialog), findsOneWidget);
+    expect(find.text('Google Calendar did not sync'), findsOneWidget);
+    expect(find.textContaining('Your sign-in expired'), findsOneWidget);
+    expect(find.text('Reconnect'), findsOneWidget);
+    expect(find.text('Not now'), findsOneWidget);
+
+    final GestureDetector primary = tester.widget<GestureDetector>(
+      find.byKey(AnchorDialog.primaryKey),
+    );
+    expect(
+      ((primary.child! as Container).decoration! as BoxDecoration).color,
+      AppSemanticColors.light.bgPrimary,
+    );
+  });
+
+  testWidgets('M03 Loading：骨架屏 + Syncing your day 胶囊，没有真实文案', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(tester, const HomePage());
+    await tester.longPress(find.byKey(AnchorTabItem.keyFor(0)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(TodayFlowPreview.keyFor(6)));
+    await tester.pumpAndSettle();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LoadingStatePage), findsOneWidget);
+    expect(find.text('Syncing your day'), findsOneWidget);
+    expect(find.text('Today'), findsNothing, reason: '骨架屏不显示真实文案');
+    expect(find.text('Ask'), findsNothing);
+  });
+}
+
+/// Later 区块头里的任务计数（Day Ribbon 图例也有类似文字，要限定范围）。
+Finder _laterCount(String text) => find.descendant(
+      of: find.byType(LaterHeader),
+      matching: find.text(text),
+    );
+
+/// B04 滑动卡片当前的水平位移（Transform.translate 的 x 平移量）。
+double _swipeOffset(WidgetTester tester, Key cardKey) {
+  final Finder transforms = find.descendant(
+    of: find.byKey(cardKey),
+    matching: find.byType(Transform),
+  );
+  expect(transforms, findsOneWidget);
+  return tester.widget<Transform>(transforms).transform.storage[12];
 }
 
 /// 输入一个合法邮箱并提交，进入 A07 Verify 态。

@@ -277,4 +277,231 @@ class AppStrings {
             '7 done today. Close the day in 2 minutes?',
           ],
         ];
+
+  // ── B · Today（B01 单视图 + B04 手势 + B06 首次运行空态） ──────────────────
+  // 产品决策：只保留 B01 一种视图，不做 B02 List view。因此没有 Plan | List
+  // 切换、没有 Morning / Afternoon 分组、没有 `Just show my list` 次要按钮；
+  // 筛选 / 更多菜单（filter-lines、dots-horizontal）只画在 B02 上，不补到 B01。
+  // B03 早间简报在删掉次要按钮后只剩一个主按钮，文案由设计稿的
+  // `Plan my day` 改为中性的 `Start my day`（本轮只登记文案，页面后续实现）。
+
+  String get todayDate => _zh ? '11 月 12 日，星期三' : 'Wednesday, Nov 12';
+  String get todayGreeting => _zh ? '早上好，Riley' : 'Good morning, Riley';
+  String get firstRunDate => _zh ? '11 月 10 日，星期一' : 'Monday, Nov 10';
+  String get firstRunGreeting => _zh ? '欢迎，Riley' : 'Welcome, Riley';
+
+  /// Ask 是 AI 入口的产品术语（同 `Top 3`），中文界面也保留英文，不做意译。
+  String get askLabel => 'Ask';
+  String get notificationsLabel => _zh ? '通知' : 'Notifications';
+  String get addTaskLabel => _zh ? '添加任务' : 'Add task';
+
+  String get yourDay => _zh ? '你的一天' : 'Your day';
+  String get freeTimeValue => _zh ? '3 小时 20 分' : '3h 20m';
+  String get freeTimeSuffix => _zh ? '空档' : 'free';
+  List<String> get dayLegend => _zh
+      ? const <String>['2 个会议', '1 小时 30 分专注', '3 项任务']
+      : const <String>['2 meetings', '1h 30m focus', '3 tasks'];
+
+  String get topThreeLabel => 'Top 3';
+  String get topThreeHint =>
+      _zh ? '决定今天走向的三件事' : 'that move the day';
+  String get editLabel => _zh ? '编辑' : 'Edit';
+  String get laterToday => _zh ? '今天稍后' : 'Later today';
+
+  /// Today 唯一的核心状态：已完成 / 总数。设计稿初始 3/9。
+  String progressFraction(int done, int total) => '$done/$total';
+  String get doneSuffix => _zh ? '完成' : 'done';
+
+  /// Later today 右侧计数只算未完成项，设计稿初始 4 tasks。
+  String taskCount(int n) =>
+      _zh ? '$n 项' : (n == 1 ? '1 task' : '$n tasks');
+
+  String get firstTaskPlaceholder =>
+      _zh ? '你的第一个任务' : 'Your first task';
+  String get todayTag => _zh ? '今天' : 'Today';
+  String get monthly => _zh ? '每月' : 'Monthly';
+
+  String get emptyTitle => _zh ? '从一张白纸开始' : 'A clear page to start';
+  String get emptyDescription => _zh
+      ? '把想到的事都记下来。Anchor 待办会挑出最重要的三件，排进你的日历空档。'
+      : 'Add what is on your mind. Anchor picks the top 3 and fits them around your calendar.';
+  List<String> get emptySuggestions => _zh
+      ? const <String>['规划这一周', '买日用品', '给妈妈打电话']
+      : const <String>['Plan the week', 'Buy groceries', 'Call mom'];
+
+  // B04：手势从 List 视图平移到 B01 的任务卡上。
+  String get swipeHint =>
+      _zh ? '左滑改期，右滑完成' : 'Swipe left to reschedule, right to finish';
+  String get actionTomorrow => _zh ? '明天' : 'Tomorrow';
+  String get actionDelete => _zh ? '删除' : 'Delete';
+
+  /// B03 早间简报的单按钮文案（去掉 `Just show my list` 后的决定）。
+  String get morningBriefPrimary => _zh ? '开始我的一天' : 'Start my day';
+
+  /// 任务标题：数据层只存 key，语言切换时由这里重新解析，State 不用重建。
+  String taskTitle(String key) => switch (key) {
+        'draft_q4' => _zh ? '起草 Q4 发布简报' : 'Draft Q4 launch brief',
+        'review_homepage' => _zh ? '检查首页文案' : 'Review homepage copy',
+        'book_dentist' => _zh ? '预约牙医检查' : 'Book dentist checkup',
+        'send_invoice' => _zh ? '给 Northwind 发发票' : 'Send invoice to Northwind',
+        'pay_electricity' => _zh ? '交电费' : 'Pay electricity bill',
+        'renew_parking' => _zh ? '续办停车证' : 'Renew parking permit',
+        'reply_maya' => _zh ? '回复 Maya 关于场地的事' : 'Reply to Maya about venue',
+        'reply_jonah' => _zh ? '回复 Jonah 关于周五的事' : 'Reply to Jonah about Friday',
+        'stretch' => _zh ? '拉伸 10 分钟' : 'Stretch for 10 minutes',
+        'first_task' => firstTaskPlaceholder,
+        'suggestion_week' => _zh ? '规划这一周' : 'Plan the week',
+        'suggestion_groceries' => _zh ? '买日用品' : 'Buy groceries',
+        'suggestion_call_mom' => _zh ? '给妈妈打电话' : 'Call mom',
+        _ => key,
+      };
+
+  /// 项目名：与 TodayProject 枚举的色点一一对应。
+  String projectName(String key) => switch (key) {
+        'q4_launch' => _zh ? 'Q4 发布' : 'Q4 Launch',
+        'studio' => _zh ? '工作室' : 'Studio',
+        'personal' => _zh ? '个人' : 'Personal',
+        'home' => _zh ? '家' : 'Home',
+        'health' => _zh ? '健康' : 'Health',
+        'inbox' => _zh ? '收件箱' : 'Inbox',
+        _ => key,
+      };
+
+  // ── 删除二次确认（沿用 M02 Sync error 的对话框规格） ────────────────────────
+  // 危险色只取 B04 Delete 已有的 bgDanger，不引入新风格。
+
+  String get deleteConfirmTitle => _zh ? '删除这个任务？' : 'Delete this task?';
+  String deleteConfirmDescription(String title) => _zh
+      ? '「$title」会从今天移除，且无法撤销。'
+      : '"$title" will be removed from today. This cannot be undone.';
+  String get deleteConfirmPrimary => _zh ? '删除任务' : 'Delete task';
+  String get cancelLabel => _zh ? '取消' : 'Cancel';
+
+  // ── B03 早间简报（node 2009:574） ──────────────────────────────────────────
+
+  String get briefTitle => _zh ? '早间简报' : 'Morning brief';
+  String get briefDateTime =>
+      _zh ? '11 月 12 日，星期三 · 7:45' : 'Wednesday, Nov 12 · 7:45 AM';
+  String get briefHeadline => _zh
+      ? '今天有 9 个任务、2 个会议和 3 小时 20 分空档。'
+      : '9 tasks, 2 meetings and 3h 20m of free time today.';
+  String get briefStartWith => _zh ? '先从这里开始' : 'Start with';
+  String get briefWhy => _zh
+      ? '它周五到期，还挡住了设计评审。你最清醒的时段是 10:30 到 12:00。'
+      : 'It is due Friday and blocks the design review. Your sharpest window is 10:30 to 12:00.';
+  String get briefOverdue => _zh ? '逾期' : 'Overdue';
+  String get briefOverdueDetail =>
+      _zh ? '都来自昨天，两项都不超过 15 分钟' : 'From yesterday, both under 15 min';
+  String get briefMeetings => _zh ? '会议' : 'Meetings';
+  String get briefMeetingsDetail =>
+      _zh ? '站会 9:00，评审 3:30' : 'Standup 9:00, Review 3:30';
+  String get briefStreak => _zh ? '晨跑连续记录' : 'Morning run streak';
+  String get briefStreakDetail =>
+      _zh ? '11 天。8:30 前继续保持。' : '11 days. Keep it going before 8:30.';
+
+  // ── B05 逾期重排 sheet（node 2010:551） ───────────────────────────────────
+
+  String overdueTitle(int n) =>
+      _zh ? '$n 项任务从昨天顺延' : '$n tasks slipped from yesterday';
+  String get overdueSubtitle =>
+      _zh ? '两项都很短。要把它们排进今天吗？' : 'Both are short. Want to fit them into today?';
+  String get overdueYesterday => _zh ? '昨天' : 'Yesterday';
+  String get overdueMoveTo => _zh ? '移到' : 'Move to';
+  String get overdueWeekend => _zh ? '本周末' : 'This weekend';
+  String get overduePickDate => _zh ? '选择日期' : 'Pick a date';
+  String get overdueNotNow => _zh ? '暂不' : 'Not now';
+  String overdueMove(int n) =>
+      _zh ? '把 $n 项移到今天' : 'Move $n to today';
+  String minutes(int n) => _zh ? '$n 分钟' : '$n min';
+
+  // ── B07 全部完成（node 2010:913） ─────────────────────────────────────────
+
+  String allDoneTitle(int n) => _zh ? '全部 $n 项完成。' : 'All $n done.';
+  String get allDoneSubtitle => _zh
+      ? '这是星期三的一张干净清单。可以收尾，也可以安排明天。'
+      : 'That is a clean sheet for Wednesday. Close the day or line up tomorrow.';
+  String get focusLabel => _zh ? '专注' : 'Focus';
+  String get streakDays => _zh ? '连续 · 天' : 'Streak · days';
+  String tomorrowHas(int n) =>
+      _zh ? '明天有 $n 个任务' : 'Tomorrow has $n tasks';
+  String get tomorrowFirst =>
+      _zh ? '第一项：10:00 团队复盘' : 'First up: Team retro at 10:00 AM';
+  String get startEveningReview =>
+      _zh ? '开始晚间回顾' : 'Start evening review';
+  String get planTomorrow => _zh ? '安排明天' : 'Plan tomorrow';
+
+  // ── B08 晚间回顾（node 2010:1059） ────────────────────────────────────────
+  // 设计稿只画了 3 段进度条里的第 1 步；Step 2 / 3 是同一套 token 的延展，
+  // 文案集中在下面，方便产品随时替换。
+
+  String get eveningReviewTitle => _zh ? '晚间回顾' : 'Evening review';
+  String get eveningTime => '6:40 PM';
+  String get feelTitle => _zh ? '今天感觉怎么样？' : 'How did today feel?';
+  List<String> get feelOptions => _zh
+      ? const <String>['糟糕', '还行', '不错', '很棒']
+      : const <String>['Rough', 'Okay', 'Good', 'Great'];
+  String get winsLabel => _zh ? '成果' : 'Wins';
+  String doneCount(int n) => _zh ? '$n 项完成' : '$n done';
+  String get carryLabel => _zh ? '顺延到明天' : 'Carry to tomorrow';
+  String leftCount(int n) => _zh ? '还剩 $n 项' : '$n left';
+  String get backLabel => _zh ? '返回' : 'Back';
+  String get nextTomorrowLabel => _zh ? '下一步：明天' : 'Next: tomorrow';
+
+  // Step 2 / 3：设计稿缺页，按同一设计语言补全。
+  String get tomorrowTitle => _zh ? '明天先做什么？' : 'What comes first tomorrow?';
+  String get tomorrowHint =>
+      _zh ? '挑出最想先完成的三件。' : 'Pick the three you want to start with.';
+  String get nextWrapUpLabel => _zh ? '下一步：收尾' : 'Next: wrap up';
+  String get wrapTitle => _zh ? '今天就到这里。' : "That's a wrap for today.";
+  String get wrapSubtitle => _zh
+      ? '明天已有 6 个任务，第一项是 10:00 的团队复盘。'
+      : 'Tomorrow has 6 tasks. First up: Team retro at 10:00 AM.';
+  String get closeDayLabel => _zh ? '收尾今天' : 'Close the day';
+  String get carrySwitchLabel =>
+      _zh ? '把 2 项带到明天' : 'Carry 2 tasks to tomorrow';
+  List<String> get carryDetails => _zh
+      ? const <String>['工作室 · P2', '家 · 11 月 15 日到期']
+      : const <String>['Studio · P2', 'Home · Due Nov 15'];
+
+  /// 明天预览里的三条任务（B07 的 Tomorrow 卡与 B08 Step 2 共用）。
+  List<List<String>> get tomorrowTasks => _zh
+      ? const <List<String>>[
+          <String>['团队复盘', '10:00 · 工作室'],
+          <String>['起草发布说明', '11:30 · Q4 发布'],
+          <String>['和 Sam 一对一', '2:00 · 工作室'],
+        ]
+      : const <List<String>>[
+          <String>['Team retro', '10:00 AM · Studio'],
+          <String>['Draft release notes', '11:30 AM · Q4 Launch'],
+          <String>['1:1 with Sam', '2:00 PM · Studio'],
+        ];
+
+  // ── M · States（M01 / M02 / M03，node 2008:14） ───────────────────────────
+
+  String get offlineTitle => _zh ? '当前离线' : 'You are offline';
+  String get offlineDescription => _zh
+      ? '改动会先保存在本机，重新连上后自动同步。'
+      : 'Changes are saved here and sync when you reconnect.';
+  String get syncErrorTitle =>
+      _zh ? 'Google 日历同步失败' : 'Google Calendar did not sync';
+  String get syncErrorDescription => _zh
+      ? '登录已过期。重新连接前，下午 3 点之后的日程可能不是最新的。'
+      : 'Your sign-in expired. Events after 3 PM may be out of date until you reconnect.';
+  String get reconnectLabel => _zh ? '重新连接' : 'Reconnect';
+  String get syncingLabel => _zh ? '正在同步你的一天' : 'Syncing your day';
+
+  /// 开发预览入口的标题与条目，不属于设计稿内容。
+  String get flowPreviewTitle => _zh ? '流程预览' : 'Flow preview';
+  String get flowPreviewNote => _zh
+      ? '长按底部「今天」打开 · 仅用于预览，不属于设计稿'
+      : 'Long-press Today to open · Preview only, not in the design spec';
+  List<String> get flowPreviewItems => _zh
+      ? const <String>[
+          '早间简报', '逾期重排', '全部完成', '晚间回顾',
+          '离线', '同步失败', '加载中',
+        ]
+      : const <String>[
+          'Morning brief', 'Overdue reschedule', 'All done', 'Evening review',
+          'Offline', 'Sync error', 'Loading',
+        ];
 }

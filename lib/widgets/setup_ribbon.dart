@@ -22,7 +22,7 @@ class SetupRibbon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -64,7 +64,7 @@ class _Segment extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
     final Color bg = state == SetupSegmentState.done
         ? c.bgPrimary
         : state == SetupSegmentState.active
@@ -73,7 +73,8 @@ class _Segment extends StatelessWidget {
     final Color fg = state == SetupSegmentState.done
         ? c.textOnPrimary
         : state == SetupSegmentState.active
-            ? c.textPrimary
+            // 黄色块上的文字两态都是 ink，不能跟着 text/primary 翻白。
+            ? c.highlightOnMarker
             : c.textSecondary;
 
     return Material(

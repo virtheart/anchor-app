@@ -18,6 +18,7 @@ class AnchorTabItem extends StatelessWidget {
     required this.selected,
     required this.activation,
     required this.onTap,
+    this.onLongPress,
   });
 
   static Key keyFor(int index) => Key('anchor_tab_$index');
@@ -32,9 +33,11 @@ class AnchorTabItem extends StatelessWidget {
 
   final VoidCallback onTap;
 
+  /// 隐藏的开发预览入口（长按 Today）；为空时长按不产生任何行为。
+  final VoidCallback? onLongPress;
+
   @override
   Widget build(BuildContext context) {
-    const AppSemanticColors c = AppSemanticColors.light;
     final double a = activation.clamp(0.0, 1.0);
     const double iconInset = (AppTabBarMetrics.itemSize - AppTabBarMetrics.iconSize) / 2;
     const double iconTop = iconInset;
@@ -71,6 +74,7 @@ class AnchorTabItem extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
+        onLongPress: onLongPress,
         child: SizedBox.expand(
           child: ClipRect(
             child: Stack(
@@ -78,10 +82,10 @@ class AnchorTabItem extends StatelessWidget {
               children: <Widget>[
                 icon(
                   spec.icon,
-                  c.textOnContrast,
+                  AppTabBarColors.onContainer,
                   AppTabBarMetrics.inactiveOpacity * (1 - a),
                 ),
-                icon(spec.activeIcon, c.textPrimary, a),
+                icon(spec.activeIcon, AppTabBarColors.content, a),
                 if (a > 0)
                   Positioned(
                     left: labelLeft,
@@ -92,7 +96,7 @@ class AnchorTabItem extends StatelessWidget {
                         spec.label,
                         maxLines: 1,
                         style: AppTextStyles.labelMedium.copyWith(
-                          color: c.textPrimary,
+                          color: AppTabBarColors.content,
                         ),
                       ),
                     ),

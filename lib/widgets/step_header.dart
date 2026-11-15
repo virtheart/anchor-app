@@ -18,7 +18,7 @@ class StepHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -1,8 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/features/home/home_destinations.dart';
+import 'package:anchor_app/features/today/all_done_page.dart';
+import 'package:anchor_app/features/today/evening_review_page.dart';
+import 'package:anchor_app/features/today/loading_state_page.dart';
+import 'package:anchor_app/features/today/morning_brief_page.dart';
+import 'package:anchor_app/features/today/overdue_reschedule_sheet.dart';
+import 'package:anchor_app/features/today/today_flow_preview.dart';
+import 'package:anchor_app/features/today/today_page.dart';
+import 'package:anchor_app/features/today/widgets/offline_banner.dart';
+import 'package:anchor_app/widgets/anchor_dialog.dart';
 import 'package:anchor_app/widgets/anchor_tab_bar.dart';
 import 'package:anchor_app/widgets/anchor_tab_spec.dart';
 import 'package:anchor_app/widgets/page_placeholder.dart';
@@ -26,10 +36,61 @@ class _HomePageState extends State<HomePage> {
 
   void _select(int index) => setState(() => _index = index);
 
+  /// 长按 Today Tab 的开发预览：把尚未接入真实时间 / 网络状态的流程页
+  /// 串成可查看的入口。隐藏手势，不改变设计稿里的任何视觉。
+  Future<void> _openFlowPreview(AppStrings s) async {
+    final int? choice = await TodayFlowPreview.show(context, strings: s);
+    if (!mounted || choice == null) return;
+
+    switch (choice) {
+      case 0: // B03 Morning brief
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const MorningBriefPage(),
+          ),
+        );
+      case 1: // B05 Overdue reschedule
+        await OverdueRescheduleSheet.show(context, strings: s);
+      case 2: // B07 All done
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const AllDonePage()),
+        );
+      case 3: // B08 Evening review
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const EveningReviewPage(),
+          ),
+        );
+      case 4: // M01 Offline：B01 + 离线横幅
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => Scaffold(
+              body: TodayPage(banner: OfflineBanner(strings: s)),
+            ),
+          ),
+        );
+      case 5: // M02 Sync error：同一套对话框，非破坏性
+        await AnchorDialog.show(
+          context,
+          title: s.syncErrorTitle,
+          description: s.syncErrorDescription,
+          primaryLabel: s.reconnectLabel,
+          secondaryLabel: s.overdueNotNow,
+          icon: Icons.sync_problem,
+        );
+      case 6: // M03 Loading
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => LoadingStatePage(strings: s),
+          ),
+        );
+    }
+  }
+
   /// Capture（+）暂时弹一个占位抽屉；真实记录流程接上后只换这里。
   Future<void> _openCapture(AppStrings s) => showModalBottomSheet<void>(
         context: context,
-        backgroundColor: AppSemanticColors.light.bgSurface,
+        backgroundColor: AppSemanticColors.of(context).bgSurface,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
             top: Radius.circular(AppRadius.xl),
@@ -58,9 +119,13 @@ class _HomePageState extends State<HomePage> {
             : AppSplashMetrics.homeIndicatorHeight) +
         AppTabBarMetrics.bottomInset;
 
-    return Scaffold(
-      body: Stack(
-        children: <Widget>[
+    // Splash 是固定深色画面（浅色状态栏图标），进入主页面后必须按当前主题
+    // 重新声明，否则浅色 bg/canvas 上会留下一排看不清的白色状态栏图标。
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppSystemUi.of(context),
+      child: Scaffold(
+        body: Stack(
+          children: <Widget>[
           Positioned.fill(
             child: IndexedStack(
               index: _index,
@@ -82,11 +147,15 @@ class _HomePageState extends State<HomePage> {
                 index: _index,
                 onSelect: _select,
                 onCapture: () => _openCapture(s),
+                onLongPress: (int i) {
+                  if (i == 0) _openFlowPreview(s);
+                },
                 captureLabel: s.captureTitle,
               ),
             ),
           ),
-        ],
+          ],
+        ),
       ),
     );
   }

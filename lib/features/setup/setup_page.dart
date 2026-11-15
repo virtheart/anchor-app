@@ -70,7 +70,7 @@ class _SetupPageState extends State<SetupPage> {
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
     final List<String> titles = <String>[
       s.focusTitle,
       s.hoursTitle,
@@ -85,14 +85,7 @@ class _SetupPageState extends State<SetupPage> {
     ];
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.dark,
-        statusBarBrightness: Brightness.light,
-        systemNavigationBarColor: Colors.transparent,
-        systemNavigationBarIconBrightness: Brightness.dark,
-        systemNavigationBarContrastEnforced: false,
-      ),
+      value: AppSystemUi.of(context),
       child: Scaffold(
         backgroundColor: c.bgCanvas,
         body: LayoutBuilder(
@@ -171,7 +164,7 @@ class _SetupPageState extends State<SetupPage> {
                   ),
                 ),
                 ..._bottom(s, x, y),
-                const HomeIndicator(color: AppWelcomeColors.homeIndicator),
+                HomeIndicator(color: AppWelcomeColors.homeIndicatorOf(context)),
               ],
             );
           },
@@ -239,12 +232,12 @@ class _SkipButton extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 4),
         minimumSize: Size.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        foregroundColor: AppSemanticColors.light.textSecondary,
+        foregroundColor: AppSemanticColors.of(context).textSecondary,
       ),
       child: Text(
         label,
         style: AppTextStyles.bodyMediumMedium
-            .copyWith(color: AppSemanticColors.light.textSecondary),
+            .copyWith(color: AppSemanticColors.of(context).textSecondary),
       ),
     );
   }

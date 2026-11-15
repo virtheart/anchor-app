@@ -39,7 +39,7 @@ class _PreviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
 
     return Container(
       height: height,
@@ -58,7 +58,8 @@ class _PreviewCard extends StatelessWidget {
               color: c.highlightMarker,
               borderRadius: BorderRadius.circular(AppRadius.md - 1),
             ),
-            child: Icon(Icons.check, size: 20, color: c.textPrimary),
+            // 黄色块上的勾号两态都是 ink（highlight/on-marker）。
+            child: Icon(Icons.check, size: 20, color: c.highlightOnMarker),
           ),
           const SizedBox(width: 12),
           Expanded(

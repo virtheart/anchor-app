@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Anchor 待办的设计系统 token 源（Flutter 侧）。
 ///
@@ -132,6 +133,9 @@ class AppSemanticColors {
   // 设计稿品牌色 token
   final Color highlightMarker;
   final Color highlightMarkerSoft;
+  /// 黄色高亮块（[highlightMarker]）上的文字与图标专用色。
+  /// Light / Dark 两态都是 ink `#15161B` —— 黄色底不随主题反色，
+  /// 所以这里绝不能用 [textPrimary] 代替，深色下会变成白字。
   final Color highlightOnMarker;
   final Color highlightFill;
   final Color surfaceInverse;
@@ -248,6 +252,14 @@ class AppSemanticColors {
     chartMid: Color(0xFF8F8F96),
     chartHigh: Color(0xFFFFFFFF),
   );
+
+  /// 按当前主题亮度取语义色。
+  ///
+  /// 页面级代码一律用 [of]，不要直接引用 [light] / [dark]：`MaterialApp` 已挂
+  /// `themeMode: ThemeMode.system`，只有跟着 `Theme.of(context).brightness` 取值
+  /// 才会随系统切换。底部导航是例外（固定反色组件），见 [AppTabBarColors]。
+  static AppSemanticColors of(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? dark : light;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -612,19 +624,49 @@ abstract class AppWelcomeGradient {
 // ─────────────────────────────────────────────────────────────────────────────
 
 abstract class AppWelcomeColors {
-  /// 未激活词：设计稿 ink `#15161B` 按动画态截图淡化为 18% 不透明度。
-  static const Color inactiveWord = Color(0x2E15161B);
+  /// 未激活词：设计稿 ink `#15161B` 按动画态截图淡化为 18% 不透明度；
+  /// 深色版（A02 - Dark）改为白色 18%。
+  static Color inactiveWordOf(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+          ? const Color(0x2EFFFFFF)
+          : const Color(0x2E15161B);
 
-  /// 浅色底上的 Home Indicator（设计稿 #000000）。
-  static const Color homeIndicator = Color(0xFF000000);
+  /// Home Indicator：浅色底设计稿 `#000000`，深色版 `#FFFFFF`。
+  static Color homeIndicatorOf(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+          ? const Color(0xFFFFFFFF)
+          : const Color(0xFF000000);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 6.7 Anchor Tab Bar（设计系统组件集，node 2006:4320）
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// 底部导航栏尺寸与投影。颜色一律走 [AppSemanticColors]：
-/// 容器 bgContrast、激活胶囊 bgSurface、文字 textPrimary、未激活图标 textOnContrast。
+/// 底部导航是「固定反色」组件，不能整套跟随 Light / Dark 语义色。
+///
+/// 设计稿 `2009:358`（Light）与 `2044:6203`（Dark）逐节点比对：唯一变化是
+/// 容器 `#15161B → #2D2E36`（`light.bgContrast` → `dark.surfaceInverse`）；
+/// 白色药丸、深色图标文案、白色描边图标、白竖线、白 + 按钮两版完全相同。
+/// 若按 dark 整套取色，容器会变白、药丸变深灰、文字变白，正好与设计稿相反。
+/// Color rules 也写明「tab bar use surface/inverse, a raised dark gray」。
+abstract class AppTabBarColors {
+  /// 唯一随主题变化的颜色：胶囊容器。
+  static Color containerOf(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+          ? AppSemanticColors.dark.surfaceInverse
+          : AppSemanticColors.light.bgContrast;
+
+  /// 激活药丸 / Capture 底：两种模式都取 light 的 `bg/surface`。
+  static Color get pill => AppSemanticColors.light.bgSurface;
+
+  /// 药丸内文字、实心图标、+ 号：两种模式都取 light 的 `text/primary`。
+  static Color get content => AppSemanticColors.light.textPrimary;
+
+  /// 未激活描边图标、竖线：两种模式都取 light 的 `text/on-contrast`。
+  static Color get onContainer => AppSemanticColors.light.textOnContrast;
+}
+
+/// 底部导航栏尺寸与投影。颜色定义见 [AppTabBarColors]。
 abstract class AppTabBarMetrics {
   /// 胶囊容器：高 64、圆角 32、内边距 8、子项间距 6。
   static const double height = 64;
@@ -685,8 +727,27 @@ abstract class AppTabBarMotion {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 7. ThemeData 组装
+// 7. ThemeData 组装与系统栏样式
 // ─────────────────────────────────────────────────────────────────────────────
+
+/// 系统状态栏 / 导航栏图标随主题亮度反转。
+///
+/// 浅色底用深色图标，深色底用浅色图标；状态栏与导航栏背景保持透明，
+/// 让页面自己的 `bg/canvas` 透出来。Splash 是固定深色画面，不用这里。
+abstract class AppSystemUi {
+  static SystemUiOverlayStyle of(BuildContext context) {
+    final bool dark = Theme.of(context).brightness == Brightness.dark;
+    return SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+      statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarIconBrightness:
+          dark ? Brightness.light : Brightness.dark,
+      systemNavigationBarContrastEnforced: false,
+    );
+  }
+}
 
 abstract class AppTheme {
   static ThemeData get light => _build(AppSemanticColors.light, Brightness.light);

@@ -20,7 +20,7 @@ class SetupButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
     final TextStyle style = (filled
             ? AppTextStyles.headingH5
             : AppTextStyles.bodyMediumMedium)

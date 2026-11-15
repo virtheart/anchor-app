@@ -33,7 +33,7 @@ class LoginButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const AppSemanticColors c = AppSemanticColors.light;
+    final AppSemanticColors c = AppSemanticColors.of(context);
     final Color foreground = primary ? c.textOnPrimary : c.textPrimary;
 
     return Material(
