@@ -87,7 +87,7 @@ class _SplashLogoState extends State<SplashLogo>
   Widget build(BuildContext context) {
     // Image 作为 AnimatedBuilder 的 child，动画期间不重复构建。
     final Widget symbol = Image.asset(
-      'assets/images/docket_symbol.png',
+      'assets/images/anchor_symbol.png',
       width: AppSplashMetrics.symbolWidth,
       height: AppSplashMetrics.symbolHeight,
       semanticLabel: AppStrings.of(context).brandLabel,

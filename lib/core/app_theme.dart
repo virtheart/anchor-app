@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
-/// Docket UI Kit 设计系统的唯一 token 源（Flutter 侧）。
+/// Anchor 待办的设计系统 token 源（Flutter 侧）。
 ///
-/// 产品名已统一为「Anchor 待办」。下方 Figma 文件名、节点名、Docket tokens
-/// 与 `docket_symbol.png` 是设计稿 / 导出资源的原始标识，只用于溯源，不是产品自称。
+/// 产品名与代码命名统一为 Anchor；下方 Figma 节点号只用于溯源，
+/// `anchor_symbol.png` 是本产品自己的品牌符号资源，不是设计稿原名。
 ///
-/// 数据来源：Figma 文件 `Docket - To-Do List Mobile App UI Kit (Copy)`
-///   - Colors .................... node 15:197（Light / Dark 语义变量、Docket tokens、
+/// 数据来源：Figma 设计稿 file key `snsyaga5Bf9YLIyRpelArY`（外部 To-Do List UI Kit）
+///   - Colors .................... node 15:197（Light / Dark 语义变量、设计稿品牌色 token、
 ///                                    Brand themes 色阶、Alpha overlays）
 ///   - Typography ................ node 15:200（26 个文字样式）
 ///   - Spacing and radius ........ node 15:203（8pt 节奏、圆角阶梯）
@@ -129,7 +129,7 @@ class AppSemanticColors {
   final Color accentPurpleSubtle;
   final Color accentPinkSubtle;
 
-  // Docket tokens
+  // 设计稿品牌色 token
   final Color highlightMarker;
   final Color highlightMarkerSoft;
   final Color highlightOnMarker;
@@ -620,7 +620,7 @@ abstract class AppWelcomeColors {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 6.7 Docket Tab Bar（设计系统组件集，node 2006:4320）
+// 6.7 Anchor Tab Bar（设计系统组件集，node 2006:4320）
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// 底部导航栏尺寸与投影。颜色一律走 [AppSemanticColors]：
@@ -665,6 +665,23 @@ abstract class AppTabBarMetrics {
       spreadRadius: -10,
     ),
   ];
+}
+
+/// 底部导航选中态切换的动效参数。
+///
+/// 白药丸用欠阻尼弹簧（ζ ≈ 0.6）驱动：会越过目标约 10% 再回弹，而不是缓动到位。
+/// 选物理弹簧而不是固定 Curve，是因为中途再点别的 Tab 时可以从「当前几何」
+/// 继续，不会跳回起点；controller 上界留出余量，回弹才不会被裁剪掉。
+abstract class AppTabBarMotion {
+  static const SpringDescription selectionSpring = SpringDescription(
+    mass: 1,
+    stiffness: 260,
+    damping: 19.3, // ζ = damping / (2√(mass × stiffness)) ≈ 0.6
+  );
+
+  /// 弹簧 overshoot 时进度会 >1，控制器上界必须大于 1。
+  static const double progressUpperBound = 1.5;
+  static const double progressLowerBound = -0.5;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

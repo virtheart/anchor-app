@@ -23,14 +23,19 @@ import 'package:anchor_app/features/splash/splash_page.dart';
 import 'package:anchor_app/features/splash/widgets/splash_logo.dart';
 import 'package:anchor_app/features/welcome/welcome_page.dart';
 import 'package:anchor_app/features/welcome/widgets/login_button.dart';
-import 'package:anchor_app/widgets/docket_tab_bar.dart';
-import 'package:anchor_app/widgets/docket_tab_item.dart';
-import 'package:anchor_app/widgets/docket_tab_spec.dart';
+import 'package:anchor_app/widgets/anchor_tab_bar.dart';
+import 'package:anchor_app/widgets/anchor_tab_item.dart';
+import 'package:anchor_app/widgets/anchor_tab_spec.dart';
 import 'package:anchor_app/widgets/home_indicator.dart';
 import 'package:anchor_app/widgets/setup_ribbon.dart';
 
 /// 与真实 MaterialApp 一致的语言配置，测试里用 locale 指定当前语言。
-Widget _app(Locale locale, Widget home) => MaterialApp(
+Widget _app(
+  Locale locale,
+  Widget home, {
+  bool disableAnimations = false,
+}) =>
+    MaterialApp(
       locale: locale,
       supportedLocales: const <Locale>[Locale('en'), Locale('zh')],
       localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
@@ -38,6 +43,13 @@ Widget _app(Locale locale, Widget home) => MaterialApp(
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
+      builder: disableAnimations
+          ? (BuildContext context, Widget? child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(disableAnimations: true),
+                child: child!,
+              )
+          : null,
       home: home,
     );
 
@@ -48,12 +60,28 @@ Future<void> _pumpDesign(
   Widget home, {
   Locale locale = const Locale('en'),
   Size size = const Size(402, 874),
+  bool disableAnimations = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(_app(locale, home));
+  await tester.pumpWidget(
+    _app(locale, home, disableAnimations: disableAnimations),
+  );
   await tester.pumpAndSettle();
+}
+
+/// 共享白药丸的当前位置，用来量动画中间态。
+Rect _pillRect(WidgetTester tester) =>
+    tester.getRect(find.byKey(AnchorTabBar.pillKey));
+
+/// widget test 里第一次 pump 只是让 Ticker 记下起始时间（进度仍为 0），
+/// 之后每帧才真正推进；要量中间态必须先起跳再走几帧。
+Future<void> _advance(WidgetTester tester, int frames) async {
+  await tester.pump();
+  for (int i = 0; i < frames; i++) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
 }
 
 Future<AuthRepository> _auth() async {
@@ -120,7 +148,8 @@ void main() {
     expect(SplashLogo.duration, const Duration(milliseconds: 900));
   });
 
-  test('产品名称统一为 Anchor 待办，中英文案都不再出现 Docket', () {
+  // 断言里的字面量是「禁止出现的旧品牌名」，属于检测目标，不是产品命名。
+  test('产品名称统一为 Anchor 待办，中英文案都不出现设计稿原始品牌名', () {
     for (final Locale locale in <Locale>[
       const Locale('en'),
       const Locale('zh'),
@@ -482,7 +511,7 @@ void main() {
     expect(find.text('Login page placeholder'), findsOneWidget);
   });
 
-  // ── 主页面底部导航（Docket Tab Bar，node 2006:4320 / 2009:358） ────────────
+  // ── 主页面底部导航（Anchor Tab Bar，node 2006:4320 / 2009:358） ────────────
 
   test('四个 Tab 标题与占位文案中英文一一对应', () {
     final AppStrings en = AppStrings(const Locale('en'));
@@ -511,14 +540,14 @@ void main() {
   ) async {
     await _pumpDesign(tester, const HomePage());
 
-    final Rect bar = tester.getRect(find.byType(DocketTabBar));
+    final Rect bar = tester.getRect(find.byType(AnchorTabBar));
     expect(bar.height, closeTo(AppTabBarMetrics.height, 0.5));
     // 874 画布：栏底 834 = 34 Home Indicator 区 + 6 留白。
     expect(bar.bottom, closeTo(834, 0.5));
     expect(bar.center.dx, closeTo(201, 0.5));
     expect(bar.width, lessThan(402));
 
-    final Rect capture = tester.getRect(find.byKey(DocketTabBar.captureKey));
+    final Rect capture = tester.getRect(find.byKey(AnchorTabBar.captureKey));
     expect(capture.width, closeTo(48, 0.5));
     expect(capture.height, closeTo(48, 0.5));
   });
@@ -528,8 +557,8 @@ void main() {
   ) async {
     await _pumpDesign(tester, const HomePage());
 
-    expect(find.byType(DocketTabBar), findsOneWidget);
-    expect(find.byType(DocketTabItem), findsNWidgets(4));
+    expect(find.byType(AnchorTabBar), findsOneWidget);
+    expect(find.byType(AnchorTabItem), findsNWidgets(4));
     expect(find.byType(IndexedStack), findsOneWidget);
     expect(find.text('Today page placeholder'), findsOneWidget);
     expect(find.text('Calendar page placeholder'), findsNothing);
@@ -541,11 +570,11 @@ void main() {
       'Habits',
     ];
     for (int i = 0; i < titles.length; i++) {
-      await tester.tap(find.byKey(DocketTabItem.keyFor(i)));
+      await tester.tap(find.byKey(AnchorTabItem.keyFor(i)));
       await tester.pumpAndSettle();
       expect(
-        tester.widget<DocketTabItem>(
-          find.byKey(DocketTabItem.keyFor(i)),
+        tester.widget<AnchorTabItem>(
+          find.byKey(AnchorTabItem.keyFor(i)),
         ).selected,
         isTrue,
       );
@@ -562,22 +591,22 @@ void main() {
     expect(find.text('今天'), findsOneWidget);
     expect(find.text('收件箱'), findsNothing);
 
-    await tester.tap(find.byKey(DocketTabBar.captureKey));
+    await tester.tap(find.byKey(AnchorTabBar.captureKey));
     await tester.pumpAndSettle();
     expect(find.byKey(HomePage.captureSheetKey), findsOneWidget);
     expect(find.text('记录页面占位'), findsOneWidget);
   });
 
-  testWidgets('DocketTabBar 与页面解耦：只传两个 Tab 也能独立复用', (
+  testWidgets('AnchorTabBar 与页面解耦：只传两个 Tab 也能独立复用', (
     WidgetTester tester,
   ) async {
-    const List<DocketTabSpec> specs = <DocketTabSpec>[
-      DocketTabSpec(
+    const List<AnchorTabSpec> specs = <AnchorTabSpec>[
+      AnchorTabSpec(
         label: 'A',
         icon: 'assets/icons/nav/today.png',
         activeIcon: 'assets/icons/nav/today_fill.png',
       ),
-      DocketTabSpec(
+      AnchorTabSpec(
         label: 'B',
         icon: 'assets/icons/nav/inbox.png',
         activeIcon: 'assets/icons/nav/inbox_fill.png',
@@ -588,7 +617,7 @@ void main() {
         const Locale('en'),
         Scaffold(
           body: Center(
-            child: DocketTabBar(
+            child: AnchorTabBar(
               tabs: specs,
               index: 1,
               onSelect: (_) {},
@@ -600,9 +629,125 @@ void main() {
       ),
     );
 
-    expect(find.byType(DocketTabItem), findsNWidgets(2));
+    expect(find.byType(AnchorTabItem), findsNWidgets(2));
     expect(find.text('B'), findsOneWidget);
     expect(find.text('A'), findsNothing);
+  });
+
+  // ── 选中态弹簧动画（共享药丸平移 + 回弹） ──────────────────────────────────
+
+  testWidgets('切 Tab 时白药丸是滑动而不是跳变，标题交叉淡入淡出', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(tester, const HomePage());
+    final double start = _pillRect(tester).left;
+
+    await tester.tap(find.byKey(AnchorTabItem.keyFor(2)));
+    await _advance(tester, 5);
+
+    final double middle = _pillRect(tester).left;
+    expect(middle, greaterThan(start + 5), reason: '药丸应已离开起点');
+    expect(find.text('Today'), findsOneWidget, reason: '旧标题正在淡出');
+    expect(find.text('Calendar'), findsOneWidget, reason: '新标题正在淡入');
+
+    await tester.pumpAndSettle();
+    final double end = _pillRect(tester).left;
+    expect(middle, lessThan(end - 5), reason: '中间态还没到终点');
+    expect(end, greaterThan(start + 50));
+    expect(find.text('Today'), findsNothing);
+    expect(find.text('Calendar'), findsOneWidget);
+  });
+
+  testWidgets('弹簧越过目标后回弹，最终精确停在激活项槽位', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(tester, const HomePage());
+    await tester.tap(find.byKey(AnchorTabItem.keyFor(2)));
+
+    double maxLeft = _pillRect(tester).left;
+    for (int i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final double left = _pillRect(tester).left;
+      if (left > maxLeft) maxLeft = left;
+    }
+    await tester.pumpAndSettle();
+    final double end = _pillRect(tester).left;
+    expect(maxLeft, greaterThan(end + 2), reason: '应出现 overshoot 回弹');
+
+    final Rect slot =
+        tester.getRect(find.byKey(AnchorTabItem.keyFor(2)));
+    expect(_pillRect(tester).left, closeTo(slot.left, 0.01));
+    expect(_pillRect(tester).width, closeTo(slot.width, 0.01));
+  });
+
+  testWidgets('动画途中连点其它 Tab，从当前位置继续而不是跳回起点', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(tester, const HomePage());
+    final double start = _pillRect(tester).left;
+    await tester.tap(find.byKey(AnchorTabItem.keyFor(3)));
+    await _advance(tester, 5);
+    final double before = _pillRect(tester).left;
+    expect(before, greaterThan(start + 5), reason: '连点前动画确实在进行中');
+
+    await tester.tap(find.byKey(AnchorTabItem.keyFor(1)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(
+      (_pillRect(tester).left - before).abs(),
+      lessThan(12),
+      reason: '重新起跳不应产生位置突变',
+    );
+
+    await _advance(tester, 8);
+    expect(
+      _pillRect(tester).left,
+      isNot(closeTo(before, 2)),
+      reason: '重新起跳后仍要继续向新目标移动',
+    );
+
+    await tester.pumpAndSettle();
+    final Rect slot =
+        tester.getRect(find.byKey(AnchorTabItem.keyFor(1)));
+    expect(_pillRect(tester).left, closeTo(slot.left, 0.01));
+  });
+
+  testWidgets('四个激活态稳定后，药丸与槽位重合且宽度排序符合设计稿', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(tester, const HomePage());
+    final List<double> barWidths = <double>[];
+    for (int i = 0; i < 4; i++) {
+      await tester.tap(find.byKey(AnchorTabItem.keyFor(i)));
+      await tester.pumpAndSettle();
+      final Rect slot =
+          tester.getRect(find.byKey(AnchorTabItem.keyFor(i)));
+      expect(_pillRect(tester).left, closeTo(slot.left, 0.01));
+      expect(_pillRect(tester).width, closeTo(slot.width, 0.01));
+      barWidths.add(tester.getRect(find.byType(AnchorTabBar)).width);
+    }
+    // Calendar 文案最长 → 胶囊最宽；Inbox 与 Today 最短。
+    expect(barWidths[2], greaterThan(barWidths[0]));
+    expect(barWidths[2], greaterThan(barWidths[3]));
+  });
+
+  testWidgets('系统关闭动效时直接落位，没有中间态', (
+    WidgetTester tester,
+  ) async {
+    await _pumpDesign(
+      tester,
+      const HomePage(),
+      disableAnimations: true,
+    );
+    final double start = _pillRect(tester).left;
+
+    await tester.tap(find.byKey(AnchorTabItem.keyFor(2)));
+    await tester.pump();
+
+    final Rect slot =
+        tester.getRect(find.byKey(AnchorTabItem.keyFor(2)));
+    expect(_pillRect(tester).left, closeTo(slot.left, 0.01));
+    expect(_pillRect(tester).left, greaterThan(start + 80));
   });
 
   // ── A05 / A07 邮箱认证（同一个页面的两个状态） ─────────────────────────────

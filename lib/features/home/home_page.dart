@@ -3,14 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/features/home/home_destinations.dart';
-import 'package:anchor_app/widgets/docket_tab_bar.dart';
-import 'package:anchor_app/widgets/docket_tab_spec.dart';
+import 'package:anchor_app/widgets/anchor_tab_bar.dart';
+import 'package:anchor_app/widgets/anchor_tab_spec.dart';
 import 'package:anchor_app/widgets/page_placeholder.dart';
 
 /// 主页面：四个页面用 [IndexedStack] 常驻，切 Tab 不丢各自状态。
 ///
-/// 选中态只在页面层持有，DocketTabBar / DocketTabItem 保持纯展示、无状态，
-/// 换一组 [homeDestinations] 就能复用到别处。
+/// 选中态只在页面层持有；AnchorTabBar 只负责动画进度、不认识具体页面，
+/// AnchorTabItem 保持纯展示。换一组 [homeDestinations] 就能复用到别处。
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -75,8 +75,8 @@ class _HomePageState extends State<HomePage> {
             bottom: bottomInset,
             height: AppTabBarMetrics.height,
             child: Center(
-              child: DocketTabBar(
-                tabs: <DocketTabSpec>[
+              child: AnchorTabBar(
+                tabs: <AnchorTabSpec>[
                   for (final HomeDestination d in destinations) d.tab,
                 ],
                 index: _index,

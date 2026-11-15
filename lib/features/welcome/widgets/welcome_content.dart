@@ -154,7 +154,7 @@ class _BrandGlyph extends StatelessWidget {
       ),
       child: Center(
         child: Image.asset(
-          'assets/images/docket_symbol.png',
+          'assets/images/anchor_symbol.png',
           width: 26,
           height: 15,
           color: AppSemanticColors.light.textPrimary,
