@@ -400,6 +400,335 @@ void main() {
     expect(find.byType(HabitDetailPage), findsOneWidget);
   });
 
+  // ── G02 模板与习惯类型适配 ─────────────────────────────────────────────────
+
+  group('G02 模板类型', () {
+    test('模板覆盖计数型与布尔型，目标都落在单位步长上', () {
+      expect(HabitsStore.templates.length, greaterThanOrEqualTo(12));
+      final Set<String> keys = <String>{};
+      for (final HabitTemplate t in HabitsStore.templates) {
+        expect(keys.add(t.key), isTrue, reason: '模板 key 重复：${t.key}');
+        if (t.goal == 0) {
+          expect(t.unit, HabitUnit.none, reason: '布尔型模板不该带单位：${t.key}');
+          continue;
+        }
+        expect(t.unit, isNot(HabitUnit.none));
+        expect(t.goal, greaterThanOrEqualTo(t.unit.minGoal), reason: t.key);
+        expect(t.goal, lessThanOrEqualTo(t.unit.maxGoal), reason: t.key);
+        // 目标必须落在「最小值 + 步长的整数倍」上，否则加号永远对不齐。
+        expect(
+          (t.goal - t.unit.minGoal) % t.unit.step,
+          0,
+          reason: '${t.key} 的 ${t.goal} 不是 ${t.unit.key} 步长 ${t.unit.step} 的整数倍',
+        );
+      }
+      // 三种网格形态与四种步长都要有模板覆盖，否则「适配」只是纸面功夫。
+      expect(
+        HabitsStore.templates.map((HabitTemplate t) => t.unit).toSet(),
+        containsAll(<HabitUnit>[
+          HabitUnit.glasses,
+          HabitUnit.pages,
+          HabitUnit.minutes,
+          HabitUnit.steps,
+          HabitUnit.mi,
+          HabitUnit.reps,
+          HabitUnit.none,
+        ]),
+      );
+    });
+
+    testWidgets('选「走路」：目标 8000 步，加号一次 +500 并写回 store', (
+      WidgetTester tester,
+    ) async {
+      final HabitsStore store = HabitsStore();
+      await _pump(tester, NewHabitPage(store: store));
+
+      await tester.tap(find.text('Steps'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Walk 8000 steps'), findsOneWidget);
+      expect(find.text('8000'), findsOneWidget);
+      expect(find.text('steps'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('goal_increase')));
+      await tester.pumpAndSettle();
+      expect(find.text('8500'), findsOneWidget);
+
+      await tester.tap(find.text('Start habit'));
+      await tester.pumpAndSettle();
+
+      final Habit created = store.habits.last;
+      expect(created.goal, 8500);
+      expect(created.unit, HabitUnit.steps);
+      expect(created.icon, HabitIcon.walk);
+    });
+
+    testWidgets('布尔型模板隐藏每日目标，且按模板进晚上分组', (WidgetTester tester) async {
+      final HabitsStore store = HabitsStore();
+      await _pump(tester, NewHabitPage(store: store));
+
+      await tester.tap(find.text('Sleep'));
+      await tester.pumpAndSettle();
+      expect(find.text('No screens after 10'), findsOneWidget);
+      expect(find.text('Daily goal'), findsNothing);
+      expect(find.byKey(const Key('goal_increase')), findsNothing);
+
+      await tester.tap(find.text('Start habit'));
+      await tester.pumpAndSettle();
+      expect(store.habits.last.section, HabitSection.evening);
+      expect(store.habits.last.goal, 0);
+    });
+
+    testWidgets('模板自带频率：力量训练默认每周三次', (WidgetTester tester) async {
+      final HabitsStore store = HabitsStore();
+      await _pump(tester, NewHabitPage(store: store));
+
+      await tester.tap(find.text('Workout'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Start habit'));
+      await tester.pumpAndSettle();
+      expect(store.habits.last.cadence, HabitCadence.threePerWeek);
+    });
+
+    testWidgets('目标用滑块：拖到右端取单位上限', (WidgetTester tester) async {
+      final HabitsStore store = HabitsStore();
+      await _pump(tester, NewHabitPage(store: store));
+
+      await tester.tap(find.text('Steps'));
+      await tester.pumpAndSettle();
+
+      final Finder slider = find.byKey(const Key('goal_slider'));
+      expect(slider, findsOneWidget, reason: '计数型目标都要有滑块');
+
+      await tester.dragFrom(tester.getCenter(slider), const Offset(600, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('${HabitUnit.steps.maxGoal}'), findsOneWidget);
+
+      await tester.tap(find.text('Start habit'));
+      await tester.pumpAndSettle();
+      expect(store.habits.last.goal, HabitUnit.steps.maxGoal);
+    });
+
+    testWidgets('目标数字可直接输入 9878（滑块拖不到的数也能填）', (
+      WidgetTester tester,
+    ) async {
+      final HabitsStore store = HabitsStore();
+      await _pump(tester, NewHabitPage(store: store));
+
+      await tester.tap(find.text('Steps'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('goal_value')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('value_input')), '9878');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      expect(find.text('9878'), findsOneWidget);
+      // 名字跟着目标走：不能出现「走 8000 步 / 目标 9878」这种自相矛盾的组合。
+      expect(find.text('Walk 9878 steps'), findsOneWidget);
+
+      await tester.tap(find.text('Start habit'));
+      await tester.pumpAndSettle();
+      expect(store.habits.last.goal, 9878);
+      expect(store.habits.last.nameKey, 'Walk 9878 steps');
+    });
+
+    testWidgets('手改过的名字不被目标覆盖', (WidgetTester tester) async {
+      final HabitsStore store = HabitsStore();
+      await _pump(tester, NewHabitPage(store: store));
+
+      await tester.tap(find.text('Steps'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('new_habit_name')), '遛狗');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('goal_increase')));
+      await tester.pumpAndSettle();
+      expect(find.text('遛狗'), findsOneWidget);
+      expect(find.text('8500'), findsOneWidget);
+    });
+  });
+
+  group('G04 打卡弹层按单位适配', () {
+    const Habit water = Habit(
+      id: 'h-w',
+      nameKey: 'drink_water',
+      icon: HabitIcon.water,
+      section: HabitSection.morning,
+      cadence: HabitCadence.everyDay,
+      goal: 8,
+      unit: HabitUnit.glasses,
+      progress: 3,
+    );
+
+    testWidgets('杯型画 8 个格子，点第 6 格直接设成 6', (WidgetTester tester) async {
+      final HabitsStore store = HabitsStore(habits: <Habit>[water]);
+      await _pump(tester, HabitsPage(store: store));
+
+      await tester.tap(find.byKey(const Key('habit_toggle_h-w')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('checkin_grid')), findsOneWidget);
+      expect(find.byKey(const Key('checkin_cell_7')), findsOneWidget);
+      expect(find.byKey(const Key('checkin_cell_8')), findsNothing);
+      // 有格子就不给滑块：8 个杯子上滑块反而点不准。
+      expect(find.byKey(const Key('checkin_slider')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('checkin_cell_5')));
+      await tester.pumpAndSettle();
+      expect(find.text('6'), findsWidgets);
+
+      await tester.tap(find.byKey(const Key('checkin_save')));
+      await tester.pumpAndSettle();
+      expect(store.byId('h-w')!.progress, 6);
+    });
+
+    testWidgets('步数型不画格子，加减一次 500 步', (WidgetTester tester) async {
+      const Habit walk = Habit(
+        id: 'h-walk',
+        nameKey: 'walk_8k',
+        icon: HabitIcon.walk,
+        section: HabitSection.morning,
+        cadence: HabitCadence.everyDay,
+        goal: 8000,
+        unit: HabitUnit.steps,
+        progress: 7500,
+      );
+      final HabitsStore store = HabitsStore(habits: <Habit>[walk]);
+      await _pump(tester, HabitsPage(store: store));
+
+      // 8000 步的目标在卡片上要读得出来（不写 7500 / 8000 之外的废话）。
+      expect(find.text('7500 of 8000 steps'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('habit_toggle_h-walk')));
+      await tester.pumpAndSettle();
+      expect(find.text('Goal: 8000 steps a day'), findsOneWidget);
+      expect(find.byKey(const Key('checkin_grid')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('checkin_plus')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('checkin_save')));
+      await tester.pumpAndSettle();
+
+      final Habit after = store.byId('h-walk')!;
+      expect(after.progress, 8000);
+      expect(after.done, isTrue);
+      // 达标后卡片副标题只写目标量，与「读 20 页」一致。
+      expect(find.text('8000 steps'), findsOneWidget);
+    });
+
+    testWidgets('步数型给滑块：拖到右端即达标', (WidgetTester tester) async {
+      const Habit walk = Habit(
+        id: 'h-walk2',
+        nameKey: 'walk_8k',
+        icon: HabitIcon.walk,
+        section: HabitSection.morning,
+        cadence: HabitCadence.everyDay,
+        goal: 8000,
+        unit: HabitUnit.steps,
+      );
+      final HabitsStore store = HabitsStore(habits: <Habit>[walk]);
+      await _pump(tester, HabitsPage(store: store));
+
+      await tester.tap(find.byKey(const Key('habit_toggle_h-walk2')));
+      await tester.pumpAndSettle();
+
+      final Finder slider = find.byKey(const Key('checkin_slider'));
+      expect(slider, findsOneWidget);
+
+      await tester.dragFrom(tester.getCenter(slider), const Offset(600, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('8000'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('checkin_save')));
+      await tester.pumpAndSettle();
+
+      final Habit after = store.byId('h-walk2')!;
+      expect(after.progress, 8000);
+      expect(after.done, isTrue);
+    });
+
+    testWidgets('滑块连续，拖完还能直接敲 9878 这种数', (WidgetTester tester) async {
+      const Habit walk = Habit(
+        id: 'h-walk3',
+        nameKey: 'walk_8k',
+        icon: HabitIcon.walk,
+        section: HabitSection.morning,
+        cadence: HabitCadence.everyDay,
+        goal: 12500,
+        unit: HabitUnit.steps,
+      );
+      final HabitsStore store = HabitsStore(habits: <Habit>[walk]);
+      await _pump(tester, HabitsPage(store: store));
+
+      await tester.tap(find.byKey(const Key('habit_toggle_h-walk3')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('checkin_slider')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('checkin_value')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('value_input')), '9878');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('checkin_save')));
+      await tester.pumpAndSettle();
+      expect(store.byId('h-walk3')!.progress, 9878);
+    });
+
+    testWidgets('次数型也画格子，一格一次（6 次 = 6 格）', (WidgetTester tester) async {
+      const Habit water = Habit(
+        id: 'h-cup',
+        nameKey: 'drink_water',
+        icon: HabitIcon.water,
+        section: HabitSection.morning,
+        cadence: HabitCadence.everyDay,
+        goal: 6,
+        unit: HabitUnit.servings,
+      );
+      final HabitsStore store = HabitsStore(habits: <Habit>[water]);
+      await _pump(tester, HabitsPage(store: store));
+
+      await tester.tap(find.byKey(const Key('habit_toggle_h-cup')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('checkin_grid')), findsOneWidget);
+      expect(find.byKey(const Key('checkin_cell_5')), findsOneWidget);
+      expect(find.byKey(const Key('checkin_cell_6')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('checkin_cell_5')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('checkin_save')));
+      await tester.pumpAndSettle();
+      expect(store.byId('h-cup')!.done, isTrue);
+    });
+
+    testWidgets('目标只有 1-2 不画格子（一个宽色块不如加减器）', (WidgetTester tester) async {
+      const Habit call = Habit(
+        id: 'h-call',
+        nameKey: 'call_family',
+        icon: HabitIcon.phone,
+        section: HabitSection.evening,
+        cadence: HabitCadence.threePerWeek,
+        goal: 1,
+        unit: HabitUnit.reps,
+      );
+      final HabitsStore store = HabitsStore(habits: <Habit>[call]);
+      await _pump(tester, HabitsPage(store: store));
+
+      await tester.tap(find.byKey(const Key('habit_toggle_h-call')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('checkin_grid')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('checkin_plus')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('checkin_save')));
+      await tester.pumpAndSettle();
+      expect(store.byId('h-call')!.done, isTrue);
+    });
+  });
+
   // ── K · Search & Notifications ────────────────────────────────────────────
 
   testWidgets('K01 空态：快捷 chip、最近搜索与跳转项目', (WidgetTester tester) async {

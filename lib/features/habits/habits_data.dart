@@ -4,31 +4,79 @@ import 'package:flutter/material.dart';
 ///
 /// 与 Inbox 一样：文案存 key、状态存值，切语言只影响显示。
 /// 习惯分两种形态：
-///   - 计数型（喝水 5/8、阅读 20 页）—— 点右侧圆环进入打卡弹层累加
+///   - 计数型（喝水 5/8、阅读 20 页、走 8000 步）—— 点右侧圆环进入打卡弹层累加
 ///   - 布尔型（晨跑、睡前不看屏幕）—— 点一下直接完成/取消
-/// 这个区别决定 D04 打卡弹层的形态，所以模型里用 [Habit.counted] 显式区分。
+/// 这个区别决定 G04 打卡弹层的形态，所以模型里用 [Habit.counted] 显式区分。
 
 enum HabitSection { morning, evening }
 
 enum HabitCadence { everyDay, weekdays, threePerWeek }
 
-enum HabitIcon { run, book, water, sleep, stretch, meditate, pills, walk }
+/// 习惯图标。覆盖运动 / 身心 / 学习 / 生活四类，新建时的模板都从这里取。
+enum HabitIcon {
+  run,
+  walk,
+  bike,
+  swim,
+  dumbbell,
+  stretch,
+  meditate,
+  book,
+  language,
+  journal,
+  music,
+  water,
+  food,
+  coffee,
+  pills,
+  sleep,
+  sun,
+  clean,
+  phone,
+  heart,
+}
 
 extension HabitIconX on HabitIcon {
   IconData get data => switch (this) {
     HabitIcon.run => Icons.bolt_outlined,
-    HabitIcon.book => Icons.menu_book_outlined,
-    HabitIcon.water => Icons.water_drop_outlined,
-    HabitIcon.sleep => Icons.nightlight_outlined,
+    HabitIcon.walk => Icons.directions_walk,
+    HabitIcon.bike => Icons.directions_bike,
+    HabitIcon.swim => Icons.pool_outlined,
+    HabitIcon.dumbbell => Icons.fitness_center,
     HabitIcon.stretch => Icons.accessibility_new,
     HabitIcon.meditate => Icons.self_improvement,
+    HabitIcon.book => Icons.menu_book_outlined,
+    HabitIcon.language => Icons.translate,
+    HabitIcon.journal => Icons.edit_note,
+    HabitIcon.music => Icons.music_note_outlined,
+    HabitIcon.water => Icons.water_drop_outlined,
+    HabitIcon.food => Icons.restaurant_outlined,
+    HabitIcon.coffee => Icons.coffee_outlined,
     HabitIcon.pills => Icons.medication_outlined,
-    HabitIcon.walk => Icons.directions_walk,
+    HabitIcon.sleep => Icons.nightlight_outlined,
+    HabitIcon.sun => Icons.wb_sunny_outlined,
+    HabitIcon.clean => Icons.cleaning_services_outlined,
+    HabitIcon.phone => Icons.phone_outlined,
+    HabitIcon.heart => Icons.favorite_border,
   };
 }
 
-/// 计数单位（`glasses` / `pages` / `mi`），页面用 `AppStrings.habitUnit` 翻译。
-enum HabitUnit { none, glasses, pages, mi, minutes, reps }
+/// 计数单位，页面用 `AppStrings.habitUnit` 翻译。
+///
+/// 每种单位自带步长与上下限：分钟一次加 5 分钟、步数一次加 500 步，
+/// 不能像「杯」那样一个格一个格点 —— 否则从 0 加到 8000 要点 8000 次，
+/// 打卡弹层因此分「画格子点选」和「只给加减器」两套形态（见 [showsGrid]）。
+enum HabitUnit {
+  none,
+  glasses,
+  pages,
+  mi,
+  minutes,
+  reps,
+  steps,
+  kcal,
+  servings,
+}
 
 extension HabitUnitX on HabitUnit {
   /// 翻译用的 key，交给 `AppStrings.habitUnit` 处理。
@@ -39,7 +87,57 @@ extension HabitUnitX on HabitUnit {
     HabitUnit.mi => 'mi',
     HabitUnit.minutes => 'minutes',
     HabitUnit.reps => 'reps',
+    HabitUnit.steps => 'steps',
+    HabitUnit.kcal => 'kcal',
+    HabitUnit.servings => 'servings',
   };
+
+  /// 加减器一次跳多少。
+  int get step => switch (this) {
+    HabitUnit.minutes => 5,
+    HabitUnit.pages => 5,
+    HabitUnit.steps => 500,
+    HabitUnit.kcal => 50,
+    _ => 1,
+  };
+
+  int get minGoal => switch (this) {
+    HabitUnit.minutes => 5,
+    HabitUnit.pages => 5,
+    HabitUnit.steps => 500,
+    HabitUnit.kcal => 50,
+    _ => 1,
+  };
+
+  int get maxGoal => switch (this) {
+    HabitUnit.steps => 20000,
+    HabitUnit.kcal => 1500,
+    HabitUnit.pages => 100,
+    HabitUnit.minutes => 180,
+    HabitUnit.mi => 15,
+    HabitUnit.glasses => 20,
+    HabitUnit.reps => 50,
+    HabitUnit.servings => 20,
+    _ => 99,
+  };
+
+  /// 目标不大时，弹层顶部画一排格子直接点选（设计稿的「杯子」）。
+  ///
+  /// 三个条件：单位本身适合画格子（杯 / 次 / 份）、目标够多（≥ 3，一到两格画出来
+  /// 就是个宽色块，还不如加减器直观）、也别太多（≤ 12，再多就挤成竖线）。
+  /// 页 / 分钟 / 步 / 千卡动辄几十上百，只给滑块与加减器。
+  bool showsGrid(int goal) =>
+      goal >= 3 &&
+      goal <= 12 &&
+      (this == HabitUnit.glasses ||
+          this == HabitUnit.reps ||
+          this == HabitUnit.servings);
+
+  /// 杯型格子画成「水杯灌蓝」，其余画成实心小格。
+  bool get gridIsCup => this == HabitUnit.glasses;
+
+  /// 计数型（有单位）的单位上限跨度大，用滑块比连点加号快得多。
+  bool get isCountable => this != HabitUnit.none;
 }
 
 extension HabitCadenceX on HabitCadence {
@@ -231,13 +329,14 @@ class HabitsStore extends ChangeNotifier {
     );
   }
 
-  /// G02 新建习惯：加到 MORNING 分组末尾，立刻出现在 G01。
+  /// G02 新建习惯：加到对应分组末尾（模板决定早上 / 晚上），立刻出现在 G01。
   void addHabit({
     required String name,
     required HabitIcon icon,
     required HabitCadence cadence,
     required int goal,
     required HabitUnit unit,
+    HabitSection section = HabitSection.morning,
   }) {
     _habits = <Habit>[
       ..._habits,
@@ -245,7 +344,7 @@ class HabitsStore extends ChangeNotifier {
         id: 'h${DateTime.now().microsecondsSinceEpoch}',
         nameKey: name,
         icon: icon,
-        section: HabitSection.morning,
+        section: section,
         cadence: cadence,
         goal: goal,
         unit: unit,
@@ -280,14 +379,49 @@ class HabitsStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// G02 的快捷模板（Water / Stretch / Read / Sleep），点一下预填表单。
+  /// G02 的快捷模板，点一下预填整张表单（名称 / 图标 / 单位 / 目标 / 频率 / 分组）。
+  ///
+  /// 设计稿只画了 Water / Stretch / Read / Sleep 四个，这里按「健康 · 身心 · 学习 ·
+  /// 生活」四组补到 14 个，把计数型（杯 / 英里 / 步 / 页 / 分钟 / 次）与布尔型
+  /// 都覆盖到 —— 否则用户想建「走 8000 步」「力量训练 30 分钟」只能自己拼。
   static const List<HabitTemplate> templates = <HabitTemplate>[
+    // 健康
     HabitTemplate(
       key: 'water',
       icon: HabitIcon.water,
       nameKey: 'drink_water',
       goal: 8,
       unit: HabitUnit.glasses,
+    ),
+    HabitTemplate(
+      key: 'run',
+      icon: HabitIcon.run,
+      nameKey: 'morning_run',
+      goal: 3,
+      unit: HabitUnit.mi,
+    ),
+    HabitTemplate(
+      key: 'steps',
+      icon: HabitIcon.walk,
+      nameKey: 'walk_8k',
+      goal: 8000,
+      unit: HabitUnit.steps,
+    ),
+    HabitTemplate(
+      key: 'workout',
+      icon: HabitIcon.dumbbell,
+      nameKey: 'strength_training',
+      goal: 30,
+      unit: HabitUnit.minutes,
+      cadence: HabitCadence.threePerWeek,
+    ),
+    // 身心
+    HabitTemplate(
+      key: 'meditate',
+      icon: HabitIcon.meditate,
+      nameKey: 'meditate',
+      goal: 10,
+      unit: HabitUnit.minutes,
     ),
     HabitTemplate(
       key: 'stretch',
@@ -297,6 +431,22 @@ class HabitsStore extends ChangeNotifier {
       unit: HabitUnit.minutes,
     ),
     HabitTemplate(
+      key: 'sleep',
+      icon: HabitIcon.sleep,
+      nameKey: 'no_screens',
+      goal: 0,
+      unit: HabitUnit.none,
+      section: HabitSection.evening,
+    ),
+    HabitTemplate(
+      key: 'vitamins',
+      icon: HabitIcon.pills,
+      nameKey: 'take_vitamins',
+      goal: 0,
+      unit: HabitUnit.none,
+    ),
+    // 学习
+    HabitTemplate(
       key: 'read',
       icon: HabitIcon.book,
       nameKey: 'read_20',
@@ -304,13 +454,53 @@ class HabitsStore extends ChangeNotifier {
       unit: HabitUnit.pages,
     ),
     HabitTemplate(
-      key: 'sleep',
-      icon: HabitIcon.sleep,
-      nameKey: 'no_screens',
+      key: 'language',
+      icon: HabitIcon.language,
+      nameKey: 'learn_language',
+      goal: 20,
+      unit: HabitUnit.minutes,
+    ),
+    HabitTemplate(
+      key: 'journal',
+      icon: HabitIcon.journal,
+      nameKey: 'write_journal',
       goal: 0,
       unit: HabitUnit.none,
+      section: HabitSection.evening,
+    ),
+    // 生活
+    HabitTemplate(
+      key: 'tidy',
+      icon: HabitIcon.clean,
+      nameKey: 'tidy_room',
+      goal: 10,
+      unit: HabitUnit.minutes,
+      cadence: HabitCadence.threePerWeek,
+      section: HabitSection.evening,
+    ),
+    HabitTemplate(
+      key: 'call',
+      icon: HabitIcon.phone,
+      nameKey: 'call_family',
+      goal: 1,
+      unit: HabitUnit.reps,
+      cadence: HabitCadence.threePerWeek,
+      section: HabitSection.evening,
+    ),
+    HabitTemplate(
+      key: 'sugar',
+      icon: HabitIcon.food,
+      nameKey: 'no_sugar',
+      goal: 0,
+      unit: HabitUnit.none,
+      section: HabitSection.evening,
     ),
   ];
+
+  /// 新建页默认停在「阅读」模板（设计稿首屏就是 Read 20 pages 预填好的样子）。
+  static HabitTemplate get defaultTemplate => templates.firstWhere(
+    (HabitTemplate t) => t.key == 'read',
+  );
 }
 
 class HabitTemplate {
@@ -320,13 +510,19 @@ class HabitTemplate {
     required this.nameKey,
     required this.goal,
     required this.unit,
+    this.cadence = HabitCadence.everyDay,
+    this.section = HabitSection.morning,
   });
 
   final String key;
   final HabitIcon icon;
   final String nameKey;
+
+  /// 0 = 布尔型模板，不显示「每日目标」。
   final int goal;
   final HabitUnit unit;
+  final HabitCadence cadence;
+  final HabitSection section;
 }
 
 /// G01 的四条习惯（数字逐项来自设计稿）。

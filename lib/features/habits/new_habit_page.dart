@@ -4,15 +4,17 @@ import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/features/habits/habits_data.dart';
 import 'package:anchor_app/features/habits/widgets/habit_icon_tile.dart';
+import 'package:anchor_app/features/habits/widgets/habit_value_slider.dart';
 
 /// G02 New habit：新建习惯（全屏页，左上角 X 关闭）。
 ///
-/// 流程：四个快捷模板（Water / Stretch / Read / Sleep）预填名称与目标 →
-/// 改名称 / 频率 / 每日目标 / 提醒 / 是否上日历 → Start habit 写入 store
-/// 并返回 true，G01 刷新后会看到这条新习惯。
+/// 流程：从十几个快捷模板（喝水 / 晨跑 / 走路 / 健身 / 冥想 / 阅读 / 外语 / 日记…）
+/// 里挑一个预填名称、图标、单位、每日目标和频率 → 改名称 / 频率 / 每日目标 /
+/// 提醒 / 是否上日历 → Start habit 写入 store 并返回 true，G01 刷新后会看到它。
 ///
-/// 布尔型模板（Sleep）没有「每日目标」，此时整段 Daily goal 不渲染，
-/// 否则会出现一个 0 目标、按不动的加减器。
+/// 模板分两类：计数型带「每日目标」，布尔型（如「十点后不看屏幕」）没有这一段，
+/// 否则会出现一个 0 目标、按不动的加减器。目标加减按单位步长走：分钟 +5、
+/// 走路 +500 步，不会出现「从 0 加到 8000 点 8000 次」的情况。
 class NewHabitPage extends StatefulWidget {
   const NewHabitPage({super.key, required this.store, this.editing});
 
@@ -28,11 +30,13 @@ class NewHabitPage extends StatefulWidget {
 class _NewHabitPageState extends State<NewHabitPage> {
   final TextEditingController _name = TextEditingController();
 
-  HabitTemplate _template = HabitsStore.templates[2];
-  HabitIcon _icon = HabitsStore.templates[2].icon;
-  HabitUnit _unit = HabitsStore.templates[2].unit;
-  int _goal = HabitsStore.templates[2].goal;
+  /// null = 编辑模式或手改过表单，此时没有哪个模板处于选中态。
+  HabitTemplate? _template = HabitsStore.defaultTemplate;
+  HabitIcon _icon = HabitsStore.defaultTemplate.icon;
+  HabitUnit _unit = HabitsStore.defaultTemplate.unit;
+  int _goal = HabitsStore.defaultTemplate.goal;
   HabitCadence _cadence = HabitCadence.everyDay;
+  HabitSection _section = HabitSection.morning;
   TimeOfDay _reminder = const TimeOfDay(hour: 21, minute: 30);
   bool _onCalendar = false;
   bool _seeded = false;
@@ -47,12 +51,14 @@ class _NewHabitPageState extends State<NewHabitPage> {
     _seeded = true;
     final Habit? editing = widget.editing;
     if (editing == null) {
-      _applyTemplate(HabitsStore.templates[2]);
+      _applyTemplate(HabitsStore.defaultTemplate);
     } else {
+      _template = null;
       _icon = editing.icon;
       _unit = editing.unit;
       _goal = editing.goal;
       _cadence = editing.cadence;
+      _section = editing.section;
       _name.text = AppStrings.of(context).habitName(editing.nameKey);
     }
   }
@@ -69,7 +75,22 @@ class _NewHabitPageState extends State<NewHabitPage> {
       _icon = t.icon;
       _unit = t.unit;
       _goal = t.goal;
-      _name.text = AppStrings.of(context).habitName(t.nameKey);
+      _cadence = t.cadence;
+      _section = t.section;
+      _name.text = AppStrings.of(context).habitNameForGoal(t.nameKey, t.goal);
+    });
+  }
+
+  /// 改目标时同步改名字 —— 但只在「名字还是模板默认名」时。
+  /// 用户自己敲的名字（比如「每天遛狗」）不能被目标数字覆盖掉。
+  void _changeGoal(int next) {
+    final HabitTemplate? t = _template;
+    final AppStrings s = AppStrings.of(context);
+    final bool untouched =
+        t != null && _name.text.trim() == s.habitNameForGoal(t.nameKey, _goal);
+    setState(() {
+      _goal = next;
+      if (untouched) _name.text = s.habitNameForGoal(t.nameKey, next);
     });
   }
 
@@ -92,6 +113,7 @@ class _NewHabitPageState extends State<NewHabitPage> {
         cadence: _cadence,
         goal: _goal,
         unit: _unit,
+        section: _section,
       );
     } else {
       widget.store.updateHabit(
@@ -140,22 +162,20 @@ class _NewHabitPageState extends State<NewHabitPage> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
               children: <Widget>[
-                SizedBox(
-                  height: 34,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: HabitsStore.templates.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (BuildContext ctx, int i) {
-                      final HabitTemplate t = HabitsStore.templates[i];
-                      return _TemplateChip(
+                // 模板有十四个：横滑一行会把大半藏起来（用户就只会用到最前面几个），
+                // 所以换成换行铺开，一屏内所有类型都能直接点到。
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    for (final HabitTemplate t in HabitsStore.templates)
+                      _TemplateChip(
                         template: t,
                         label: s.habitTemplate(t.key),
-                        selected: t.key == _template.key,
+                        selected: t.key == _template?.key,
                         onTap: () => _applyTemplate(t),
-                      );
-                    },
-                  ),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 16),
                 _NameField(
@@ -182,9 +202,12 @@ class _NewHabitPageState extends State<NewHabitPage> {
                   _GoalCard(
                     value: _goal,
                     unit: s.habitUnit(_unit.key),
+                    step: _unit.step,
+                    min: _unit.minGoal,
+                    max: _unit.maxGoal,
                     labelDecrease: s.habitDecrease,
                     labelIncrease: s.habitIncrease,
-                    onChanged: (int v) => setState(() => _goal = v),
+                    onChanged: _changeGoal,
                   ),
                 ],
                 const SizedBox(height: 16),
@@ -469,11 +492,17 @@ class _Segmented<T> extends StatelessWidget {
   }
 }
 
-/// 每日目标：减号描边、中间大数字、加号实心。
+/// 每日目标：减号描边、中间大数字、加号实心，计数型下面再加一条滑块。
+///
+/// 加减按 [step] 走（分钟 5、走路 500 步），但「走 8000 步」按加号要点十几次，
+/// 所以真正的主控件是滑块，加减号退化成微调。
 class _GoalCard extends StatelessWidget {
   const _GoalCard({
     required this.value,
     required this.unit,
+    required this.step,
+    required this.min,
+    required this.max,
     required this.labelDecrease,
     required this.labelIncrease,
     required this.onChanged,
@@ -481,6 +510,9 @@ class _GoalCard extends StatelessWidget {
 
   final int value;
   final String unit;
+  final int step;
+  final int min;
+  final int max;
   final String labelDecrease;
   final String labelIncrease;
   final ValueChanged<int> onChanged;
@@ -489,46 +521,72 @@ class _GoalCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppSemanticColors c = AppSemanticColors.of(context);
     return Container(
-      height: 88,
-      // 描边占掉 2px，垂直内边距收到 15 才能刚好放下 40 + 16 的两行数字。
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+      // 没有滑块时（理论上走不到，计数型都会带滑块）保持设计稿的 88 高。
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
       decoration: BoxDecoration(
         color: c.bgSurface,
         borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(color: c.borderSubtle),
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          _RoundStep(
-            icon: Icons.remove,
-            filled: false,
-            label: labelDecrease,
-            onTap: value > 1 ? () => onChanged(value - 1) : null,
-          ),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+          SizedBox(
+            // 64 = 数字 40 + 单位 16 + 可点击数字的上下留白 8。
+            height: 64,
+            child: Row(
               children: <Widget>[
-                Text(
-                  '$value',
-                  style: AppTextStyles.numberLarge.copyWith(
-                    color: c.textPrimary,
+                _RoundStep(
+                  key: const Key('goal_decrease'),
+                  icon: Icons.remove,
+                  filled: false,
+                  label: labelDecrease,
+                  onTap: value - step >= min
+                      ? () => onChanged(value - step)
+                      : null,
+                ),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      // 目标值可以点开直接输入（滑块只能拖个大概）。
+                      EditableValueField(
+                        key: const Key('goal_value'),
+                        value: value,
+                        min: min,
+                        max: max,
+                        style: AppTextStyles.numberLarge.copyWith(
+                          color: c.textPrimary,
+                        ),
+                        onChanged: onChanged,
+                      ),
+                      Text(
+                        unit,
+                        style: AppTextStyles.captionMedium.copyWith(
+                          color: c.textSecondary,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                Text(
-                  unit,
-                  style: AppTextStyles.captionMedium.copyWith(
-                    color: c.textSecondary,
-                  ),
+                _RoundStep(
+                  key: const Key('goal_increase'),
+                  icon: Icons.add,
+                  filled: true,
+                  label: labelIncrease,
+                  onTap: value + step <= max
+                      ? () => onChanged(value + step)
+                      : null,
                 ),
               ],
             ),
           ),
-          _RoundStep(
-            icon: Icons.add,
-            filled: true,
-            label: labelIncrease,
-            onTap: value < 99 ? () => onChanged(value + 1) : null,
+          HabitValueSlider(
+            key: const Key('goal_slider'),
+            value: value,
+            min: min,
+            max: max,
+            onChanged: onChanged,
           ),
         ],
       ),
@@ -538,6 +596,7 @@ class _GoalCard extends StatelessWidget {
 
 class _RoundStep extends StatelessWidget {
   const _RoundStep({
+    super.key,
     required this.icon,
     required this.filled,
     required this.label,

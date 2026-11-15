@@ -917,7 +917,24 @@ class AppStrings {
     'no_screens' => _zh ? '十点后不看屏幕' : 'No screens after 10',
     'stretch' => _zh ? '拉伸' : 'Stretch',
     'meditate' => _zh ? '冥想' : 'Meditate',
+    'walk_8k' => _zh ? '走 8000 步' : 'Walk 8k steps',
+    'strength_training' => _zh ? '力量训练' : 'Strength training',
+    'learn_language' => _zh ? '学外语' : 'Learn a language',
+    'write_journal' => _zh ? '写日记' : 'Write journal',
+    'take_vitamins' => _zh ? '吃维生素' : 'Take vitamins',
+    'tidy_room' => _zh ? '整理房间' : 'Tidy up',
+    'call_family' => _zh ? '给家人打电话' : 'Call family',
+    'no_sugar' => _zh ? '不吃甜食' : 'No sugar',
     _ => key,
+  };
+
+  /// 名字里带数量的模板（`走 8000 步`、`读 20 页`）：目标一改，名字要跟着改，
+  /// 否则卡片上会出现「走 8000 步 / 目标：每天 9878 步」这种自相矛盾的组合。
+  /// 用户自己改过名字之后就不再走了（调用方判断）。
+  String habitNameForGoal(String key, int goal) => switch (key) {
+    'walk_8k' => _zh ? '走 $goal 步' : 'Walk $goal steps',
+    'read_20' => _zh ? '读 $goal 页' : 'Read $goal pages',
+    _ => habitName(key),
   };
 
   String habitUnit(String key) => switch (key) {
@@ -926,6 +943,9 @@ class AppStrings {
     'mi' => _zh ? '英里' : 'mi',
     'minutes' => _zh ? '分钟' : 'minutes',
     'reps' => _zh ? '次' : 'reps',
+    'steps' => _zh ? '步' : 'steps',
+    'kcal' => _zh ? '千卡' : 'kcal',
+    'servings' => _zh ? '份' : 'servings',
     _ => key,
   };
 
@@ -1001,12 +1021,22 @@ class AppStrings {
   String get newHabitStart => _zh ? '开始习惯' : 'Start habit';
   String get newHabitNameHint => _zh ? '给习惯起个名字' : 'Name your habit';
 
-  /// 四个快捷模板的短标签（设计稿里的 `Water / Stretch / Read / Sleep`）。
+  /// 快捷模板的短标签（设计稿里的 `Water / Stretch / Read / Sleep`）。
   String habitTemplate(String key) => switch (key) {
     'water' => _zh ? '喝水' : 'Water',
+    'run' => _zh ? '晨跑' : 'Run',
+    'steps' => _zh ? '走路' : 'Steps',
+    'workout' => _zh ? '健身' : 'Workout',
+    'meditate' => _zh ? '冥想' : 'Meditate',
     'stretch' => _zh ? '拉伸' : 'Stretch',
-    'read' => _zh ? '阅读' : 'Read',
     'sleep' => _zh ? '睡眠' : 'Sleep',
+    'vitamins' => _zh ? '维生素' : 'Vitamins',
+    'read' => _zh ? '阅读' : 'Read',
+    'language' => _zh ? '外语' : 'Language',
+    'journal' => _zh ? '日记' : 'Journal',
+    'tidy' => _zh ? '整理' : 'Tidy',
+    'call' => _zh ? '联系' : 'Call',
+    'sugar' => _zh ? '戒糖' : 'Sugar',
     _ => key,
   };
 
