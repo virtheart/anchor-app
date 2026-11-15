@@ -19,8 +19,9 @@ class OfflineBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppSemanticColors c = AppSemanticColors.of(context);
     final bool dark = Theme.of(context).brightness == Brightness.dark;
-    final Color background =
-        dark ? c.surfaceInverse : AppSemanticColors.light.bgContrast;
+    final Color background = dark
+        ? c.surfaceInverse
+        : AppSemanticColors.light.bgContrast;
     // 横幅两态都是深色底：主文案纯白，副文案用 Dark 的 text/secondary
     // （#B4B4BA）固定浅灰，不随主题翻黑。
     final Color primary = AppSemanticColors.light.textOnContrast;

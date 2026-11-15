@@ -1,0 +1,315 @@
+import 'package:flutter/material.dart';
+
+import 'package:anchor_app/core/app_settings.dart';
+import 'package:anchor_app/core/app_strings.dart';
+import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/features/profile/manage_plan_page.dart';
+import 'package:anchor_app/features/profile/pro_paywall_page.dart';
+import 'package:anchor_app/features/profile/settings_page.dart';
+import 'package:anchor_app/features/profile/widgets/settings_kit.dart';
+
+/// L01 Profile（node 2031:6551 / 2044:14274）。
+///
+/// 入口：B01 Today 左上角头像。设计稿没有 Tab Bar，是独立的全屏页；
+/// 左上返回回 Today，右上齿轮进 L02 Settings。
+///
+/// 流程（8 张 L 稿里唯一自洽的一份，节点树没有 prototype reactions）：
+///   B01 头像 → L01
+///   L01 齿轮 / Planning → L02 Settings → L03 / L04 / L05
+///   L01 Pro 横幅「Try free」→ L06 Paywall（x 关闭回 L01）
+///   L06 开始试用 → L07 Pro welcome → 回主页面（pop 到根）
+///   试用中 L01 横幅改为「Manage」→ L08 Your plan；L08 Cancel trial → 回 L01
+///
+/// Planning 对应 L02 的 PLANNING 分组（副标题就是 Work hours, morning brief），
+/// 所以跳 Settings 是稿内能确认的映射。Goals / Insights / Shared projects /
+/// Help and feedback 在 L 分区没有对应画框，属于 I / J / D 等其它分区，
+/// 本轮不臆造跳转，保留静态行（含箭头，视觉与稿一致）。
+class ProfilePage extends StatelessWidget {
+  const ProfilePage({super.key, this.onBack});
+
+  static const Key settingsGearKey = Key('profile_settings_gear');
+  static const Key proBannerKey = Key('profile_pro_banner');
+  static const Key planningRowKey = Key('profile_planning_row');
+
+  final VoidCallback? onBack;
+
+  Future<void> _openSettings(BuildContext context) => Navigator.of(
+    context,
+  ).push<void>(MaterialPageRoute<void>(builder: (_) => const SettingsPage()));
+
+  Future<void> _openPro(BuildContext context, AppSettings settings) =>
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => settings.proTrial
+              ? const ManagePlanPage()
+              : const ProPaywallPage(),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final AppStrings s = AppStrings.of(context);
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    final AppSettings settings = AppSettingsScope.of(context);
+
+    return SettingsPageScaffold(
+      onLeading: onBack,
+      trailing: Semantics(
+        button: true,
+        label: s.profileSettingsGear,
+        child: GestureDetector(
+          key: settingsGearKey,
+          onTap: () => _openSettings(context),
+          child: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: c.bgSurface,
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              Icons.settings_outlined,
+              size: 20,
+              color: c.textPrimary,
+            ),
+          ),
+        ),
+      ),
+      children: <Widget>[
+        _ProfileHeader(strings: s, colors: c),
+        const SizedBox(height: 16),
+        _ProfileStats(strings: s, colors: c),
+        const SizedBox(height: 16),
+        _ProBanner(
+          strings: s,
+          colors: c,
+          subscribed: settings.proTrial,
+          onTap: () => _openPro(context, settings),
+        ),
+        const SizedBox(height: 16),
+        SettingsSection(
+          label: '',
+          showLabel: false,
+          rows: <Widget>[
+            SettingsRow(
+              key: planningRowKey,
+              icon: Icons.calendar_month_outlined,
+              title: s.profilePlanning,
+              subtitle: s.profilePlanningSub,
+              height: 62,
+              showChevron: true,
+              onTap: () => _openSettings(context),
+            ),
+            SettingsRow(
+              icon: Icons.track_changes,
+              title: s.profileGoals,
+              subtitle: s.profileGoalsSub,
+              height: 62,
+              showChevron: true,
+            ),
+            SettingsRow(
+              icon: Icons.bar_chart,
+              title: s.profileInsights,
+              showChevron: true,
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        SettingsSection(
+          label: '',
+          showLabel: false,
+          rows: <Widget>[
+            SettingsRow(
+              icon: Icons.group_outlined,
+              title: s.profileSharedProjects,
+              value: '2',
+              showChevron: true,
+            ),
+            SettingsRow(
+              icon: Icons.help_outline,
+              title: s.profileHelp,
+              showChevron: true,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _ProfileHeader extends StatelessWidget {
+  const _ProfileHeader({required this.strings, required this.colors});
+
+  final AppStrings strings;
+  final AppSemanticColors colors;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 156,
+    child: Column(
+      children: <Widget>[
+        ClipOval(
+          child: Image.asset(
+            'assets/images/profile_avatar.png',
+            width: 88,
+            height: 88,
+            fit: BoxFit.cover,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          strings.profileName,
+          style: AppTextStyles.headingH3.copyWith(color: colors.textPrimary),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          strings.profileEmail,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTextStyles.bodySmallRegular.copyWith(
+            color: colors.textSecondary,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ProfileStats extends StatelessWidget {
+  const _ProfileStats({required this.strings, required this.colors});
+
+  final AppStrings strings;
+  final AppSemanticColors colors;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: <Widget>[
+      _StatCard(
+        value: '1,204',
+        label: strings.profileTasksDone,
+        colors: colors,
+      ),
+      const SizedBox(width: 7),
+      _StatCard(value: '11', label: strings.profileDayStreak, colors: colors),
+      const SizedBox(width: 7),
+      _StatCard(value: '86h', label: strings.profileFocus, colors: colors),
+    ],
+  );
+}
+
+class _StatCard extends StatelessWidget {
+  const _StatCard({
+    required this.value,
+    required this.label,
+    required this.colors,
+  });
+
+  final String value;
+  final String label;
+  final AppSemanticColors colors;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: SettingsCard(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(
+        children: <Widget>[
+          Text(
+            value,
+            style: AppTextStyles.numberMedium.copyWith(
+              color: colors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: AppTextStyles.captionRegular.copyWith(
+              color: colors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// L01 的黑色 Pro 横幅：深色稿里 ink 大卡变 raised grey（surfaceInverse），
+/// 黄色符号与白色文字两态都不变。
+class _ProBanner extends StatelessWidget {
+  const _ProBanner({
+    required this.strings,
+    required this.colors,
+    required this.subscribed,
+    required this.onTap,
+  });
+
+  final AppStrings strings;
+  final AppSemanticColors colors;
+  final bool subscribed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color onCard = AppSemanticColors.light.textOnContrast;
+    return Semantics(
+      button: true,
+      label:
+          '${strings.proPlanName} ${subscribed ? strings.proManage : strings.proTryFree}',
+      excludeSemantics: true,
+      child: GestureDetector(
+        key: ProfilePage.proBannerKey,
+        onTap: onTap,
+        child: Container(
+          height: 70,
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 12),
+          decoration: BoxDecoration(
+            color: AppSettingsColors.inkCardOf(context),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+          ),
+          child: Row(
+            children: <Widget>[
+              const ProGlyph(size: 20, radius: 5),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Text(
+                      strings.proPlanName,
+                      style: AppTextStyles.headingH5.copyWith(color: onCard),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      strings.proBenefits,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.bodySmallRegular.copyWith(
+                        color: onCard,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                height: 32,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: AppOverlay.white10,
+                  borderRadius: BorderRadius.circular(AppRadius.full),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  subscribed ? strings.proManage : strings.proTryFree,
+                  style: AppTextStyles.labelSmall.copyWith(color: onCard),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

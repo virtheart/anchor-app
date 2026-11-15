@@ -74,6 +74,7 @@ flutter:
   assets:
     - assets/images/AnchorLogo.png
     - assets/images/anchor_symbol.png
+    - assets/images/profile_avatar.png
     - assets/brands/
     - assets/icons/nav/
 

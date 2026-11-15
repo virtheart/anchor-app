@@ -44,9 +44,7 @@ class AllDonePage extends StatelessWidget {
         onStartReview!();
       } else {
         Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => const EveningReviewPage(),
-          ),
+          MaterialPageRoute<void>(builder: (_) => const EveningReviewPage()),
         );
       }
     }
@@ -101,7 +99,11 @@ class AllDonePage extends StatelessWidget {
                     const SizedBox(height: 28),
                     ReviewStatRow(
                       values: const <String>['2h 10m', '3/3', '12'],
-                      labels: <String>[s.focusLabel, s.topThreeLabel, s.streakDays],
+                      labels: <String>[
+                        s.focusLabel,
+                        s.topThreeLabel,
+                        s.streakDays,
+                      ],
                     ),
                     const SizedBox(height: 24),
                     _TomorrowPreview(strings: s, colors: c),
@@ -148,83 +150,83 @@ class _CompletedList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Stack(
-        clipBehavior: Clip.none,
-        children: <Widget>[
-          Container(
-            decoration: BoxDecoration(
-              color: colors.bgSurface,
-              borderRadius: BorderRadius.circular(AppRadius.xl),
-            ),
-            child: Column(
-              children: <Widget>[
-                for (int i = 0; i < _keys.length; i++) ...<Widget>[
-                  if (i > 0)
-                    Container(
-                      height: 1,
-                      margin: const EdgeInsets.symmetric(horizontal: 20),
-                      color: colors.borderSubtle,
-                    ),
-                  SizedBox(
-                    height: 52,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: Row(
-                        children: <Widget>[
-                          Container(
-                            width: 22,
-                            height: 22,
-                            decoration: BoxDecoration(
-                              color: colors.bgPrimary,
-                              shape: BoxShape.circle,
-                            ),
-                            alignment: Alignment.center,
-                            child: Icon(
-                              Icons.check,
-                              size: 14,
-                              color: colors.textOnPrimary,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              strings.taskTitle(_keys[i]),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.bodyLargeRegular.copyWith(
-                                color: colors.textSecondary,
-                                decoration: TextDecoration.lineThrough,
-                              ),
-                            ),
-                          ),
-                        ],
+    clipBehavior: Clip.none,
+    children: <Widget>[
+      Container(
+        decoration: BoxDecoration(
+          color: colors.bgSurface,
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+        ),
+        child: Column(
+          children: <Widget>[
+            for (int i = 0; i < _keys.length; i++) ...<Widget>[
+              if (i > 0)
+                Container(
+                  height: 1,
+                  margin: const EdgeInsets.symmetric(horizontal: 20),
+                  color: colors.borderSubtle,
+                ),
+              SizedBox(
+                height: 52,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Row(
+                    children: <Widget>[
+                      Container(
+                        width: 22,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          color: colors.bgPrimary,
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          Icons.check,
+                          size: 14,
+                          color: colors.textOnPrimary,
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          strings.taskTitle(_keys[i]),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.bodyLargeRegular.copyWith(
+                            color: colors.textSecondary,
+                            decoration: TextDecoration.lineThrough,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ],
-            ),
-          ),
-          Positioned(
-            right: 12,
-            top: -16,
-            child: Container(
-              height: 32,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(
-                color: colors.highlightMarker,
-                borderRadius: BorderRadius.circular(AppRadius.full),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                '$total/$total',
-                style: AppTextStyles.labelLarge.copyWith(
-                  color: colors.highlightOnMarker,
                 ),
               ),
+            ],
+          ],
+        ),
+      ),
+      Positioned(
+        right: 12,
+        top: -16,
+        child: Container(
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            color: colors.highlightMarker,
+            borderRadius: BorderRadius.circular(AppRadius.full),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            '$total/$total',
+            style: AppTextStyles.labelLarge.copyWith(
+              color: colors.highlightOnMarker,
             ),
           ),
-        ],
-      );
+        ),
+      ),
+    ],
+  );
 }
 
 /// 明天的预览卡（设计稿 362×76）。
@@ -236,60 +238,56 @@ class _TomorrowPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        key: AllDonePage.tomorrowCardKey,
-        height: 76,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        decoration: BoxDecoration(
-          color: colors.bgSurface,
-          borderRadius: BorderRadius.circular(AppRadius.xl),
+    key: AllDonePage.tomorrowCardKey,
+    height: 76,
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    decoration: BoxDecoration(
+      color: colors.bgSurface,
+      borderRadius: BorderRadius.circular(AppRadius.xl),
+    ),
+    child: Row(
+      children: <Widget>[
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: colors.bgSurface,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: colors.borderDefault),
+          ),
+          alignment: Alignment.center,
+          child: Icon(
+            Icons.upload_outlined,
+            size: 20,
+            color: colors.textPrimary,
+          ),
         ),
-        child: Row(
-          children: <Widget>[
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: colors.bgSurface,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                border: Border.all(color: colors.borderDefault),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                strings.tomorrowHas(6),
+                maxLines: 1,
+                style: AppTextStyles.bodyMediumMedium.copyWith(
+                  color: colors.textPrimary,
+                ),
               ),
-              alignment: Alignment.center,
-              child: Icon(
-                Icons.upload_outlined,
-                size: 20,
-                color: colors.textPrimary,
+              Text(
+                strings.tomorrowFirst,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.bodyMediumRegular.copyWith(
+                  color: colors.textSecondary,
+                ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    strings.tomorrowHas(6),
-                    maxLines: 1,
-                    style: AppTextStyles.bodyMediumMedium.copyWith(
-                      color: colors.textPrimary,
-                    ),
-                  ),
-                  Text(
-                    strings.tomorrowFirst,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.bodyMediumRegular.copyWith(
-                      color: colors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              Icons.chevron_right,
-              size: 20,
-              color: colors.textSecondary,
-            ),
-          ],
+            ],
+          ),
         ),
-      );
+        Icon(Icons.chevron_right, size: 20, color: colors.textSecondary),
+      ],
+    ),
+  );
 }

@@ -8,6 +8,9 @@ import 'package:anchor_app/core/app_theme.dart';
 /// B01 是「Good morning, Riley」，B06 首次运行是「Welcome, Riley」，
 /// 所以日期与问候由外部传入；Ask / 铃铛是纯展示，等 AI 与通知流程接入再挂回调。
 class TodayHeader extends StatelessWidget {
+  /// 头像入口（L01 Profile）的 key，便于测试定位。
+  static const Key avatarKey = Key('today_header_avatar');
+
   const TodayHeader({
     super.key,
     required this.strings,
@@ -16,6 +19,7 @@ class TodayHeader extends StatelessWidget {
     this.showNotificationDot = true,
     this.onAsk,
     this.onNotifications,
+    this.onAvatar,
   });
 
   final AppStrings strings;
@@ -24,6 +28,9 @@ class TodayHeader extends StatelessWidget {
   final bool showNotificationDot;
   final VoidCallback? onAsk;
   final VoidCallback? onNotifications;
+
+  /// L · Profile 的入口：设计稿 B01 左上就是用户头像。
+  final VoidCallback? onAvatar;
 
   @override
   Widget build(BuildContext context) {
@@ -34,11 +41,23 @@ class TodayHeader extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
-          // 设计稿是用户照片；真实头像接入前用同尺寸的占位人像。
-          CircleAvatar(
-            radius: 22,
-            backgroundColor: c.bgMuted,
-            child: Icon(Icons.person, size: 24, color: c.textTertiary),
+          // 设计稿是用户照片：直接复用 L01 Avatar Photo 导出的资源，
+          // 保证 B01 头像与 L01 大头像看起来是同一个人。
+          Semantics(
+            button: true,
+            label: strings.avatarLabel,
+            child: GestureDetector(
+              key: avatarKey,
+              onTap: onAvatar,
+              child: ClipOval(
+                child: Image.asset(
+                  'assets/images/profile_avatar.png',
+                  width: 44,
+                  height: 44,
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -79,11 +98,7 @@ class TodayHeader extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
-                    Icon(
-                      Icons.auto_awesome,
-                      size: 18,
-                      color: c.textOnPrimary,
-                    ),
+                    Icon(Icons.auto_awesome, size: 18, color: c.textOnPrimary),
                     const SizedBox(width: 6),
                     Text(
                       strings.askLabel,
@@ -129,10 +144,7 @@ class TodayHeader extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: c.bgDanger,
                             shape: BoxShape.circle,
-                            border: Border.all(
-                              color: c.bgSurface,
-                              width: 1.5,
-                            ),
+                            border: Border.all(color: c.bgSurface, width: 1.5),
                           ),
                         ),
                       ),

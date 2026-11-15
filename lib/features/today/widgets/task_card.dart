@@ -95,11 +95,7 @@ class TaskCard extends StatelessWidget {
 }
 
 class _Title extends StatelessWidget {
-  const _Title({
-    required this.task,
-    required this.title,
-    required this.colors,
-  });
+  const _Title({required this.task, required this.title, required this.colors});
 
   final TodayTask task;
   final String title;
@@ -154,14 +150,17 @@ class _Meta extends StatelessWidget {
     final TextStyle style = AppTextStyles.captionRegular.copyWith(
       color: colors.textSecondary,
     );
-    final String time =
-        task.time == null ? strings.todayTag : strings.time(task.time!);
+    final String time = task.time == null
+        ? strings.todayTag
+        : strings.time(task.time!);
 
     return Row(
       children: <Widget>[
         Icon(Icons.schedule, size: 14, color: colors.textSecondary),
         const SizedBox(width: 4),
-        Flexible(child: Text(time, style: style, overflow: TextOverflow.ellipsis)),
+        Flexible(
+          child: Text(time, style: style, overflow: TextOverflow.ellipsis),
+        ),
         const SizedBox(width: 8),
         Container(
           width: 8,
@@ -181,7 +180,11 @@ class _Meta extends StatelessWidget {
         ),
         if (task.metaKind != null) ...<Widget>[
           const SizedBox(width: 8),
-          Icon(_metaIcon(task.metaKind!), size: 14, color: colors.textSecondary),
+          Icon(
+            _metaIcon(task.metaKind!),
+            size: 14,
+            color: colors.textSecondary,
+          ),
           const SizedBox(width: 4),
           Flexible(
             child: Text(
@@ -198,8 +201,8 @@ class _Meta extends StatelessWidget {
   }
 
   static IconData _metaIcon(TodayMetaKind kind) => switch (kind) {
-        TodayMetaKind.subtasks => Icons.check_circle_outline,
-        TodayMetaKind.comments => Icons.chat_bubble_outline,
-        TodayMetaKind.repeat => Icons.repeat,
-      };
+    TodayMetaKind.subtasks => Icons.check_circle_outline,
+    TodayMetaKind.comments => Icons.chat_bubble_outline,
+    TodayMetaKind.repeat => Icons.repeat,
+  };
 }

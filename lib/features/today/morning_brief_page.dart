@@ -96,9 +96,7 @@ class MorningBriefPage extends StatelessWidget {
                 const SizedBox(width: 8),
                 Text(
                   s.briefTitle,
-                  style: AppTextStyles.headingH5.copyWith(
-                    color: c.textPrimary,
-                  ),
+                  style: AppTextStyles.headingH5.copyWith(color: c.textPrimary),
                 ),
                 const Spacer(),
                 Semantics(
@@ -197,42 +195,42 @@ class _StartWithCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: colors.bgSurface,
-          borderRadius: BorderRadius.circular(AppRadius.xl),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: colors.bgSurface,
+      borderRadius: BorderRadius.circular(AppRadius.xl),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Row(
           children: <Widget>[
-            Row(
-              children: <Widget>[
-                Icon(Icons.track_changes, size: 16, color: colors.textSecondary),
-                const SizedBox(width: 6),
-                Text(
-                  strings.briefStartWith,
-                  style: AppTextStyles.bodySmallMedium.copyWith(
-                    color: colors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            TaskCard(
-              task: MorningBriefPage.startTask,
-              strings: strings,
-              onToggle: () {},
-            ),
-            const SizedBox(height: 12),
+            Icon(Icons.track_changes, size: 16, color: colors.textSecondary),
+            const SizedBox(width: 6),
             Text(
-              strings.briefWhy,
-              style: AppTextStyles.bodyMediumRegular.copyWith(
+              strings.briefStartWith,
+              style: AppTextStyles.bodySmallMedium.copyWith(
                 color: colors.textSecondary,
               ),
             ),
           ],
         ),
-      );
+        const SizedBox(height: 12),
+        TaskCard(
+          task: MorningBriefPage.startTask,
+          strings: strings,
+          onToggle: () {},
+        ),
+        const SizedBox(height: 12),
+        Text(
+          strings.briefWhy,
+          style: AppTextStyles.bodyMediumRegular.copyWith(
+            color: colors.textSecondary,
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// 两个并排的统计卡：图标 → 数字 → 标签 → 说明。
@@ -255,50 +253,48 @@ class _BriefStatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        height: 176,
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: colors.bgSurface,
-          borderRadius: BorderRadius.circular(AppRadius.xl),
+    height: 176,
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: colors.bgSurface,
+      borderRadius: BorderRadius.circular(AppRadius.xl),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: colors.bgSurface,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: colors.borderDefault),
+          ),
+          alignment: Alignment.center,
+          child: Icon(icon, size: 20, color: colors.textPrimary),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: colors.bgSurface,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                border: Border.all(color: colors.borderDefault),
-              ),
-              alignment: Alignment.center,
-              child: Icon(icon, size: 20, color: colors.textPrimary),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              value,
-              style: AppTextStyles.numberMedium.copyWith(
-                color: colors.textPrimary,
-              ),
-            ),
-            Text(
-              label,
-              style: AppTextStyles.bodySmallRegular.copyWith(
-                color: colors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              detail,
-              maxLines: 2,
-              style: AppTextStyles.bodySmallRegular.copyWith(
-                color: colors.textSecondary,
-              ),
-            ),
-          ],
+        const SizedBox(height: 8),
+        Text(
+          value,
+          style: AppTextStyles.numberMedium.copyWith(color: colors.textPrimary),
         ),
-      );
+        Text(
+          label,
+          style: AppTextStyles.bodySmallRegular.copyWith(
+            color: colors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          detail,
+          maxLines: 2,
+          style: AppTextStyles.bodySmallRegular.copyWith(
+            color: colors.textSecondary,
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// 连续记录行：左侧闪电图标 + 两行说明，右侧大数字。
@@ -310,56 +306,54 @@ class _BriefStreakCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        height: 64,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        decoration: BoxDecoration(
-          color: colors.bgSurface,
-          borderRadius: BorderRadius.circular(AppRadius.xl),
+    height: 64,
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    decoration: BoxDecoration(
+      color: colors.bgSurface,
+      borderRadius: BorderRadius.circular(AppRadius.xl),
+    ),
+    child: Row(
+      children: <Widget>[
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: colors.bgSurface,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: colors.borderDefault),
+          ),
+          alignment: Alignment.center,
+          child: Icon(Icons.bolt_outlined, size: 20, color: colors.textPrimary),
         ),
-        child: Row(
-          children: <Widget>[
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: colors.bgSurface,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                border: Border.all(color: colors.borderDefault),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                strings.briefStreak,
+                maxLines: 1,
+                style: AppTextStyles.bodySmallMedium.copyWith(
+                  color: colors.textPrimary,
+                ),
               ),
-              alignment: Alignment.center,
-              child: Icon(Icons.bolt_outlined, size: 20, color: colors.textPrimary),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    strings.briefStreak,
-                    maxLines: 1,
-                    style: AppTextStyles.bodySmallMedium.copyWith(
-                      color: colors.textPrimary,
-                    ),
-                  ),
-                  Text(
-                    strings.briefStreakDetail,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.bodySmallRegular.copyWith(
-                      color: colors.textSecondary,
-                    ),
-                  ),
-                ],
+              Text(
+                strings.briefStreakDetail,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.bodySmallRegular.copyWith(
+                  color: colors.textSecondary,
+                ),
               ),
-            ),
-            Text(
-              '11',
-              style: AppTextStyles.numberMedium.copyWith(
-                color: colors.textPrimary,
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
-      );
+        Text(
+          '11',
+          style: AppTextStyles.numberMedium.copyWith(color: colors.textPrimary),
+        ),
+      ],
+    ),
+  );
 }

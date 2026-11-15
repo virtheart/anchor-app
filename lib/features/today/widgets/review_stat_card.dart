@@ -6,11 +6,7 @@ import 'package:anchor_app/core/app_theme.dart';
 ///
 /// 设计稿 116×84、圆角 20、白底，数字 24 号、标签 12 号居中。
 class ReviewStatCard extends StatelessWidget {
-  const ReviewStatCard({
-    super.key,
-    required this.value,
-    required this.label,
-  });
+  const ReviewStatCard({super.key, required this.value, required this.label});
 
   final String value;
   final String label;
@@ -52,24 +48,20 @@ class ReviewStatCard extends StatelessWidget {
 
 /// 三张统计卡并排，间距 8。
 class ReviewStatRow extends StatelessWidget {
-  const ReviewStatRow({
-    super.key,
-    required this.values,
-    required this.labels,
-  });
+  const ReviewStatRow({super.key, required this.values, required this.labels});
 
   final List<String> values;
   final List<String> labels;
 
   @override
   Widget build(BuildContext context) => Row(
-        children: <Widget>[
-          for (int i = 0; i < values.length; i++) ...<Widget>[
-            if (i > 0) const SizedBox(width: 8),
-            Expanded(
-              child: ReviewStatCard(value: values[i], label: labels[i]),
-            ),
-          ],
-        ],
-      );
+    children: <Widget>[
+      for (int i = 0; i < values.length; i++) ...<Widget>[
+        if (i > 0) const SizedBox(width: 8),
+        Expanded(
+          child: ReviewStatCard(value: values[i], label: labels[i]),
+        ),
+      ],
+    ],
+  );
 }

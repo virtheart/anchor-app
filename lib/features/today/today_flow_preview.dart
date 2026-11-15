@@ -97,10 +97,9 @@ class TodayFlowPreview extends StatelessWidget {
   static Future<int?> show(
     BuildContext context, {
     required AppStrings strings,
-  }) =>
-      AnchorSheet.show<int>(
-        context,
-        height: 600,
-        child: TodayFlowPreview(strings: strings),
-      );
+  }) => AnchorSheet.show<int>(
+    context,
+    height: 600,
+    child: TodayFlowPreview(strings: strings),
+  );
 }

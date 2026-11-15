@@ -14,13 +14,13 @@ enum TodayProject { q4Launch, studio, personal, home, health, inbox }
 
 extension TodayProjectX on TodayProject {
   String get key => switch (this) {
-        TodayProject.q4Launch => 'q4_launch',
-        TodayProject.studio => 'studio',
-        TodayProject.personal => 'personal',
-        TodayProject.home => 'home',
-        TodayProject.health => 'health',
-        TodayProject.inbox => 'inbox',
-      };
+    TodayProject.q4Launch => 'q4_launch',
+    TodayProject.studio => 'studio',
+    TodayProject.personal => 'personal',
+    TodayProject.home => 'home',
+    TodayProject.health => 'health',
+    TodayProject.inbox => 'inbox',
+  };
 
   Color colorOf(BuildContext context) {
     final AppSemanticColors c = AppSemanticColors.of(context);
@@ -73,29 +73,25 @@ class TodayTask {
 
   /// P1 黑底强调只出现在 Top 3 中未完成的任务上（B01 第一张卡）。
   bool get emphasis =>
-      priority == TodayPriority.p1 &&
-      group == TodayGroup.top3 &&
-      !done;
+      priority == TodayPriority.p1 && group == TodayGroup.top3 && !done;
 
-  String get priorityLabel =>
-      priority == TodayPriority.p1 ? 'P1' : 'P2';
+  String get priorityLabel => priority == TodayPriority.p1 ? 'P1' : 'P2';
 
   TodayTask copyWith({
     bool? done,
     TodayGroup? group,
     bool? highlighted,
     TimeOfDay? time,
-  }) =>
-      TodayTask(
-        id: id,
-        titleKey: titleKey,
-        group: group ?? this.group,
-        project: project,
-        time: time ?? this.time,
-        priority: priority,
-        done: done ?? this.done,
-        highlighted: highlighted ?? this.highlighted,
-        metaKind: metaKind,
-        metaValue: metaValue,
-      );
+  }) => TodayTask(
+    id: id,
+    titleKey: titleKey,
+    group: group ?? this.group,
+    project: project,
+    time: time ?? this.time,
+    priority: priority,
+    done: done ?? this.done,
+    highlighted: highlighted ?? this.highlighted,
+    metaKind: metaKind,
+    metaValue: metaValue,
+  );
 }

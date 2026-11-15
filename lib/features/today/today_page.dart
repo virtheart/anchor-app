@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/features/profile/profile_page.dart';
 import 'package:anchor_app/features/today/today_data.dart';
 import 'package:anchor_app/features/today/today_task.dart';
 import 'package:anchor_app/features/today/widgets/day_ribbon.dart';
@@ -24,13 +26,16 @@ import 'package:anchor_app/widgets/anchor_dialog.dart';
 ///
 /// [initialTasks] 只用于测试 / 预览：null = 设计稿示例数据，空列表 = B06 空态。
 class TodayPage extends StatefulWidget {
-  const TodayPage({super.key, this.initialTasks, this.banner});
+  const TodayPage({super.key, this.initialTasks, this.banner, this.onAvatar});
 
   final List<TodayTask>? initialTasks;
 
   /// M01 Offline 预览用：插在 Header 与 Today 标题之间的状态横幅。
   /// 正常页面不传，设计稿 B01 本身没有这一条。
   final Widget? banner;
+
+  /// 点击头像进入 L01 Profile；不传就用默认路由，方便主页面与预览共用。
+  final VoidCallback? onAvatar;
 
   @override
   State<TodayPage> createState() => _TodayPageState();
@@ -47,25 +52,33 @@ class _TodayPageState extends State<TodayPage> {
   }
 
   void _toggle(String id) => setState(() {
-        _tasks = <TodayTask>[
-          for (final TodayTask t in _tasks)
-            if (t.id == id) t.copyWith(done: !t.done) else t,
-        ];
-      });
+    _tasks = <TodayTask>[
+      for (final TodayTask t in _tasks)
+        if (t.id == id) t.copyWith(done: !t.done) else t,
+    ];
+  });
 
   void _remove(String id) => setState(() {
-        _tasks = <TodayTask>[
-          for (final TodayTask t in _tasks)
-            if (t.id != id) t,
-        ];
-      });
+    _tasks = <TodayTask>[
+      for (final TodayTask t in _tasks)
+        if (t.id != id) t,
+    ];
+  });
 
   void _add(String titleKey) => setState(() {
-        _tasks = <TodayTask>[
-          ..._tasks,
-          todayNewTask(titleKey, _sequence++),
-        ];
-      });
+    _tasks = <TodayTask>[..._tasks, todayNewTask(titleKey, _sequence++)];
+  });
+
+  /// B01 头像 → L01 Profile（设计稿 L 分区的唯一入口）。
+  Future<void> _openProfile(BuildContext context) {
+    if (widget.onAvatar != null) {
+      widget.onAvatar!();
+      return Future<void>.value();
+    }
+    return Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute<void>(builder: (_) => const ProfilePage()));
+  }
 
   /// B04：左滑「Tomorrow」= 改期到明天，先按「不再属于今天」从列表移除；
   /// 真实日程写入后只换这里，卡片与手势都不用改。
@@ -88,19 +101,19 @@ class _TodayPageState extends State<TodayPage> {
   }
 
   List<Widget> _cards(List<TodayTask> tasks, AppStrings s) => <Widget>[
-        for (int i = 0; i < tasks.length; i++) ...<Widget>[
-          SwipeableTaskCard(
-            key: ValueKey<String>(tasks[i].id),
-            task: tasks[i],
-            strings: s,
-            onToggleDone: () => _toggle(tasks[i].id),
-            onReschedule: () => _reschedule(tasks[i].id),
-            confirmDelete: () => _confirmDelete(tasks[i]),
-            onDelete: () => _remove(tasks[i].id),
-          ),
-          if (i < tasks.length - 1) const SizedBox(height: 8),
-        ],
-      ];
+    for (int i = 0; i < tasks.length; i++) ...<Widget>[
+      SwipeableTaskCard(
+        key: ValueKey<String>(tasks[i].id),
+        task: tasks[i],
+        strings: s,
+        onToggleDone: () => _toggle(tasks[i].id),
+        onReschedule: () => _reschedule(tasks[i].id),
+        confirmDelete: () => _confirmDelete(tasks[i]),
+        onDelete: () => _remove(tasks[i].id),
+      ),
+      if (i < tasks.length - 1) const SizedBox(height: 8),
+    ],
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -112,21 +125,34 @@ class _TodayPageState extends State<TodayPage> {
     final double top = systemTop > 0 ? systemTop + 8 : 70;
 
     // 底部胶囊（64）+ 留白（6）+ Home Indicator（34）之外再留 16 呼吸。
-    const double bottom = AppTabBarMetrics.height +
+    const double bottom =
+        AppTabBarMetrics.height +
         AppTabBarMetrics.bottomInset +
         AppSplashMetrics.homeIndicatorHeight +
         16;
 
+    // L03 的 Show completed tasks 是真的过滤：关掉后已完成任务卡不再出现，
+    // 但进度环仍按完整任务池统计，B06 空态的触发条件也仍是「任务池为空」。
+    final bool showCompleted = AppSettingsScope.of(context).showCompletedTasks;
+    final List<TodayTask> visible = showCompleted
+        ? _tasks
+        : <TodayTask>[
+            for (final TodayTask t in _tasks)
+              if (!t.done) t,
+          ];
     final List<TodayTask> top3 = <TodayTask>[
-      for (final TodayTask t in _tasks)
+      for (final TodayTask t in visible)
         if (t.group == TodayGroup.top3) t,
     ];
     final List<TodayTask> later = <TodayTask>[
-      for (final TodayTask t in _tasks)
+      for (final TodayTask t in visible)
         if (t.group == TodayGroup.later) t,
     ];
     final int done = _tasks.where((TodayTask t) => t.done).length;
-    final int remaining = later.where((TodayTask t) => !t.done).length;
+    final int remaining = <TodayTask>[
+      for (final TodayTask t in _tasks)
+        if (t.group == TodayGroup.later && !t.done) t,
+    ].length;
 
     return ColoredBox(
       color: c.bgCanvas,
@@ -139,12 +165,17 @@ class _TodayPageState extends State<TodayPage> {
         ),
         children: <Widget>[
           if (_tasks.isEmpty)
-            TodayEmptyState(strings: s, onAdd: _add)
+            TodayEmptyState(
+              strings: s,
+              onAdd: _add,
+              onAvatar: () => _openProfile(context),
+            )
           else ...<Widget>[
             TodayHeader(
               strings: s,
               date: s.todayDate,
               greeting: s.todayGreeting,
+              onAvatar: () => _openProfile(context),
             ),
             if (widget.banner != null) ...<Widget>[
               const SizedBox(height: 16),

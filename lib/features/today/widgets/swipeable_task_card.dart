@@ -59,8 +59,10 @@ class _SwipeableTaskCardState extends State<SwipeableTaskCard>
 
   void _drag(double delta) {
     _offset.stop();
-    _offset.value = (_offset.value + delta)
-        .clamp(-SwipeableTaskCard.actionsWidth, SwipeableTaskCard.doneWidth);
+    _offset.value = (_offset.value + delta).clamp(
+      -SwipeableTaskCard.actionsWidth,
+      SwipeableTaskCard.doneWidth,
+    );
   }
 
   void _settle() {
@@ -76,10 +78,10 @@ class _SwipeableTaskCardState extends State<SwipeableTaskCard>
   }
 
   Future<void> _animateTo(double target) => _offset.animateTo(
-        target,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
-      );
+    target,
+    duration: const Duration(milliseconds: 200),
+    curve: Curves.easeOutCubic,
+  );
 
   /// B04 的 Delete 是破坏性动作：先弹 M02 规格的确认框。
   /// 取消时把卡片弹回原位，确认后才交给页面移除。
@@ -152,20 +154,22 @@ class _SwipeableTaskCardState extends State<SwipeableTaskCard>
             Positioned.fill(
               child: AnimatedBuilder(
                 animation: _offset,
-                builder: (BuildContext context, Widget? child) => Transform.translate(
-                  offset: Offset(_offset.value, 0),
-                  child: GestureDetector(
-                    onHorizontalDragUpdate: (DragUpdateDetails d) =>
-                        _drag(d.delta.dx),
-                    onHorizontalDragEnd: (DragEndDetails details) => _settle(),
-                    onTap: _offset.value < -10 ? () => _animateTo(0) : null,
-                    child: TaskCard(
-                      task: widget.task,
-                      strings: s,
-                      onToggle: widget.onToggleDone,
+                builder: (BuildContext context, Widget? child) =>
+                    Transform.translate(
+                      offset: Offset(_offset.value, 0),
+                      child: GestureDetector(
+                        onHorizontalDragUpdate: (DragUpdateDetails d) =>
+                            _drag(d.delta.dx),
+                        onHorizontalDragEnd: (DragEndDetails details) =>
+                            _settle(),
+                        onTap: _offset.value < -10 ? () => _animateTo(0) : null,
+                        child: TaskCard(
+                          task: widget.task,
+                          strings: s,
+                          onToggle: widget.onToggleDone,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
               ),
             ),
           ],
@@ -192,32 +196,32 @@ class _ActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GestureDetector(
-        onTap: onTap,
-        child: Container(
-          width: 72,
-          height: 72,
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: BorderRadius.circular(AppRadius.xl),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              Icon(icon, size: 20, color: foreground),
-              const SizedBox(height: 4),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  style: AppTextStyles.labelSmallSemiBold.copyWith(
-                    color: foreground,
-                  ),
-                ),
+    onTap: onTap,
+    child: Container(
+      width: 72,
+      height: 72,
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          Icon(icon, size: 20, color: foreground),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              style: AppTextStyles.labelSmallSemiBold.copyWith(
+                color: foreground,
               ),
-            ],
+            ),
           ),
-        ),
-      );
+        ],
+      ),
+    ),
+  );
 }
 
 /// B04 底部那颗黑色提示胶囊（node 2010:355 的 Hint）。

@@ -14,10 +14,12 @@ class TodayEmptyState extends StatelessWidget {
     super.key,
     required this.strings,
     required this.onAdd,
+    this.onAvatar,
   });
 
   final AppStrings strings;
   final ValueChanged<String> onAdd;
+  final VoidCallback? onAvatar;
 
   @override
   Widget build(BuildContext context) {
@@ -32,14 +34,10 @@ class TodayEmptyState extends StatelessWidget {
           date: s.firstRunDate,
           greeting: s.firstRunGreeting,
           showNotificationDot: false,
+          onAvatar: onAvatar,
         ),
         const SizedBox(height: 16),
-        TodayTitleRow(
-          strings: s,
-          done: 0,
-          total: 0,
-          showProgress: false,
-        ),
+        TodayTitleRow(strings: s, done: 0, total: 0, showProgress: false),
         const SizedBox(height: 16),
         _Hero(strings: s, colors: c, onAdd: () => onAdd('first_task')),
         const SizedBox(height: 16),
@@ -103,136 +101,132 @@ class _Hero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        height: 216,
-        child: Stack(
-          children: <Widget>[
-            Positioned(
-              left: 44,
-              right: 44,
-              top: 20,
-              height: 60,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.bgMuted,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-              ),
+    height: 216,
+    child: Stack(
+      children: <Widget>[
+        Positioned(
+          left: 44,
+          right: 44,
+          top: 20,
+          height: 60,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.bgMuted,
+              borderRadius: BorderRadius.circular(18),
             ),
-            Positioned(
-              left: 22,
-              right: 22,
-              top: 36,
-              height: 64,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.bgSubtle,
-                  borderRadius: BorderRadius.circular(AppRadius.xl),
-                ),
-              ),
+          ),
+        ),
+        Positioned(
+          left: 22,
+          right: 22,
+          top: 36,
+          height: 64,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.bgSubtle,
+              borderRadius: BorderRadius.circular(AppRadius.xl),
             ),
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 56,
-              height: 88,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: colors.bgSurface,
-                  borderRadius: BorderRadius.circular(22),
-                ),
-                child: Stack(
-                  children: <Widget>[
-                    Positioned(
-                      left: 17,
-                      top: 18,
-                      child: Container(
-                        width: 22,
-                        height: 22,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: colors.borderStrong,
-                            width: 1.5,
-                          ),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 56,
-                      top: 18,
-                      child: Container(
-                        height: 28,
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: colors.highlightMarker,
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                        child: Text(
-                          strings.firstTaskPlaceholder,
-                          style: AppTextStyles.headingH5.copyWith(
-                            color: colors.highlightOnMarker,
-                          ),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 56,
-                      top: 51,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Icon(
-                            Icons.schedule,
-                            size: 14,
-                            color: colors.textTertiary,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            strings.todayTag,
-                            style: AppTextStyles.captionRegular.copyWith(
-                              color: colors.textTertiary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 56,
+          height: 88,
+          child: Container(
+            decoration: BoxDecoration(
+              color: colors.bgSurface,
+              borderRadius: BorderRadius.circular(22),
             ),
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 164,
-              child: Center(
-                child: Semantics(
-                  button: true,
-                  label: strings.addTaskLabel,
-                  child: GestureDetector(
-                    key: const Key('today_empty_add'),
-                    onTap: onAdd,
-                    child: Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: colors.bgPrimary,
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        Icons.add,
-                        size: 24,
-                        color: colors.textOnPrimary,
+            child: Stack(
+              children: <Widget>[
+                Positioned(
+                  left: 17,
+                  top: 18,
+                  child: Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: colors.borderStrong,
+                        width: 1.5,
                       ),
                     ),
                   ),
                 ),
+                Positioned(
+                  left: 56,
+                  top: 18,
+                  child: Container(
+                    height: 28,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: colors.highlightMarker,
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    child: Text(
+                      strings.firstTaskPlaceholder,
+                      style: AppTextStyles.headingH5.copyWith(
+                        color: colors.highlightOnMarker,
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 56,
+                  top: 51,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        Icons.schedule,
+                        size: 14,
+                        color: colors.textTertiary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        strings.todayTag,
+                        style: AppTextStyles.captionRegular.copyWith(
+                          color: colors.textTertiary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 164,
+          child: Center(
+            child: Semantics(
+              button: true,
+              label: strings.addTaskLabel,
+              child: GestureDetector(
+                key: const Key('today_empty_add'),
+                onTap: onAdd,
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: colors.bgPrimary,
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(Icons.add, size: 24, color: colors.textOnPrimary),
+                ),
               ),
             ),
-          ],
+          ),
         ),
-      );
+      ],
+    ),
+  );
 }
 
 class _SuggestionChip extends StatelessWidget {
@@ -248,31 +242,31 @@ class _SuggestionChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GestureDetector(
-        onTap: onTap,
-        child: Container(
-          height: 34,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: colors.bgSurface,
-            borderRadius: BorderRadius.circular(AppRadius.full),
-            border: Border.all(color: colors.borderDefault, width: 1),
-          ),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Icon(Icons.add, size: 16, color: colors.textPrimary),
-                const SizedBox(width: 4),
-                Text(
-                  label,
-                  style: AppTextStyles.bodySmallRegular.copyWith(
-                    color: colors.textPrimary,
-                  ),
-                ),
-              ],
+    onTap: onTap,
+    child: Container(
+      height: 34,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: colors.bgSurface,
+        borderRadius: BorderRadius.circular(AppRadius.full),
+        border: Border.all(color: colors.borderDefault, width: 1),
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(Icons.add, size: 16, color: colors.textPrimary),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: AppTextStyles.bodySmallRegular.copyWith(
+                color: colors.textPrimary,
+              ),
             ),
-          ),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }

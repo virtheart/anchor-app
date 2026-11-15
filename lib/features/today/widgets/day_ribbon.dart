@@ -128,7 +128,13 @@ class DayRibbon extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: <Widget>[
                   for (final String hour in const <String>[
-                    '8', '10', '12', '2', '4', '6', '8',
+                    '8',
+                    '10',
+                    '12',
+                    '2',
+                    '4',
+                    '6',
+                    '8',
                   ])
                     Text(
                       hour,
@@ -178,10 +184,10 @@ class _Block {
   final _BlockKind kind;
 
   Color colorOf(AppSemanticColors c) => switch (kind) {
-        _BlockKind.event => c.bgMuted,
-        _BlockKind.focus => c.highlightMarker,
-        _BlockKind.task => c.bgContrast,
-      };
+    _BlockKind.event => c.bgMuted,
+    _BlockKind.focus => c.highlightMarker,
+    _BlockKind.task => c.bgContrast,
+  };
 }
 
 class _LegendItem extends StatelessWidget {
@@ -197,20 +203,20 @@ class _LegendItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(3),
-            ),
-            child: const SizedBox(width: 10, height: 10),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: AppTextStyles.captionRegular.copyWith(color: textColor),
-          ),
-        ],
-      );
+    mainAxisSize: MainAxisSize.min,
+    children: <Widget>[
+      DecoratedBox(
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(3),
+        ),
+        child: const SizedBox(width: 10, height: 10),
+      ),
+      const SizedBox(width: 6),
+      Text(
+        label,
+        style: AppTextStyles.captionRegular.copyWith(color: textColor),
+      ),
+    ],
+  );
 }

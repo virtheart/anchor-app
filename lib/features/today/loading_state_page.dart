@@ -74,11 +74,26 @@ class LoadingStatePage extends StatelessWidget {
                   const SizedBox(height: 12),
                   Row(
                     children: <Widget>[
-                      _Block(width: 70, height: 10, radius: 5, color: c.bgSubtle),
+                      _Block(
+                        width: 70,
+                        height: 10,
+                        radius: 5,
+                        color: c.bgSubtle,
+                      ),
                       const SizedBox(width: 12),
-                      _Block(width: 80, height: 10, radius: 5, color: c.bgSubtle),
+                      _Block(
+                        width: 80,
+                        height: 10,
+                        radius: 5,
+                        color: c.bgSubtle,
+                      ),
                       const SizedBox(width: 12),
-                      _Block(width: 60, height: 10, radius: 5, color: c.bgSubtle),
+                      _Block(
+                        width: 60,
+                        height: 10,
+                        radius: 5,
+                        color: c.bgSubtle,
+                      ),
                     ],
                   ),
                 ],
@@ -95,21 +110,41 @@ class LoadingStatePage extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
-            for (final double width in const <double>[200, 170, 220, 150]) ...<Widget>[
+            for (final double width in const <double>[
+              200,
+              170,
+              220,
+              150,
+            ]) ...<Widget>[
               _SkeletonCard(
                 colors: c,
                 height: 62,
                 child: Row(
                   children: <Widget>[
-                    _Block(width: 22, height: 22, radius: 11, color: c.bgSubtle),
+                    _Block(
+                      width: 22,
+                      height: 22,
+                      radius: 11,
+                      color: c.bgSubtle,
+                    ),
                     const SizedBox(width: 12),
                     Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        _Block(width: width, height: 12, radius: 6, color: c.bgSubtle),
+                        _Block(
+                          width: width,
+                          height: 12,
+                          radius: 6,
+                          color: c.bgSubtle,
+                        ),
                         const SizedBox(height: 8),
-                        _Block(width: 120, height: 10, radius: 5, color: c.bgSubtle),
+                        _Block(
+                          width: 120,
+                          height: 10,
+                          radius: 5,
+                          color: c.bgSubtle,
+                        ),
                       ],
                     ),
                   ],
@@ -162,14 +197,14 @@ class _SkeletonCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        height: height,
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: colors.bgSurface,
-          borderRadius: BorderRadius.circular(AppRadius.xl),
-        ),
-        child: child,
-      );
+    height: height,
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: colors.bgSurface,
+      borderRadius: BorderRadius.circular(AppRadius.xl),
+    ),
+    child: child,
+  );
 }
 
 class _Block extends StatelessWidget {
@@ -187,11 +222,11 @@ class _Block extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: width,
-        height: height,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(radius),
-        ),
-      );
+    width: width,
+    height: height,
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(radius),
+    ),
+  );
 }

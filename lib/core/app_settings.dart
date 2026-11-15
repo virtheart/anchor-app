@@ -1,0 +1,365 @@
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// L02 时区列表的规范 key，顺序即抽屉里的顺序。
+///
+/// 值是「标准时间偏移 / 夏令时偏移」（小时）。设计稿只画了三条示例值，
+/// 但设置项要能用：这里覆盖北美、欧洲、南亚、东亚、澳洲几个大区，
+/// 首次打开时按设备当前偏移挑一条（见 [AppSettings.systemTimeZoneKey]）。
+/// key 一律英文规范名，显示名由 AppStrings.optionLabel 翻译。
+const Map<String, List<double>> appTimeZoneOffsets = <String, List<double>>{
+  'Pacific Time': <double>[-8, -7],
+  'Mountain Time': <double>[-7, -6],
+  'Central Time': <double>[-6, -5],
+  'Eastern Time': <double>[-5, -4],
+  'GMT': <double>[0, 1],
+  'Central European Time': <double>[1, 2],
+  'India Standard Time': <double>[5.5],
+  'China Standard Time': <double>[8],
+  'Japan Standard Time': <double>[9],
+  'Australian Eastern Time': <double>[10, 11],
+};
+
+/// L · Profile, Settings & Pro 的共享设置状态。
+///
+/// 设计稿 L02/L03/L04 里的每一颗开关、每一个「当前值」都要跨页面一致：
+/// L03 切主题要让整个 MaterialApp 立刻换亮度；L03 关掉「显示已完成任务」
+/// 要让 B01 Today 真的少显示几张卡；L02 的 Integrations 数量要等于 L05 的
+/// On 个数；L01 的 Pro 横幅要随试用状态在 Try free / Manage plan 之间切换。
+/// 这些状态因此统一放在 [AppSettings]，不散落在各页 State 里。
+///
+/// 没有引入新的状态管理框架：[AppSettings] 是 ChangeNotifier，通过
+/// [AppSettingsScope]（InheritedNotifier）向下提供，MaterialApp 用
+/// ListenableBuilder 监听 themeMode。测试可以不挂 Scope —— [fallback] 保证
+/// 单页 widget test 仍能运行，需要隔离状态时自行注入一个新的 AppSettings。
+class AppSettings extends ChangeNotifier {
+  AppSettings({this.prefs}) {
+    _load();
+  }
+
+  /// 单页测试 / 没有注入 Scope 时的兜底实例（不落盘）。
+  static final AppSettings fallback = AppSettings();
+
+  static const String _prefix = 'anchor.settings.';
+
+  /// 本地持久化；不传（单页测试 / fallback）时只改内存，不落盘。
+  final SharedPreferences? prefs;
+
+  // ── 主题与显示 ────────────────────────────────────────────────────────────
+  AppThemePreference _theme = AppThemePreference.system;
+  bool _showCompletedTasks = true;
+  int _appIconIndex = 1; // L03 中间那枚黄色 Anchor 图标为默认选中
+  int _iconStyleIndex = 0; // Highlighter
+
+  // ── L02 常规设置 ──────────────────────────────────────────────────────────
+  //
+  // 时区默认值不再是设计稿里的 Pacific Time，而是取设备当前时区：首次打开
+  // 就应该是用户自己的时区，Pacific Time 只是稿上的示例数据。没有单独落盘
+  // 过时区时每次启动都按系统重新算；用户手动选过一次之后才以存的值为准。
+  String _startOfWeek = 'Monday';
+  String _newTaskDestination = 'Inbox';
+  String _timeZone = systemTimeZoneKey();
+  TimeOfDay _morningBriefTime = const TimeOfDay(hour: 7, minute: 45);
+  TimeOfDay _eveningReviewTime = const TimeOfDay(hour: 18, minute: 30);
+  TimeOfDay _workStart = const TimeOfDay(hour: 9, minute: 0);
+  TimeOfDay _workEnd = const TimeOfDay(hour: 18, minute: 0);
+
+  /// L02 的语言偏好：auto 跟随系统，其余强制指定。
+  AppLanguage _language = AppLanguage.system;
+
+  // ── L04 通知开关（稿上默认值） ─────────────────────────────────────────────
+  bool _taskReminders = true;
+  bool _morningBrief = true;
+  bool _eveningReview = false;
+  bool _mentions = true;
+  bool _assignedToMe = true;
+  bool _comments = false;
+  bool _quietHours = true;
+
+  // ── L05 集成 / L06–L08 Pro 状态（纯 UI 状态，没有接后端） ───────────────────
+  Set<String> _integrations = <String>{'google', 'slack', 'notion'};
+  bool _proTrial = false;
+  bool _annualPlan = true;
+
+  // ── getters ───────────────────────────────────────────────────────────────
+  AppThemePreference get theme => _theme;
+  ThemeMode get themeMode => switch (_theme) {
+    AppThemePreference.light => ThemeMode.light,
+    AppThemePreference.dark => ThemeMode.dark,
+    AppThemePreference.system => ThemeMode.system,
+  };
+  bool get showCompletedTasks => _showCompletedTasks;
+  int get appIconIndex => _appIconIndex;
+  int get iconStyleIndex => _iconStyleIndex;
+
+  String get startOfWeek => _startOfWeek;
+  String get newTaskDestination => _newTaskDestination;
+  String get timeZone => _timeZone;
+  AppLanguage get language => _language;
+
+  /// null = 跟随系统（MaterialApp.locale 传 null）。
+  Locale? get locale => _language.locale;
+  TimeOfDay get morningBriefTime => _morningBriefTime;
+  TimeOfDay get eveningReviewTime => _eveningReviewTime;
+  TimeOfDay get workStart => _workStart;
+  TimeOfDay get workEnd => _workEnd;
+
+  bool get taskReminders => _taskReminders;
+  bool get morningBrief => _morningBrief;
+  bool get eveningReview => _eveningReview;
+  bool get mentions => _mentions;
+  bool get assignedToMe => _assignedToMe;
+  bool get comments => _comments;
+  bool get quietHours => _quietHours;
+
+  Set<String> get integrations => Set<String>.unmodifiable(_integrations);
+  bool isConnected(String key) => _integrations.contains(key);
+  int get connectedCount => _integrations.length;
+  bool get proTrial => _proTrial;
+  bool get annualPlan => _annualPlan;
+
+  // ── setters ───────────────────────────────────────────────────────────────
+  void _update(void Function() mutate) {
+    mutate();
+    notifyListeners();
+    _persist();
+  }
+
+  void setTheme(AppThemePreference value) => _update(() => _theme = value);
+  void setShowCompletedTasks(bool value) =>
+      _update(() => _showCompletedTasks = value);
+  void setAppIcon(int index) => _update(() => _appIconIndex = index);
+  void setIconStyle(int index) => _update(() => _iconStyleIndex = index);
+
+  void setStartOfWeek(String value) => _update(() => _startOfWeek = value);
+  void setNewTaskDestination(String value) =>
+      _update(() => _newTaskDestination = value);
+  void setTimeZone(String value) => _update(() => _timeZone = value);
+  void setLanguage(AppLanguage value) => _update(() => _language = value);
+  void setMorningBriefTime(TimeOfDay value) =>
+      _update(() => _morningBriefTime = value);
+  void setEveningReviewTime(TimeOfDay value) =>
+      _update(() => _eveningReviewTime = value);
+  void setWorkHours(TimeOfDay start, TimeOfDay end) => _update(() {
+    _workStart = start;
+    _workEnd = end;
+  });
+
+  void setTaskReminders(bool value) => _update(() => _taskReminders = value);
+  void setMorningBrief(bool value) => _update(() => _morningBrief = value);
+  void setEveningReview(bool value) => _update(() => _eveningReview = value);
+  void setMentions(bool value) => _update(() => _mentions = value);
+  void setAssignedToMe(bool value) => _update(() => _assignedToMe = value);
+  void setComments(bool value) => _update(() => _comments = value);
+  void setQuietHours(bool value) => _update(() => _quietHours = value);
+
+  /// L05 的 Connect / On 只改本地 UI 状态，不发起 OAuth / 不写日历。
+  void setIntegration(String key, bool connected) => _update(() {
+    final Set<String> next = <String>{..._integrations};
+    if (connected) {
+      next.add(key);
+    } else {
+      next.remove(key);
+    }
+    _integrations = next;
+  });
+
+  void startTrial() => _update(() {
+    _proTrial = true;
+    _annualPlan = true;
+  });
+  void cancelTrial() => _update(() => _proTrial = false);
+  void setAnnualPlan(bool value) => _update(() => _annualPlan = value);
+
+  // ── 本地持久化 ────────────────────────────────────────────────────────────
+  void _load() {
+    final SharedPreferences? p = prefs;
+    if (p == null) return;
+    final String themeName =
+        p.getString('${_prefix}theme') ?? AppThemePreference.system.name;
+    _theme = AppThemePreference.values.firstWhere(
+      (AppThemePreference value) => value.name == themeName,
+      orElse: () => AppThemePreference.system,
+    );
+    _showCompletedTasks = p.getBool('${_prefix}show_completed') ?? true;
+    _appIconIndex = p.getInt('${_prefix}app_icon') ?? 1;
+    _iconStyleIndex = p.getInt('${_prefix}icon_style') ?? 0;
+
+    _startOfWeek = p.getString('${_prefix}start_of_week') ?? 'Monday';
+    _newTaskDestination =
+        p.getString('${_prefix}new_task_destination') ?? 'Inbox';
+    // 没存过就保持构造时的系统时区（首次打开自动跟随设备）。
+    _timeZone = p.getString('${_prefix}time_zone') ?? systemTimeZoneKey();
+    final String languageName =
+        p.getString('${_prefix}language') ?? AppLanguage.system.name;
+    _language = AppLanguage.values.firstWhere(
+      (AppLanguage value) => value.name == languageName,
+      orElse: () => AppLanguage.system,
+    );
+    _morningBriefTime = _minutesToTime(
+      p.getInt('${_prefix}morning_brief_time') ?? 7 * 60 + 45,
+    );
+    _eveningReviewTime = _minutesToTime(
+      p.getInt('${_prefix}evening_review_time') ?? 18 * 60 + 30,
+    );
+    _workStart = _minutesToTime(p.getInt('${_prefix}work_start') ?? 9 * 60);
+    _workEnd = _minutesToTime(p.getInt('${_prefix}work_end') ?? 18 * 60);
+
+    _taskReminders = p.getBool('${_prefix}task_reminders') ?? true;
+    _morningBrief = p.getBool('${_prefix}morning_brief') ?? true;
+    _eveningReview = p.getBool('${_prefix}evening_review') ?? false;
+    _mentions = p.getBool('${_prefix}mentions') ?? true;
+    _assignedToMe = p.getBool('${_prefix}assigned_to_me') ?? true;
+    _comments = p.getBool('${_prefix}comments') ?? false;
+    _quietHours = p.getBool('${_prefix}quiet_hours') ?? true;
+
+    _integrations =
+        (p.getStringList('${_prefix}integrations') ??
+                const <String>['google', 'slack', 'notion'])
+            .toSet();
+    _proTrial = p.getBool('${_prefix}pro_trial') ?? false;
+    _annualPlan = p.getBool('${_prefix}annual_plan') ?? true;
+  }
+
+  /// 写盘串行化：每次 `_update` 都会排一次写入，如果并发跑（拨开关、切主题
+  /// 往往连着点），两个闭包会交错 await，后执行的反而用旧快照覆盖新值。
+  /// 把新任务接在上一次之后，保证「最后一次改动」是最后落盘的。
+  Future<void> _writeQueue = Future<void>.value();
+
+  void _persist() {
+    final SharedPreferences? p = prefs;
+    if (p == null) return;
+    _writeQueue = _writeQueue.then((_) => _writeAll(p));
+  }
+
+  Future<void> _writeAll(SharedPreferences p) async {
+    await p.setString('${_prefix}theme', _theme.name);
+    await p.setBool('${_prefix}show_completed', _showCompletedTasks);
+    await p.setInt('${_prefix}app_icon', _appIconIndex);
+    await p.setInt('${_prefix}icon_style', _iconStyleIndex);
+    await p.setString('${_prefix}start_of_week', _startOfWeek);
+    await p.setString('${_prefix}new_task_destination', _newTaskDestination);
+    await p.setString('${_prefix}time_zone', _timeZone);
+    await p.setString('${_prefix}language', _language.name);
+    await p.setInt(
+      '${_prefix}morning_brief_time',
+      _timeToMinutes(_morningBriefTime),
+    );
+    await p.setInt(
+      '${_prefix}evening_review_time',
+      _timeToMinutes(_eveningReviewTime),
+    );
+    await p.setInt('${_prefix}work_start', _timeToMinutes(_workStart));
+    await p.setInt('${_prefix}work_end', _timeToMinutes(_workEnd));
+    await p.setBool('${_prefix}task_reminders', _taskReminders);
+    await p.setBool('${_prefix}morning_brief', _morningBrief);
+    await p.setBool('${_prefix}evening_review', _eveningReview);
+    await p.setBool('${_prefix}mentions', _mentions);
+    await p.setBool('${_prefix}assigned_to_me', _assignedToMe);
+    await p.setBool('${_prefix}comments', _comments);
+    await p.setBool('${_prefix}quiet_hours', _quietHours);
+    await p.setStringList(
+      '${_prefix}integrations',
+      _integrations.toList()..sort(),
+    );
+    await p.setBool('${_prefix}pro_trial', _proTrial);
+    await p.setBool('${_prefix}annual_plan', _annualPlan);
+  }
+
+  static TimeOfDay _minutesToTime(int minutes) =>
+      TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60);
+
+  static int _timeToMinutes(TimeOfDay time) => time.hour * 60 + time.minute;
+
+  /// 设备当前时区 → L02 时区列表里的规范 key。
+  ///
+  /// Dart 拿不到 IANA 名字，只有偏移量；直接用「现在的偏移」会被夏令时带偏
+  /// （波特兰夏天 -7 会被认成山地时间）。所以先按 1 月 / 7 月的偏移取小值
+  /// 反推标准时间偏移 —— 夏令时永远是 +1 小时，两季取小就是标准时间 ——
+  /// 再用它命中表里的第一列。命中不了的（比如 +3 的东非）退到夏令时列，
+  /// 仍没有就取偏移最近的一条，至少不会显示成太平洋时间。
+  ///
+  /// [offsetHours] 只给测试用（传标准时间偏移），正常调用走系统。
+  static String systemTimeZoneKey({double? offsetHours}) {
+    final double hours = offsetHours ?? _standardOffsetHours();
+    for (final MapEntry<String, List<double>> entry
+        in appTimeZoneOffsets.entries) {
+      if (entry.value.first == hours) return entry.key;
+    }
+    for (final MapEntry<String, List<double>> entry
+        in appTimeZoneOffsets.entries) {
+      if (entry.value.contains(hours)) return entry.key;
+    }
+    String nearest = appTimeZoneOffsets.keys.first;
+    double best = double.infinity;
+    for (final MapEntry<String, List<double>> entry
+        in appTimeZoneOffsets.entries) {
+      for (final double offset in entry.value) {
+        final double distance = (offset - hours).abs();
+        if (distance < best) {
+          best = distance;
+          nearest = entry.key;
+        }
+      }
+    }
+    return nearest;
+  }
+
+  /// 当前设备的标准时间偏移（小时，不含夏令时）。
+  static double _standardOffsetHours() {
+    final int year = DateTime.now().year;
+    final int january = DateTime(year, 1, 15, 12).timeZoneOffset.inMinutes;
+    final int july = DateTime(year, 7, 15, 12).timeZoneOffset.inMinutes;
+    final int standard = january < july ? january : july;
+    return standard / Duration.minutesPerHour;
+  }
+}
+
+/// L02 语言抽屉的三项。auto 跟随系统（默认），其余强制指定。
+enum AppLanguage { system, en, zh }
+
+extension AppLanguageX on AppLanguage {
+  /// null 表示不指定 locale，交给 MaterialApp 按系统语言解析。
+  Locale? get locale => switch (this) {
+    AppLanguage.system => null,
+    AppLanguage.en => const Locale('en'),
+    AppLanguage.zh => const Locale('zh'),
+  };
+
+  /// 文案表的 key：「自动」跟界面语言翻译，具体语言用它自己的写法。
+  String get labelKey => switch (this) {
+    AppLanguage.system => 'Auto',
+    AppLanguage.en => 'English',
+    AppLanguage.zh => '简体中文',
+  };
+}
+
+/// L03 的 Light / Dark / Auto 三档。Auto = 跟随系统，是设计稿默认选中态。
+enum AppThemePreference { light, dark, system }
+
+extension AppThemePreferenceX on AppThemePreference {
+  /// 存进文案表的规范 key（L02 的 Appearance 当前值用）。
+  String get labelKey => switch (this) {
+    AppThemePreference.light => 'Light',
+    AppThemePreference.dark => 'Dark',
+    AppThemePreference.system => 'System',
+  };
+}
+
+/// 让设置页与 MaterialApp 拿到同一份 [AppSettings]。
+///
+/// 挂在 MaterialApp 之外：Navigator 推出的路由都是它的后代，
+/// 所以 L01→L08 任意一层都能 `AppSettingsScope.of(context)`。
+class AppSettingsScope extends InheritedNotifier<AppSettings> {
+  const AppSettingsScope({
+    super.key,
+    required AppSettings settings,
+    required super.child,
+  }) : super(notifier: settings);
+
+  static AppSettings of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<AppSettingsScope>()
+          ?.notifier ??
+      AppSettings.fallback;
+}

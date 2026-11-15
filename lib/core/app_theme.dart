@@ -133,6 +133,7 @@ class AppSemanticColors {
   // 设计稿品牌色 token
   final Color highlightMarker;
   final Color highlightMarkerSoft;
+
   /// 黄色高亮块（[highlightMarker]）上的文字与图标专用色。
   /// Light / Dark 两态都是 ink `#15161B` —— 黄色底不随主题反色，
   /// 所以这里绝不能用 [textPrimary] 代替，深色下会变成白字。
@@ -255,9 +256,10 @@ class AppSemanticColors {
 
   /// 按当前主题亮度取语义色。
   ///
-  /// 页面级代码一律用 [of]，不要直接引用 [light] / [dark]：`MaterialApp` 已挂
-  /// `themeMode: ThemeMode.system`，只有跟着 `Theme.of(context).brightness` 取值
-  /// 才会随系统切换。底部导航是例外（固定反色组件），见 [AppTabBarColors]。
+  /// 页面级代码一律用 [of]，不要直接引用 [light] / [dark]：`MaterialApp` 的
+  /// `themeMode` 由 L03 Appearance 的 Light / Dark / Auto 控制（默认 system），
+  /// 只有跟着 `Theme.of(context).brightness` 取值才会随系统或用户选择切换。
+  /// 底部导航是例外（固定反色组件），见 [AppTabBarColors]。
   static AppSemanticColors of(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark ? dark : light;
 }
@@ -295,32 +297,88 @@ class AppBrandScale {
 
 abstract class AppBrand {
   static const AppBrandScale blue = AppBrandScale(
-    Color(0xFFEEF5FF), Color(0xFFD9E9FF), Color(0xFFB3D3FF), Color(0xFF80B6FF), Color(0xFF4795FF),
-    Color(0xFF1F7BFF), Color(0xFF0A63E6), Color(0xFF084FB8), Color(0xFF0B3F8C), Color(0xFF0E2F62),
+    Color(0xFFEEF5FF),
+    Color(0xFFD9E9FF),
+    Color(0xFFB3D3FF),
+    Color(0xFF80B6FF),
+    Color(0xFF4795FF),
+    Color(0xFF1F7BFF),
+    Color(0xFF0A63E6),
+    Color(0xFF084FB8),
+    Color(0xFF0B3F8C),
+    Color(0xFF0E2F62),
   );
   static const AppBrandScale purple = AppBrandScale(
-    Color(0xFFF3F0FF), Color(0xFFE6E0FF), Color(0xFFCDC1FF), Color(0xFFAA94FF), Color(0xFF8463FF),
-    Color(0xFF5B2EFF), Color(0xFF4A1FE6), Color(0xFF3B17B8), Color(0xFF2E138C), Color(0xFF221062),
+    Color(0xFFF3F0FF),
+    Color(0xFFE6E0FF),
+    Color(0xFFCDC1FF),
+    Color(0xFFAA94FF),
+    Color(0xFF8463FF),
+    Color(0xFF5B2EFF),
+    Color(0xFF4A1FE6),
+    Color(0xFF3B17B8),
+    Color(0xFF2E138C),
+    Color(0xFF221062),
   );
   static const AppBrandScale green = AppBrandScale(
-    Color(0xFFF0FDF4), Color(0xFFDCFCE7), Color(0xFFBBF7D0), Color(0xFF86EFAC), Color(0xFF22C55E),
-    Color(0xFF16A34A), Color(0xFF15803D), Color(0xFF166534), Color(0xFF14532D), Color(0xFF0F3D22),
+    Color(0xFFF0FDF4),
+    Color(0xFFDCFCE7),
+    Color(0xFFBBF7D0),
+    Color(0xFF86EFAC),
+    Color(0xFF22C55E),
+    Color(0xFF16A34A),
+    Color(0xFF15803D),
+    Color(0xFF166534),
+    Color(0xFF14532D),
+    Color(0xFF0F3D22),
   );
   static const AppBrandScale orange = AppBrandScale(
-    Color(0xFFFFF4ED), Color(0xFFFFE6D5), Color(0xFFFFC9AA), Color(0xFFFFA273), Color(0xFFFF7A3D),
-    Color(0xFFFF5A1F), Color(0xFFE8430A), Color(0xFFC0340B), Color(0xFF982B10), Color(0xFF7A2610),
+    Color(0xFFFFF4ED),
+    Color(0xFFFFE6D5),
+    Color(0xFFFFC9AA),
+    Color(0xFFFFA273),
+    Color(0xFFFF7A3D),
+    Color(0xFFFF5A1F),
+    Color(0xFFE8430A),
+    Color(0xFFC0340B),
+    Color(0xFF982B10),
+    Color(0xFF7A2610),
   );
   static const AppBrandScale pink = AppBrandScale(
-    Color(0xFFFFF0F5), Color(0xFFFFDDE8), Color(0xFFFFBBD1), Color(0xFFFF8AB0), Color(0xFFFF5A90),
-    Color(0xFFFF2D78), Color(0xFFE6145F), Color(0xFFBF0D4D), Color(0xFF990F41), Color(0xFF7A1037),
+    Color(0xFFFFF0F5),
+    Color(0xFFFFDDE8),
+    Color(0xFFFFBBD1),
+    Color(0xFFFF8AB0),
+    Color(0xFFFF5A90),
+    Color(0xFFFF2D78),
+    Color(0xFFE6145F),
+    Color(0xFFBF0D4D),
+    Color(0xFF990F41),
+    Color(0xFF7A1037),
   );
   static const AppBrandScale yellow = AppBrandScale(
-    Color(0xFFFFFBEB), Color(0xFFFFF3C4), Color(0xFFFFE58A), Color(0xFFFFD84F), Color(0xFFFFCC1F),
-    Color(0xFFFFC300), Color(0xFFE0A800), Color(0xFFB88400), Color(0xFF8F6400), Color(0xFF6B4A00),
+    Color(0xFFFFFBEB),
+    Color(0xFFFFF3C4),
+    Color(0xFFFFE58A),
+    Color(0xFFFFD84F),
+    Color(0xFFFFCC1F),
+    Color(0xFFFFC300),
+    Color(0xFFE0A800),
+    Color(0xFFB88400),
+    Color(0xFF8F6400),
+    Color(0xFF6B4A00),
   );
   static const AppBrandScale black = AppBrandScale(
-    Color(0xFFF5F5F5), Color(0xFFE5E5E5), Color(0xFFD4D4D4), Color(0xFFA3A3A3), Color(0xFF737373),
-    Color(0xFF111111), Color(0xFF2A2A2A), Color(0xFF0A0A0A), Color(0xFF050505), Color(0xFF000000),
+    Color(0xFFF5F5F5),
+    Color(0xFFE5E5E5),
+    Color(0xFFD4D4D4),
+    Color(0xFFA3A3A3),
+    Color(0xFF737373),
+    Color(0xFF111111),
+    Color(0xFF2A2A2A),
+    Color(0xFF0A0A0A),
+    Color(0xFF050505),
+    Color(0xFF000000),
   );
 }
 
@@ -357,118 +415,196 @@ abstract class AppFonts {
 abstract class AppTextStyles {
   // DISPLAY
   static const TextStyle displayLarge = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 48, height: 56 / 48,
-    fontWeight: FontWeight.w600, letterSpacing: -0.96,
+    fontFamily: AppFonts.family,
+    fontSize: 48,
+    height: 56 / 48,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.96,
   );
   static const TextStyle displayMedium = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 36, height: 44 / 36,
-    fontWeight: FontWeight.w600, letterSpacing: -0.54,
+    fontFamily: AppFonts.family,
+    fontSize: 36,
+    height: 44 / 36,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.54,
   );
 
   // HEADING
   static const TextStyle headingH1 = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 30, height: 38 / 30,
-    fontWeight: FontWeight.w600, letterSpacing: -0.3,
+    fontFamily: AppFonts.family,
+    fontSize: 30,
+    height: 38 / 30,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.3,
   );
   static const TextStyle headingH2 = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 24, height: 32 / 24,
-    fontWeight: FontWeight.w600, letterSpacing: -0.192,
+    fontFamily: AppFonts.family,
+    fontSize: 24,
+    height: 32 / 24,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.192,
   );
   static const TextStyle headingH3 = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 20, height: 28 / 20,
-    fontWeight: FontWeight.w600, letterSpacing: -0.12,
+    fontFamily: AppFonts.family,
+    fontSize: 20,
+    height: 28 / 20,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.12,
   );
   static const TextStyle headingH4 = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 18, height: 26 / 18,
-    fontWeight: FontWeight.w600, letterSpacing: -0.072,
+    fontFamily: AppFonts.family,
+    fontSize: 18,
+    height: 26 / 18,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.072,
   );
   static const TextStyle headingH5 = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 16, height: 24 / 16,
-    fontWeight: FontWeight.w600, letterSpacing: -0.032,
+    fontFamily: AppFonts.family,
+    fontSize: 16,
+    height: 24 / 16,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.032,
   );
 
   // BODY
   static const TextStyle bodyLargeMedium = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 16, height: 24 / 16,
-    fontWeight: FontWeight.w500, letterSpacing: -0.016,
+    fontFamily: AppFonts.family,
+    fontSize: 16,
+    height: 24 / 16,
+    fontWeight: FontWeight.w500,
+    letterSpacing: -0.016,
   );
   static const TextStyle bodyLargeRegular = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 16, height: 24 / 16,
-    fontWeight: FontWeight.w400, letterSpacing: -0.016,
+    fontFamily: AppFonts.family,
+    fontSize: 16,
+    height: 24 / 16,
+    fontWeight: FontWeight.w400,
+    letterSpacing: -0.016,
   );
   static const TextStyle bodyMediumMedium = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 14, height: 20 / 14,
-    fontWeight: FontWeight.w500, letterSpacing: 0,
+    fontFamily: AppFonts.family,
+    fontSize: 14,
+    height: 20 / 14,
+    fontWeight: FontWeight.w500,
+    letterSpacing: 0,
   );
   static const TextStyle bodyMediumRegular = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 14, height: 20 / 14,
-    fontWeight: FontWeight.w400, letterSpacing: 0,
+    fontFamily: AppFonts.family,
+    fontSize: 14,
+    height: 20 / 14,
+    fontWeight: FontWeight.w400,
+    letterSpacing: 0,
   );
   static const TextStyle bodySmallMedium = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 12, height: 18 / 12,
-    fontWeight: FontWeight.w500, letterSpacing: 0,
+    fontFamily: AppFonts.family,
+    fontSize: 12,
+    height: 18 / 12,
+    fontWeight: FontWeight.w500,
+    letterSpacing: 0,
   );
   static const TextStyle bodySmallRegular = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 12, height: 18 / 12,
-    fontWeight: FontWeight.w400, letterSpacing: 0,
+    fontFamily: AppFonts.family,
+    fontSize: 12,
+    height: 18 / 12,
+    fontWeight: FontWeight.w400,
+    letterSpacing: 0,
   );
 
   // LABEL
   static const TextStyle labelLarge = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 16, height: 20 / 16,
-    fontWeight: FontWeight.w500, letterSpacing: 0,
+    fontFamily: AppFonts.family,
+    fontSize: 16,
+    height: 20 / 16,
+    fontWeight: FontWeight.w500,
+    letterSpacing: 0,
   );
   static const TextStyle labelMedium = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 14, height: 20 / 14,
-    fontWeight: FontWeight.w500, letterSpacing: 0,
+    fontFamily: AppFonts.family,
+    fontSize: 14,
+    height: 20 / 14,
+    fontWeight: FontWeight.w500,
+    letterSpacing: 0,
   );
   static const TextStyle labelMediumSemiBold = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 14, height: 20 / 14,
-    fontWeight: FontWeight.w600, letterSpacing: 0,
+    fontFamily: AppFonts.family,
+    fontSize: 14,
+    height: 20 / 14,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 0,
   );
   static const TextStyle labelSmall = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 12, height: 16 / 12,
-    fontWeight: FontWeight.w500, letterSpacing: 0,
+    fontFamily: AppFonts.family,
+    fontSize: 12,
+    height: 16 / 12,
+    fontWeight: FontWeight.w500,
+    letterSpacing: 0,
   );
   static const TextStyle labelSmallSemiBold = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 12, height: 16 / 12,
-    fontWeight: FontWeight.w600, letterSpacing: 0,
+    fontFamily: AppFonts.family,
+    fontSize: 12,
+    height: 16 / 12,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 0,
   );
 
   // CAPTION
   static const TextStyle captionMedium = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 12, height: 16 / 12,
-    fontWeight: FontWeight.w500, letterSpacing: 0,
+    fontFamily: AppFonts.family,
+    fontSize: 12,
+    height: 16 / 12,
+    fontWeight: FontWeight.w500,
+    letterSpacing: 0,
   );
   static const TextStyle captionRegular = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 12, height: 16 / 12,
-    fontWeight: FontWeight.w400, letterSpacing: 0,
+    fontFamily: AppFonts.family,
+    fontSize: 12,
+    height: 16 / 12,
+    fontWeight: FontWeight.w400,
+    letterSpacing: 0,
   );
   static const TextStyle captionMicro = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 10, height: 12 / 10,
-    fontWeight: FontWeight.w600, letterSpacing: -0.3,
+    fontFamily: AppFonts.family,
+    fontSize: 10,
+    height: 12 / 10,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.3,
   );
 
   // NUMBER（Geist Mono）
   static const TextStyle numberHero = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 104, height: 112 / 104,
-    fontWeight: FontWeight.w600, letterSpacing: -2.08,
+    fontFamily: AppFonts.family,
+    fontSize: 104,
+    height: 112 / 104,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -2.08,
   );
   static const TextStyle numberLarge = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 34, height: 40 / 34,
-    fontWeight: FontWeight.w600, letterSpacing: -0.68,
+    fontFamily: AppFonts.family,
+    fontSize: 34,
+    height: 40 / 34,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.68,
   );
   static const TextStyle numberMedium = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 24, height: 32 / 24,
-    fontWeight: FontWeight.w600, letterSpacing: -0.36,
+    fontFamily: AppFonts.family,
+    fontSize: 24,
+    height: 32 / 24,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.36,
   );
   static const TextStyle numberSmall = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 16, height: 24 / 16,
-    fontWeight: FontWeight.w600, letterSpacing: -0.08,
+    fontFamily: AppFonts.family,
+    fontSize: 16,
+    height: 24 / 16,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.08,
   );
   static const TextStyle numberXSmall = TextStyle(
-    fontFamily: AppFonts.family, fontSize: 12, height: 16 / 12,
-    fontWeight: FontWeight.w500, letterSpacing: 0,
+    fontFamily: AppFonts.family,
+    fontSize: 12,
+    height: 16 / 12,
+    fontWeight: FontWeight.w500,
+    letterSpacing: 0,
   );
 }
 
@@ -628,14 +764,14 @@ abstract class AppWelcomeColors {
   /// 深色版（A02 - Dark）改为白色 18%。
   static Color inactiveWordOf(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark
-          ? const Color(0x2EFFFFFF)
-          : const Color(0x2E15161B);
+      ? const Color(0x2EFFFFFF)
+      : const Color(0x2E15161B);
 
   /// Home Indicator：浅色底设计稿 `#000000`，深色版 `#FFFFFF`。
   static Color homeIndicatorOf(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark
-          ? const Color(0xFFFFFFFF)
-          : const Color(0xFF000000);
+      ? const Color(0xFFFFFFFF)
+      : const Color(0xFF000000);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -653,8 +789,8 @@ abstract class AppTabBarColors {
   /// 唯一随主题变化的颜色：胶囊容器。
   static Color containerOf(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark
-          ? AppSemanticColors.dark.surfaceInverse
-          : AppSemanticColors.light.bgContrast;
+      ? AppSemanticColors.dark.surfaceInverse
+      : AppSemanticColors.light.bgContrast;
 
   /// 激活药丸 / Capture 底：两种模式都取 light 的 `bg/surface`。
   static Color get pill => AppSemanticColors.light.bgSurface;
@@ -742,15 +878,17 @@ abstract class AppSystemUi {
       statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
       statusBarBrightness: dark ? Brightness.dark : Brightness.light,
       systemNavigationBarColor: Colors.transparent,
-      systemNavigationBarIconBrightness:
-          dark ? Brightness.light : Brightness.dark,
+      systemNavigationBarIconBrightness: dark
+          ? Brightness.light
+          : Brightness.dark,
       systemNavigationBarContrastEnforced: false,
     );
   }
 }
 
 abstract class AppTheme {
-  static ThemeData get light => _build(AppSemanticColors.light, Brightness.light);
+  static ThemeData get light =>
+      _build(AppSemanticColors.light, Brightness.light);
   static ThemeData get dark => _build(AppSemanticColors.dark, Brightness.dark);
 
   static ThemeData _build(AppSemanticColors c, Brightness brightness) {

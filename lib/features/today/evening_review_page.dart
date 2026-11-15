@@ -119,23 +119,22 @@ class _EveningReviewPageState extends State<EveningReviewPage> {
               child: SingleChildScrollView(
                 child: switch (_step) {
                   0 => _FeelStep(
-                      strings: s,
-                      colors: c,
-                      mood: _mood,
-                      carry: _carry,
-                      onMood: (int i) => setState(() => _mood = i),
-                      onCarry: (int i, bool v) =>
-                          setState(() => _carry[i] = v),
-                    ),
+                    strings: s,
+                    colors: c,
+                    mood: _mood,
+                    carry: _carry,
+                    onMood: (int i) => setState(() => _mood = i),
+                    onCarry: (int i, bool v) => setState(() => _carry[i] = v),
+                  ),
                   1 => _TomorrowStep(
-                      strings: s,
-                      colors: c,
-                      picks: _picks,
-                      carryEnabled: _carryEnabled,
-                      onPick: (int i, bool v) => setState(() => _picks[i] = v),
-                      onCarryEnabled: (bool v) =>
-                          setState(() => _carryEnabled = v),
-                    ),
+                    strings: s,
+                    colors: c,
+                    picks: _picks,
+                    carryEnabled: _carryEnabled,
+                    onPick: (int i, bool v) => setState(() => _picks[i] = v),
+                    onCarryEnabled: (bool v) =>
+                        setState(() => _carryEnabled = v),
+                  ),
                   _ => _WrapStep(strings: s, colors: c),
                 },
               ),
@@ -186,49 +185,49 @@ class _TopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        height: 40,
-        child: Stack(
-          alignment: Alignment.center,
-          children: <Widget>[
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Semantics(
-                button: true,
-                label: strings.closeLabel,
-                child: GestureDetector(
-                  key: EveningReviewPage.closeKey,
-                  onTap: onClose,
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: colors.bgSurface,
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: Icon(Icons.close, size: 20, color: colors.textPrimary),
-                  ),
+    height: 40,
+    child: Stack(
+      alignment: Alignment.center,
+      children: <Widget>[
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Semantics(
+            button: true,
+            label: strings.closeLabel,
+            child: GestureDetector(
+              key: EveningReviewPage.closeKey,
+              onTap: onClose,
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: colors.bgSurface,
+                  shape: BoxShape.circle,
                 ),
+                alignment: Alignment.center,
+                child: Icon(Icons.close, size: 20, color: colors.textPrimary),
               ),
             ),
-            Text(
-              strings.eveningReviewTitle,
-              style: AppTextStyles.bodyLargeMedium.copyWith(
-                color: colors.textPrimary,
-              ),
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: Text(
-                strings.eveningTime,
-                style: AppTextStyles.bodySmallRegular.copyWith(
-                  color: colors.textSecondary,
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
-      );
+        Text(
+          strings.eveningReviewTitle,
+          style: AppTextStyles.bodyLargeMedium.copyWith(
+            color: colors.textPrimary,
+          ),
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: Text(
+            strings.eveningTime,
+            style: AppTextStyles.bodySmallRegular.copyWith(
+              color: colors.textSecondary,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// Step 1：严格照设计稿（Mood / Wins / Carry to tomorrow）。
@@ -251,160 +250,159 @@ class _FeelStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-        key: const Key('evening_step_0'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text(
-            strings.feelTitle,
-            style: AppTextStyles.headingH3.copyWith(color: colors.textPrimary),
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            height: 76,
-            child: Row(
+    key: const Key('evening_step_0'),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      Text(
+        strings.feelTitle,
+        style: AppTextStyles.headingH3.copyWith(color: colors.textPrimary),
+      ),
+      const SizedBox(height: 16),
+      SizedBox(
+        height: 76,
+        child: Row(
+          children: <Widget>[
+            for (int i = 0; i < 4; i++) ...<Widget>[
+              if (i > 0) const SizedBox(width: 8),
+              Expanded(
+                child: _MoodTile(
+                  colors: colors,
+                  icon: _EveningReviewPageState._moodIcons[i],
+                  label: strings.feelOptions[i],
+                  selected: mood == i,
+                  onTap: () => onMood(i),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+      _WhiteCard(
+        colors: colors,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
               children: <Widget>[
-                for (int i = 0; i < 4; i++) ...<Widget>[
-                  if (i > 0) const SizedBox(width: 8),
-                  Expanded(
-                    child: _MoodTile(
-                      colors: colors,
-                      icon: _EveningReviewPageState._moodIcons[i],
-                      label: strings.feelOptions[i],
-                      selected: mood == i,
-                      onTap: () => onMood(i),
+                Expanded(
+                  child: Text(
+                    strings.winsLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.headingH5.copyWith(
+                      color: colors.textPrimary,
                     ),
                   ),
-                ],
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  strings.doneCount(7),
+                  style: AppTextStyles.bodySmallRegular.copyWith(
+                    color: colors.textSecondary,
+                  ),
+                ),
               ],
             ),
-          ),
-          const SizedBox(height: 16),
-          _WhiteCard(
-            colors: colors,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Row(
+            const SizedBox(height: 12),
+            for (final String key
+                in _EveningReviewPageState._winKeys) ...<Widget>[
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
                   children: <Widget>[
+                    _SmallCheck(colors: colors),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        strings.winsLabel,
+                        strings.taskTitle(key),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.headingH5.copyWith(
+                        style: AppTextStyles.bodySmallRegular.copyWith(
                           color: colors.textPrimary,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      strings.doneCount(7),
-                      style: AppTextStyles.bodySmallRegular.copyWith(
-                        color: colors.textSecondary,
-                      ),
-                    ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                for (final String key
-                    in _EveningReviewPageState._winKeys) ...<Widget>[
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      children: <Widget>[
-                        _SmallCheck(colors: colors),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            strings.taskTitle(key),
+              ),
+            ],
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+      _WhiteCard(
+        colors: colors,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    strings.carryLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.headingH5.copyWith(
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  strings.leftCount(2),
+                  style: AppTextStyles.bodySmallRegular.copyWith(
+                    color: colors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            for (int i = 0; i < 2; i++) ...<Widget>[
+              if (i > 0) Container(height: 1, color: colors.borderSubtle),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            strings.taskTitle(
+                              _EveningReviewPageState._carryKeys[i],
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.bodySmallRegular.copyWith(
+                            style: AppTextStyles.bodyMediumRegular.copyWith(
                               color: colors.textPrimary,
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          _WhiteCard(
-            colors: colors,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        strings.carryLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.headingH5.copyWith(
-                          color: colors.textPrimary,
-                        ),
+                          Text(
+                            strings.carryDetails[i],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.bodyMediumRegular.copyWith(
+                              color: colors.textSecondary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      strings.leftCount(2),
-                      style: AppTextStyles.bodySmallRegular.copyWith(
-                        color: colors.textSecondary,
-                      ),
+                    _AnchorSwitch(
+                      colors: colors,
+                      value: carry[i],
+                      onChanged: (bool v) => onCarry(i, v),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                for (int i = 0; i < 2; i++) ...<Widget>[
-                  if (i > 0)
-                    Container(height: 1, color: colors.borderSubtle),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                strings.taskTitle(
-                                  _EveningReviewPageState._carryKeys[i],
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTextStyles.bodyMediumRegular.copyWith(
-                                  color: colors.textPrimary,
-                                ),
-                              ),
-                              Text(
-                                strings.carryDetails[i],
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTextStyles.bodyMediumRegular.copyWith(
-                                  color: colors.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        _AnchorSwitch(
-                          colors: colors,
-                          value: carry[i],
-                          onChanged: (bool v) => onCarry(i, v),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      );
+              ),
+            ],
+          ],
+        ),
+      ),
+    ],
+  );
 }
 
 /// Step 2 / 3：设计稿缺页，按同一套 token 补全。
@@ -427,97 +425,93 @@ class _TomorrowStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-        key: const Key('evening_step_1'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text(
-            strings.tomorrowTitle,
-            style: AppTextStyles.headingH3.copyWith(color: colors.textPrimary),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            strings.tomorrowHint,
-            style: AppTextStyles.bodyMediumRegular.copyWith(
-              color: colors.textSecondary,
+    key: const Key('evening_step_1'),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      Text(
+        strings.tomorrowTitle,
+        style: AppTextStyles.headingH3.copyWith(color: colors.textPrimary),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        strings.tomorrowHint,
+        style: AppTextStyles.bodyMediumRegular.copyWith(
+          color: colors.textSecondary,
+        ),
+      ),
+      const SizedBox(height: 16),
+      _WhiteCard(
+        colors: colors,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text(
+              strings.tomorrowHas(6),
+              style: AppTextStyles.headingH5.copyWith(
+                color: colors.textPrimary,
+              ),
             ),
-          ),
-          const SizedBox(height: 16),
-          _WhiteCard(
-            colors: colors,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Text(
-                  strings.tomorrowHas(6),
-                  style: AppTextStyles.headingH5.copyWith(
-                    color: colors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                for (int i = 0; i < strings.tomorrowTasks.length; i++) ...<Widget>[
-                  if (i > 0)
-                    Container(height: 1, color: colors.borderSubtle),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: Row(
-                      children: <Widget>[
-                        GestureDetector(
-                          onTap: () => onPick(i, !picks[i]),
-                          child: _SmallCheck(
-                            colors: colors,
-                            checked: picks[i],
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                strings.tomorrowTasks[i][0],
-                                style: AppTextStyles.bodyMediumMedium.copyWith(
-                                  color: colors.textPrimary,
-                                ),
-                              ),
-                              Text(
-                                strings.tomorrowTasks[i][1],
-                                style: AppTextStyles.bodySmallRegular.copyWith(
-                                  color: colors.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+            const SizedBox(height: 12),
+            for (int i = 0; i < strings.tomorrowTasks.length; i++) ...<Widget>[
+              if (i > 0) Container(height: 1, color: colors.borderSubtle),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Row(
+                  children: <Widget>[
+                    GestureDetector(
+                      onTap: () => onPick(i, !picks[i]),
+                      child: _SmallCheck(colors: colors, checked: picks[i]),
                     ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          _WhiteCard(
-            colors: colors,
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    strings.carrySwitchLabel,
-                    style: AppTextStyles.bodyMediumMedium.copyWith(
-                      color: colors.textPrimary,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            strings.tomorrowTasks[i][0],
+                            style: AppTextStyles.bodyMediumMedium.copyWith(
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            strings.tomorrowTasks[i][1],
+                            style: AppTextStyles.bodySmallRegular.copyWith(
+                              color: colors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-                _AnchorSwitch(
-                  colors: colors,
-                  value: carryEnabled,
-                  onChanged: onCarryEnabled,
+              ),
+            ],
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+      _WhiteCard(
+        colors: colors,
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                strings.carrySwitchLabel,
+                style: AppTextStyles.bodyMediumMedium.copyWith(
+                  color: colors.textPrimary,
                 ),
-              ],
+              ),
             ),
-          ),
-        ],
-      );
+            _AnchorSwitch(
+              colors: colors,
+              value: carryEnabled,
+              onChanged: onCarryEnabled,
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 }
 
 class _WrapStep extends StatelessWidget {
@@ -528,30 +522,34 @@ class _WrapStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-        key: const Key('evening_step_2'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text(
-            strings.wrapTitle,
-            style: AppTextStyles.headingH3.copyWith(color: colors.textPrimary),
-          ),
-          const SizedBox(height: 20),
-          ReviewStatRow(
-            values: const <String>['2h 10m', '3/3', '12'],
-            labels: <String>[strings.focusLabel, strings.topThreeLabel, strings.streakDays],
-          ),
-          const SizedBox(height: 16),
-          _WhiteCard(
-            colors: colors,
-            child: Text(
-              strings.wrapSubtitle,
-              style: AppTextStyles.bodyMediumRegular.copyWith(
-                color: colors.textSecondary,
-              ),
-            ),
-          ),
+    key: const Key('evening_step_2'),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      Text(
+        strings.wrapTitle,
+        style: AppTextStyles.headingH3.copyWith(color: colors.textPrimary),
+      ),
+      const SizedBox(height: 20),
+      ReviewStatRow(
+        values: const <String>['2h 10m', '3/3', '12'],
+        labels: <String>[
+          strings.focusLabel,
+          strings.topThreeLabel,
+          strings.streakDays,
         ],
-      );
+      ),
+      const SizedBox(height: 16),
+      _WhiteCard(
+        colors: colors,
+        child: Text(
+          strings.wrapSubtitle,
+          style: AppTextStyles.bodyMediumRegular.copyWith(
+            color: colors.textSecondary,
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 /// B08 里的白卡统一规格：圆角 20、内边距 16。
@@ -563,13 +561,13 @@ class _WhiteCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: colors.bgSurface,
-          borderRadius: BorderRadius.circular(AppRadius.xl),
-        ),
-        child: child,
-      );
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: colors.bgSurface,
+      borderRadius: BorderRadius.circular(AppRadius.xl),
+    ),
+    child: child,
+  );
 }
 
 class _MoodTile extends StatelessWidget {
@@ -590,8 +588,9 @@ class _MoodTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Color background = selected ? colors.bgPrimary : colors.bgSurface;
-    final Color foreground =
-        selected ? colors.textOnPrimary : colors.textPrimary;
+    final Color foreground = selected
+        ? colors.textOnPrimary
+        : colors.textPrimary;
     return Semantics(
       button: true,
       selected: selected,
@@ -630,20 +629,20 @@ class _SmallCheck extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: 18,
-        height: 18,
-        decoration: BoxDecoration(
-          color: checked ? colors.bgPrimary : null,
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: checked ? colors.bgPrimary : colors.borderStrong,
-          ),
-        ),
-        alignment: Alignment.center,
-        child: checked
-            ? Icon(Icons.check, size: 12, color: colors.textOnPrimary)
-            : null,
-      );
+    width: 18,
+    height: 18,
+    decoration: BoxDecoration(
+      color: checked ? colors.bgPrimary : null,
+      shape: BoxShape.circle,
+      border: Border.all(
+        color: checked ? colors.bgPrimary : colors.borderStrong,
+      ),
+    ),
+    alignment: Alignment.center,
+    child: checked
+        ? Icon(Icons.check, size: 12, color: colors.textOnPrimary)
+        : null,
+  );
 }
 
 /// 设计稿的开关：52×32 胶囊，选中深色轨道 + 反色圆点，未选中灰轨道 + 白点。
@@ -660,30 +659,29 @@ class _AnchorSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        toggled: value,
-        child: GestureDetector(
-          onTap: () => onChanged(!value),
-          child: Container(
-            width: 52,
-            height: 32,
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: value ? colors.bgPrimary : colors.bgMuted,
-              borderRadius: BorderRadius.circular(AppRadius.full),
-            ),
-            alignment:
-                value ? Alignment.centerRight : Alignment.centerLeft,
-            child: Container(
-              width: 26,
-              height: 26,
-              decoration: BoxDecoration(
-                color: value
-                    ? colors.textOnPrimary
-                    : AppSemanticColors.light.bgSurface,
-                shape: BoxShape.circle,
-              ),
-            ),
+    toggled: value,
+    child: GestureDetector(
+      onTap: () => onChanged(!value),
+      child: Container(
+        width: 52,
+        height: 32,
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: value ? colors.bgPrimary : colors.bgMuted,
+          borderRadius: BorderRadius.circular(AppRadius.full),
+        ),
+        alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+        child: Container(
+          width: 26,
+          height: 26,
+          decoration: BoxDecoration(
+            color: value
+                ? colors.textOnPrimary
+                : AppSemanticColors.light.bgSurface,
+            shape: BoxShape.circle,
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
