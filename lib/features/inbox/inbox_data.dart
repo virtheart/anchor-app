@@ -472,6 +472,11 @@ class InboxStore extends ChangeNotifier {
     String? projectId,
     DateTime? scheduledOn,
     TimeOfDay? scheduledTime,
+    String repeatKind = 'never',
+    List<int> repeatWeekdays = const <int>[],
+    String repeatEnd = 'never',
+    DateTime? repeatEndOn,
+    int? repeatCount,
   }) async {
     final TaskStore? remote = _remote;
     if (remote != null) {
@@ -483,6 +488,11 @@ class InboxStore extends ChangeNotifier {
         scheduledTime: scheduledTime == null
             ? null
             : formatApiTime(scheduledTime),
+        repeatKind: repeatKind,
+        repeatWeekdays: repeatWeekdays,
+        repeatEnd: repeatEnd,
+        repeatEndOn: repeatEndOn,
+        repeatCount: repeatCount,
       );
       return _fromTask(created);
     }

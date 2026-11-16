@@ -57,6 +57,8 @@ class RepeatSetting {
     this.kind = RepeatKind.never,
     this.weekdays = const <int>{1, 2, 3, 4, 5},
     this.end = RepeatEnd.never,
+    this.endOn,
+    this.count = 10,
   });
 
   final RepeatKind kind;
@@ -64,16 +66,36 @@ class RepeatSetting {
   /// 1 = 周一 … 7 = 周日；仅 [RepeatKind.custom] 使用。
   final Set<int> weekdays;
   final RepeatEnd end;
+  final DateTime? endOn;
+  final int count;
 
   RepeatSetting copyWith({
     RepeatKind? kind,
     Set<int>? weekdays,
     RepeatEnd? end,
+    DateTime? endOn,
+    int? count,
   }) => RepeatSetting(
     kind: kind ?? this.kind,
     weekdays: weekdays ?? this.weekdays,
     end: end ?? this.end,
+    endOn: endOn ?? this.endOn,
+    count: count ?? this.count,
   );
+
+  String get apiEnd => switch (end) {
+    RepeatEnd.onDate => 'on_date',
+    RepeatEnd.afterCount => 'after_count',
+    RepeatEnd.never => 'never',
+  };
+
+  List<int> get apiWeekdays => kind == RepeatKind.custom
+      ? (weekdays.toList()..sort())
+      : const <int>[];
+
+  DateTime? get apiEndOn => end == RepeatEnd.onDate ? endOn : null;
+
+  int? get apiCount => end == RepeatEnd.afterCount ? count : null;
 
   /// C03 的 `Never` / `Every weekday` 短摘要。
   String summaryKey() => switch (kind) {

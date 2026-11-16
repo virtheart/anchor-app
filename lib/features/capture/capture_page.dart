@@ -5,6 +5,7 @@ import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/features/capture/capture_parser.dart';
 import 'package:anchor_app/features/capture/schedule_sheet.dart';
+import 'package:anchor_app/features/capture/task_detail_data.dart';
 import 'package:anchor_app/features/capture/voice_capture_sheet.dart';
 import 'package:anchor_app/features/capture/widgets/capture_card.dart';
 import 'package:anchor_app/features/capture/widgets/capture_input.dart';
@@ -12,12 +13,18 @@ import 'package:anchor_app/features/inbox/inbox_data.dart';
 
 /// 记录卡提交回来的内容。
 class CaptureResult {
-  const CaptureResult({required this.draft, this.projectId});
+  const CaptureResult({
+    required this.draft,
+    this.projectId,
+    this.repeat = const RepeatSetting(),
+  });
 
   final CaptureDraft draft;
 
   /// null = 收件箱。
   final String? projectId;
+
+  final RepeatSetting repeat;
 }
 
 /// C01 Smart Capture：浮在页面之上、贴着键盘的记录卡。
@@ -80,6 +87,7 @@ class _CapturePageState extends State<CapturePage> {
 
   CaptureDraft _draft = const CaptureDraft();
   String? _projectId;
+  RepeatSetting _repeat = const RepeatSetting();
 
   @override
   void didChangeDependencies() {
@@ -108,8 +116,9 @@ class _CapturePageState extends State<CapturePage> {
 
   void _send() {
     if (_draft.isEmpty) return;
-    Navigator.of(context)
-        .pop(CaptureResult(draft: _draft, projectId: _projectId));
+    Navigator.of(context).pop(
+      CaptureResult(draft: _draft, projectId: _projectId, repeat: _repeat),
+    );
   }
 
   Future<void> _openVoice() async {
@@ -140,6 +149,7 @@ class _CapturePageState extends State<CapturePage> {
         time: value.time,
         replaceTime: true,
       );
+      _repeat = value.repeat;
     });
     _focus.requestFocus();
   }

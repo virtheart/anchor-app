@@ -27,7 +27,9 @@ class TaskStore extends ChangeNotifier {
   int _requestSequence = 0;
   bool _disposed = false;
 
-  List<TaskData> get tasks => List<TaskData>.unmodifiable(_tasks);
+  List<TaskData> get tasks => List<TaskData>.unmodifiable(
+    _tasks.where((TaskData task) => !task.skipped),
+  );
   List<ProjectData> get projects => List<ProjectData>.unmodifiable(_projects);
   DateTime get today => _today;
   bool get loading => _loading;
@@ -35,9 +37,9 @@ class TaskStore extends ChangeNotifier {
   String? get error => _error;
 
   List<TaskData> get openTasks =>
-      _tasks.where((TaskData task) => !task.done).toList(growable: false);
+      tasks.where((TaskData task) => !task.done).toList(growable: false);
 
-  List<TaskData> get todayTasks => _tasks
+  List<TaskData> get todayTasks => tasks
       .where((TaskData task) => task.isScheduledOn(_today))
       .toList(growable: false);
 
@@ -50,7 +52,7 @@ class TaskStore extends ChangeNotifier {
       .toList(growable: false);
 
   List<TaskData> get inboxTasks =>
-      _tasks.where((TaskData task) => !task.done).toList(growable: false);
+      tasks.where((TaskData task) => !task.done).toList(growable: false);
 
   ProjectData? projectById(String? projectId) {
     if (projectId == null) return null;
@@ -186,6 +188,7 @@ class TaskStore extends ChangeNotifier {
   }
 
   Future<TaskData> updateTask(String taskId, Map<String, dynamic> patch) async {
+    final TaskData? before = taskById(taskId);
     final TaskData updated = await _api.updateTask(taskId, patch);
     if (patch['is_highlighted'] == true) {
       final DateTime? day = updated.scheduledOn;
@@ -206,6 +209,9 @@ class TaskStore extends ChangeNotifier {
       _replaceTask(updated);
     }
     notifyListeners();
+    if (_needsOccurrenceReload(before, patch)) {
+      await _reloadTasksQuietly();
+    }
     _reloadProjectsQuietly();
     return updated;
   }
@@ -213,15 +219,22 @@ class TaskStore extends ChangeNotifier {
   Future<TaskData> setDone(String taskId, bool done) =>
       updateTask(taskId, <String, dynamic>{'done': done});
 
+  Future<TaskData> setSkipped(String taskId) =>
+      updateTask(taskId, <String, dynamic>{'skipped': true});
+
   Future<TaskData> setTriaged(String taskId, bool triaged) =>
       updateTask(taskId, <String, dynamic>{'triaged': triaged});
 
-  Future<void> deleteTask(String taskId) async {
-    await _api.deleteTask(taskId);
+  Future<void> deleteTask(String taskId, {String scope = 'this'}) async {
+    final TaskData? removed = taskById(taskId);
+    await _api.deleteTask(taskId, scope: scope);
     _tasks = _tasks
         .where((TaskData task) => task.id != taskId)
         .toList(growable: false);
     notifyListeners();
+    if (removed?.seriesId != null || scope == 'future') {
+      await _reloadTasksQuietly();
+    }
     _reloadProjectsQuietly();
   }
 
@@ -265,6 +278,60 @@ class TaskStore extends ChangeNotifier {
         .where((TaskData task) => task.projectId != projectId)
         .toList(growable: false);
     notifyListeners();
+  }
+
+  /// 完成 / 跳过 / 修改重复规则都会让后端推进或重算下一次 occurrence；
+  /// 本地只有当前这条的返回值，必须重新拉取才能看到新生成的任务。
+  bool _needsOccurrenceReload(
+    TaskData? before,
+    Map<String, dynamic> patch,
+  ) {
+    if (patch['scope'] == 'future') return true;
+    if (before == null) return false;
+    if ((patch['done'] == true || patch['skipped'] == true) &&
+        before.seriesId != null) {
+      return true;
+    }
+    if (patch.containsKey('repeat_kind') &&
+        patch['repeat_kind'] != before.repeatKind) {
+      return true;
+    }
+    if (patch.containsKey('repeat_weekdays')) {
+      final List<int> next =
+          (patch['repeat_weekdays'] as List<dynamic>? ?? const <dynamic>[])
+              .whereType<int>()
+              .toList()
+            ..sort();
+      final List<int> current = List<int>.of(before.repeatWeekdays)..sort();
+      if (!listEquals(next, current)) return true;
+    }
+    if (patch.containsKey('repeat_end') &&
+        patch['repeat_end'] != before.repeatEnd) {
+      return true;
+    }
+    if (patch.containsKey('repeat_end_on')) {
+      final DateTime? next = parseApiDate(patch['repeat_end_on'] as String?);
+      if (!_sameDate(next, before.repeatEndOn)) return true;
+    }
+    if (patch.containsKey('repeat_count') &&
+        patch['repeat_count'] != before.repeatCount) {
+      return true;
+    }
+    return false;
+  }
+
+  static bool _sameDate(DateTime? a, DateTime? b) =>
+      a?.year == b?.year && a?.month == b?.month && a?.day == b?.day;
+
+  Future<void> _reloadTasksQuietly() async {
+    try {
+      final List<TaskData> tasks = await _api.listTasks();
+      if (_disposed) return;
+      _tasks = tasks;
+      notifyListeners();
+    } on ApiException {
+      // 写入已成功；下一次加载会补齐新生成的 occurrence。
+    }
   }
 
   void _replaceTask(TaskData updated) {

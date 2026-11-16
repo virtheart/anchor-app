@@ -266,10 +266,14 @@ class CaptureNavRow extends StatelessWidget {
             children: <Widget>[
               Icon(icon, size: 20, color: c.textSecondary),
               const SizedBox(width: 12),
-              Text(
-                label,
-                style: AppTextStyles.bodyLargeRegular.copyWith(
-                  color: c.textPrimary,
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.bodyLargeRegular.copyWith(
+                    color: c.textPrimary,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),

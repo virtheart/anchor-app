@@ -102,6 +102,9 @@ class _TodayPageState extends State<TodayPage> {
       onChanged: data == null
           ? null
           : (TaskDetail detail) => _queueDetailSave(data.id, detail),
+      onSkip: data == null || data.seriesId == null
+          ? null
+          : () => _skipOccurrence(data.id),
     );
     if (!mounted || store != null || !_details.hasDetails(task.id)) return;
     final bool done = _details.detailFor(task).done;
@@ -154,6 +157,20 @@ class _TodayPageState extends State<TodayPage> {
       'repeat_weekdays': detail.repeat.kind == RepeatKind.custom
           ? (detail.repeat.weekdays.toList()..sort())
           : <int>[],
+      'repeat_end': switch (detail.repeat.end) {
+        RepeatEnd.onDate => 'on_date',
+        RepeatEnd.afterCount => 'after_count',
+        RepeatEnd.never => 'never',
+      },
+      'repeat_end_on': detail.repeat.end == RepeatEnd.onDate
+          ? formatApiDate(
+              detail.repeat.endOn ??
+                  (detail.date ?? store.today).add(const Duration(days: 30)),
+            )
+          : null,
+      'repeat_count': detail.repeat.end == RepeatEnd.afterCount
+          ? detail.repeat.count
+          : null,
       'done': detail.done,
       'subtasks': <Map<String, dynamic>>[
         for (final TaskSubtask subtask in detail.subtasks)
@@ -164,10 +181,17 @@ class _TodayPageState extends State<TodayPage> {
           },
       ],
     };
-    if (detail.repeat.end == RepeatEnd.never) {
-      patch['repeat_end'] = 'never';
-    }
     await store.updateTask(taskId, patch);
+  }
+
+  Future<void> _skipOccurrence(String id) async {
+    final TaskStore? store = _store;
+    if (store == null) return;
+    try {
+      await store.setSkipped(id);
+    } catch (_) {
+      _showSyncError();
+    }
   }
 
   Future<void> _toggle(String id) async {
@@ -369,6 +393,8 @@ class _TodayPageState extends State<TodayPage> {
         'after_count' => RepeatEnd.afterCount,
         _ => RepeatEnd.never,
       },
+      endOn: data.repeatEndOn,
+      count: data.repeatCount ?? 10,
     ),
     done: data.done,
   );

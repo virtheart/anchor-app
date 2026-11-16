@@ -30,6 +30,7 @@ class TaskDetailPage extends StatefulWidget {
     this.now,
     this.initialDetail,
     this.onChanged,
+    this.onSkip,
   });
 
   final TodayTask task;
@@ -38,6 +39,9 @@ class TaskDetailPage extends StatefulWidget {
 
   /// 真实任务仓接入时，每次保存都把完整详情回写为 PATCH。
   final ValueChanged<TaskDetail>? onChanged;
+
+  /// 重复任务「跳过本次」：由调用方写入后端并刷新下一次 occurrence。
+  final Future<void> Function()? onSkip;
 
   /// 测试注入「今天」。
   final DateTime? now;
@@ -48,6 +52,7 @@ class TaskDetailPage extends StatefulWidget {
   static const Key descriptionKey = Key('task_detail_description');
   static const Key moreSubtasksKey = Key('task_more_subtasks');
   static const Key moreActivityKey = Key('task_more_activity');
+  static const Key moreSkipKey = Key('task_more_skip');
 
   static Future<void> push(
     BuildContext context, {
@@ -56,6 +61,7 @@ class TaskDetailPage extends StatefulWidget {
     DateTime? now,
     TaskDetail? initialDetail,
     ValueChanged<TaskDetail>? onChanged,
+    Future<void> Function()? onSkip,
   }) => Navigator.of(context).push<void>(
     MaterialPageRoute<void>(
       builder: (BuildContext _) => TaskDetailPage(
@@ -64,6 +70,7 @@ class TaskDetailPage extends StatefulWidget {
         now: now,
         initialDetail: initialDetail,
         onChanged: onChanged,
+        onSkip: onSkip,
       ),
     ),
   );
@@ -214,7 +221,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
     final AppSemanticColors c = AppSemanticColors.of(context);
     final String? choice = await AnchorSheet.show<String>(
       context,
-      height: 220,
+      height: widget.onSkip == null ? 220 : 288,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
         child: Column(
@@ -234,6 +241,16 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
               value: '',
               onTap: () => Navigator.of(context).pop('activity'),
             ),
+            if (widget.onSkip != null) ...<Widget>[
+              const SizedBox(height: 8),
+              CaptureNavRow(
+                key: TaskDetailPage.moreSkipKey,
+                icon: Icons.skip_next_rounded,
+                label: s.taskDetailSkipOccurrence,
+                value: '',
+                onTap: () => Navigator.of(context).pop('skip'),
+              ),
+            ],
             const SizedBox(height: 8),
             Divider(height: 1, thickness: 1, color: c.borderSubtle),
           ],
@@ -241,10 +258,14 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
       ),
     );
     if (!mounted || choice == null) return;
-    if (choice == 'subtasks') {
-      await _openSubtasks();
-    } else {
-      await _openActivity();
+    switch (choice) {
+      case 'subtasks':
+        await _openSubtasks();
+      case 'activity':
+        await _openActivity();
+      case 'skip':
+        await widget.onSkip?.call();
+        if (mounted) Navigator.of(context).maybePop();
     }
   }
 

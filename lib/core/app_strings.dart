@@ -114,6 +114,7 @@ class AppStrings {
   String get closeLabel => _zh ? '关闭' : 'Close';
 
   String get skip => _zh ? '跳过' : 'Skip';
+  String get taskDetailSkipOccurrence => _zh ? '跳过本次' : 'Skip this occurrence';
 
   String get continueLabel => _zh ? '继续' : 'Continue';
 
@@ -2189,6 +2190,13 @@ class AppStrings {
   String get captureRepeatEnds => _zh ? '结束' : 'Ends';
   String get captureRepeatEndsOnDate => _zh ? '指定日期' : 'On date';
   String get captureRepeatEndsAfter => _zh ? '10 次后' : 'After 10';
+  String captureRepeatAfterCount(int count) =>
+      _zh ? '$count 次后' : 'After $count';
+  String get captureRepeatEndDateLabel => _zh ? '结束日期' : 'End date';
+  String get captureRepeatCountLabel => _zh ? '重复次数' : 'Occurrences';
+  String captureRepeatEndDate(DateTime date) => _zh
+      ? '${date.year} 年 ${date.month} 月 ${date.day} 日'
+      : '${_monthsEnShort[date.month - 1]} ${date.day}, ${date.year}';
 
   /// C05 底部的 `Next: Thu Nov 13, Fri Nov 14, Mon Nov 17`。
   String captureRepeatNext(List<DateTime> dates) {

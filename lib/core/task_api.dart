@@ -109,6 +109,11 @@ class TaskData {
     required this.priority,
     required this.done,
     this.completedAt,
+    this.skipped = false,
+    this.skippedAt,
+    this.seriesId,
+    this.occurrenceOn,
+    this.occurrenceIndex,
     required this.triaged,
     this.triagedAt,
     required this.todayGroup,
@@ -141,6 +146,11 @@ class TaskData {
   final int priority;
   final bool done;
   final DateTime? completedAt;
+  final bool skipped;
+  final DateTime? skippedAt;
+  final String? seriesId;
+  final DateTime? occurrenceOn;
+  final int? occurrenceIndex;
   final bool triaged;
   final DateTime? triagedAt;
   final String todayGroup;
@@ -217,6 +227,11 @@ class TaskData {
     priority: priority ?? this.priority,
     done: done ?? this.done,
     completedAt: completedAt,
+    skipped: skipped,
+    skippedAt: skippedAt,
+    seriesId: seriesId,
+    occurrenceOn: occurrenceOn,
+    occurrenceIndex: occurrenceIndex,
     triaged: triaged ?? this.triaged,
     triagedAt: triagedAt,
     todayGroup: todayGroup ?? this.todayGroup,
@@ -252,6 +267,11 @@ class TaskData {
     priority: json['priority'] as int? ?? 4,
     done: json['done'] as bool? ?? false,
     completedAt: DateTime.tryParse(json['completed_at'] as String? ?? ''),
+    skipped: json['skipped'] as bool? ?? false,
+    skippedAt: DateTime.tryParse(json['skipped_at'] as String? ?? ''),
+    seriesId: json['series_id'] as String?,
+    occurrenceOn: parseApiDate(json['occurrence_on'] as String?),
+    occurrenceIndex: json['occurrence_index'] as int?,
     triaged: json['triaged'] as bool? ?? false,
     triagedAt: DateTime.tryParse(json['triaged_at'] as String? ?? ''),
     todayGroup: json['today_group'] as String? ?? 'later',
@@ -325,7 +345,7 @@ abstract interface class TaskApi {
 
   Future<TaskData> updateTask(String taskId, Map<String, dynamic> patch);
 
-  Future<void> deleteTask(String taskId);
+  Future<void> deleteTask(String taskId, {String scope = 'this'});
 }
 
 class DioTaskApi implements TaskApi {
@@ -488,10 +508,15 @@ class DioTaskApi implements TaskApi {
   }
 
   @override
-  Future<void> deleteTask(String taskId) async {
+  Future<void> deleteTask(String taskId, {String scope = 'this'}) async {
     await _authorized(
-      (String token) =>
-          _dio.delete<dynamic>('/app/tasks/$taskId', options: _auth(token)),
+      (String token) => _dio.delete<dynamic>(
+        '/app/tasks/$taskId',
+        queryParameters: scope == 'this'
+            ? null
+            : <String, dynamic>{'scope': scope},
+        options: _auth(token),
+      ),
     );
   }
 }

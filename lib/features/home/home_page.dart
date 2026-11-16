@@ -126,6 +126,11 @@ class _HomePageState extends State<HomePage> {
         projectId: result.projectId,
         scheduledOn: draft.date,
         scheduledTime: draft.time,
+        repeatKind: result.repeat.kind.name,
+        repeatWeekdays: result.repeat.apiWeekdays,
+        repeatEnd: result.repeat.apiEnd,
+        repeatEndOn: result.repeat.apiEndOn,
+        repeatCount: result.repeat.apiCount,
       );
     } catch (_) {
       if (!mounted) return;

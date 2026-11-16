@@ -188,6 +188,11 @@ class _FakeTaskApi implements TaskApi {
       priority: updated.priority,
       done: updated.done,
       completedAt: updated.completedAt,
+      skipped: patch['skipped'] as bool? ?? updated.skipped,
+      skippedAt: updated.skippedAt,
+      seriesId: updated.seriesId,
+      occurrenceOn: updated.occurrenceOn,
+      occurrenceIndex: updated.occurrenceIndex,
       triaged: updated.triaged,
       triagedAt: updated.triagedAt,
       todayGroup: updated.todayGroup,
@@ -212,7 +217,7 @@ class _FakeTaskApi implements TaskApi {
   }
 
   @override
-  Future<void> deleteTask(String taskId) async {
+  Future<void> deleteTask(String taskId, {String scope = 'this'}) async {
     tasks.removeWhere((TaskData t) => t.id == taskId);
   }
 }
@@ -296,6 +301,23 @@ void main() {
 
       expect(store.taskById('a')!.isHighlighted, isFalse);
       expect(store.taskById('b')!.isHighlighted, isTrue);
+    });
+
+    test('skipped occurrences disappear from every open list', () async {
+      final _FakeTaskApi api = _FakeTaskApi(
+        tasks: <TaskData>[
+          _task('a', scheduledOn: DateTime(2026, 11, 17)),
+          _task('b', scheduledOn: DateTime(2026, 11, 17)),
+        ],
+      );
+      final TaskStore store = TaskStore(api, clock: () => _now);
+      await store.load();
+
+      await store.setSkipped('a');
+
+      expect(store.tasks.map((TaskData t) => t.id), <String>['b']);
+      expect(store.todayTasks.map((TaskData t) => t.id), <String>['b']);
+      expect(store.inboxTasks.map((TaskData t) => t.id), <String>['b']);
     });
 
     test('bindUser resets cached account data', () async {

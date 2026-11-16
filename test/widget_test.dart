@@ -3591,6 +3591,39 @@ void main() {
       );
     });
 
+    testWidgets('C05 结束条件：指定日期与次数控件可编辑', (WidgetTester tester) async {
+      await _pumpDesign(
+        tester,
+        RepeatSheet(
+          strings: en,
+          now: wed,
+          initial: RepeatSetting(
+            kind: RepeatKind.daily,
+            end: RepeatEnd.onDate,
+            endOn: DateTime(2026, 11, 30),
+          ),
+        ),
+      );
+
+      expect(find.byKey(RepeatSheet.endDateKey), findsOneWidget);
+      expect(find.text('Nov 30, 2026'), findsOneWidget);
+      expect(
+        find.text('Next: Thu Nov 13, Fri Nov 14, Sat Nov 15'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('After 10'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(RepeatSheet.endDateKey), findsNothing);
+      expect(find.byKey(RepeatSheet.countPlusKey), findsOneWidget);
+      expect(find.text('10'), findsOneWidget);
+
+      await tester.tap(find.byKey(RepeatSheet.countPlusKey));
+      await tester.pumpAndSettle();
+      expect(find.text('11'), findsOneWidget);
+      expect(find.text('After 11'), findsOneWidget);
+    });
+
     testWidgets('C06 优先级与标签：默认两枚选中，可搜索与新建', (WidgetTester tester) async {
       await _pumpDesign(
         tester,
@@ -3689,6 +3722,28 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(TaskSubtasksPage), findsOneWidget);
       expect(find.text('Files & links'), findsOneWidget);
+    });
+
+    testWidgets('C07 重复任务：更多菜单可跳过本次', (WidgetTester tester) async {
+      final TodayTask task = todaySampleTasks().first;
+      final TaskDetailStore store = TaskDetailStore(now: wed);
+      int skipped = 0;
+      await _pumpDesign(
+        tester,
+        TaskDetailPage(
+          task: task,
+          store: store,
+          now: wed,
+          onSkip: () async => skipped += 1,
+        ),
+      );
+
+      await tester.tap(find.byKey(TaskDetailPage.moreKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(TaskDetailPage.moreSkipKey));
+      await tester.pumpAndSettle();
+
+      expect(skipped, 1);
     });
 
     testWidgets('C08 子任务与文件：接受建议、行内新增子任务', (WidgetTester tester) async {

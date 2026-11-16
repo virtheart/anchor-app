@@ -22,6 +22,9 @@ class RepeatSheet extends StatefulWidget {
   static const Key customCardKey = Key('repeat_custom_card');
   static const Key endsKey = Key('repeat_ends');
   static const Key nextKey = Key('repeat_next');
+  static const Key endDateKey = Key('repeat_end_date');
+  static const Key countMinusKey = Key('repeat_count_minus');
+  static const Key countPlusKey = Key('repeat_count_plus');
 
   static Future<RepeatSetting?> show(
     BuildContext context, {
@@ -42,14 +45,33 @@ class _RepeatSheetState extends State<RepeatSheet> {
   late RepeatKind _kind = widget.initial.kind;
   late final Set<int> _weekdays = Set<int>.of(widget.initial.weekdays);
   late RepeatEnd _end = widget.initial.end;
+  late DateTime _endOn =
+      widget.initial.endOn ?? _today.add(const Duration(days: 30));
+  late int _count = widget.initial.count.clamp(1, 999);
 
   DateTime get _today {
     final DateTime base = widget.now ?? DateTime.now();
     return DateTime(base.year, base.month, base.day);
   }
 
-  RepeatSetting get _value =>
-      RepeatSetting(kind: _kind, weekdays: _weekdays, end: _end);
+  RepeatSetting get _value => RepeatSetting(
+    kind: _kind,
+    weekdays: _weekdays,
+    end: _end,
+    endOn: _endOn,
+    count: _count,
+  );
+
+  Future<void> _pickEndDate() async {
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: _endOn.isBefore(_today) ? _today : _endOn,
+      firstDate: _today,
+      lastDate: DateTime(_today.year + 10, 12, 31),
+    );
+    if (!mounted || picked == null) return;
+    setState(() => _endOn = DateTime(picked.year, picked.month, picked.day));
+  }
 
   void _done() => Navigator.of(context).pop(_value);
 
@@ -165,7 +187,125 @@ class _RepeatSheetState extends State<RepeatSheet> {
           ),
           const SizedBox(height: 8),
           _endsSegment(s, c),
+          if (_end == RepeatEnd.onDate) ...<Widget>[
+            const SizedBox(height: 10),
+            _dateRow(s, c),
+          ],
+          if (_end == RepeatEnd.afterCount) ...<Widget>[
+            const SizedBox(height: 10),
+            _countRow(s, c),
+          ],
         ],
+      ),
+    );
+  }
+
+  Widget _dateRow(AppStrings s, AppSemanticColors c) => Semantics(
+    button: true,
+    label: s.captureRepeatEndDateLabel,
+    child: GestureDetector(
+      key: RepeatSheet.endDateKey,
+      onTap: _pickEndDate,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        height: 44,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: c.bgSubtle,
+          borderRadius: BorderRadius.circular(AppRadius.sm + 2),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(Icons.event_outlined, size: 18, color: c.textSecondary),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                s.captureRepeatEndDateLabel,
+                style: AppTextStyles.bodyMediumRegular.copyWith(
+                  color: c.textSecondary,
+                ),
+              ),
+            ),
+            Text(
+              s.captureRepeatEndDate(_endOn),
+              style: AppTextStyles.bodyMediumMedium.copyWith(
+                color: c.textPrimary,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right_rounded, size: 18, color: c.textTertiary),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _countRow(AppStrings s, AppSemanticColors c) => Container(
+    height: 44,
+    padding: const EdgeInsets.only(left: 14, right: 4),
+    decoration: BoxDecoration(
+      color: c.bgSubtle,
+      borderRadius: BorderRadius.circular(AppRadius.sm + 2),
+    ),
+    child: Row(
+      children: <Widget>[
+        Expanded(
+          child: Text(
+            s.captureRepeatCountLabel,
+            style: AppTextStyles.bodyMediumRegular.copyWith(
+              color: c.textSecondary,
+            ),
+          ),
+        ),
+        _stepButton(
+          key: RepeatSheet.countMinusKey,
+          icon: Icons.remove_rounded,
+          enabled: _count > 1,
+          onTap: () => setState(() => _count -= 1),
+        ),
+        SizedBox(
+          width: 44,
+          child: Text(
+            '$_count',
+            textAlign: TextAlign.center,
+            style: AppTextStyles.bodyMediumMedium.copyWith(
+              color: c.textPrimary,
+            ),
+          ),
+        ),
+        _stepButton(
+          key: RepeatSheet.countPlusKey,
+          icon: Icons.add_rounded,
+          enabled: _count < 999,
+          onTap: () => setState(() => _count += 1),
+        ),
+      ],
+    ),
+  );
+
+  Widget _stepButton({
+    required Key key,
+    required IconData icon,
+    required bool enabled,
+    required VoidCallback onTap,
+  }) {
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      child: GestureDetector(
+        key: key,
+        onTap: enabled ? onTap : null,
+        behavior: HitTestBehavior.opaque,
+        child: SizedBox(
+          width: 36,
+          height: 36,
+          child: Icon(
+            icon,
+            size: 18,
+            color: enabled ? c.textPrimary : c.textTertiary,
+          ),
+        ),
       ),
     );
   }
@@ -179,7 +319,12 @@ class _RepeatSheetState extends State<RepeatSheet> {
       child: GestureDetector(
         onTap: () => setState(() {
           _kind = RepeatKind.custom;
-          if (!_weekdays.remove(day)) _weekdays.add(day);
+          // 自定义至少要留一天，否则后端会拒绝这个系列。
+          if (_weekdays.contains(day)) {
+            if (_weekdays.length > 1) _weekdays.remove(day);
+          } else {
+            _weekdays.add(day);
+          }
         }),
         child: Container(
           height: 40,
@@ -203,7 +348,7 @@ class _RepeatSheetState extends State<RepeatSheet> {
     final List<(RepeatEnd, String)> options = <(RepeatEnd, String)>[
       (RepeatEnd.never, s.taskDetailText('repeat_never')),
       (RepeatEnd.onDate, s.captureRepeatEndsOnDate),
-      (RepeatEnd.afterCount, s.captureRepeatEndsAfter),
+      (RepeatEnd.afterCount, s.captureRepeatAfterCount(_count)),
     ];
 
     return Container(
@@ -252,9 +397,11 @@ List<DateTime> _nextOccurrences(RepeatSetting repeat, DateTime today) {
   if (repeat.kind == RepeatKind.never) return result;
 
   DateTime cursor = today;
+  final DateTime? endOn = repeat.endOn;
   // 最多找 400 天：覆盖每月 31 日跨过 2 月的情况。
   for (int i = 0; i < 400 && result.length < 3; i++) {
     cursor = cursor.add(const Duration(days: 1));
+    if (endOn != null && cursor.isAfter(endOn)) break;
     final bool match = switch (repeat.kind) {
       RepeatKind.never => false,
       RepeatKind.daily => true,
