@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/features/insights/weekly_insights_page.dart';
 import 'package:anchor_app/features/profile/manage_plan_page.dart';
 import 'package:anchor_app/features/profile/pro_paywall_page.dart';
 import 'package:anchor_app/features/profile/settings_page.dart';
@@ -112,6 +113,11 @@ class ProfilePage extends StatelessWidget {
               icon: Icons.bar_chart,
               title: s.profileInsights,
               showChevron: true,
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => const WeeklyInsightsPage(),
+                ),
+              ),
             ),
           ],
         ),

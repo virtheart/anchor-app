@@ -839,6 +839,7 @@ class AppStrings {
   String get triageDoneBody =>
       _zh ? '收件箱已经没有待整理的任务。' : 'Nothing left to sort in your inbox.';
   String get triagePickProjectTitle => _zh ? '放到哪个项目' : 'Move to project';
+
   /// D02 卡片底部的建议条。设计稿写死成 `Suggest: Home, tomorrow 9 AM, 10 min`，
   /// 这里改成用当前任务的项目 / 日期拼出来，免得每条任务都写「去家里」。
   String triageSuggestion(String place, String due, int minutes) => _zh
@@ -941,14 +942,155 @@ class AppStrings {
       _zh ? '先添加一位成员' : 'Add at least one person first';
 
   String get sharingAssignTitle => _zh ? '分配任务' : 'Assign task';
-  String sharingTasksToday(int n) =>
-      _zh ? '今天 $n 项任务' : '$n tasks today';
+  String sharingTasksToday(int n) => _zh ? '今天 $n 项任务' : '$n tasks today';
   String get sharingNotifySlack => _zh ? '在 Slack 中通知' : 'Notify in Slack';
   String get sharingSlackChannel => _zh ? '#launch 频道' : '#launch channel';
-  String sharingAssignTo(String name) =>
-      _zh ? '分配给 $name' : 'Assign to $name';
+  String sharingAssignTo(String name) => _zh ? '分配给 $name' : 'Assign to $name';
   String sharingAssignedTo(String name) =>
       _zh ? '已分配给 $name' : 'Assigned to $name';
+
+  // ── I · Insights ────────────────────────────────────────────────────────────
+
+  String get insightsTitle => _zh ? '洞察' : 'Insights';
+
+  /// 周切换标题：0 = 本周，往前依次是上周 / N 周前。
+  String insightsWeekTitle(int offset) => switch (offset) {
+    0 => _zh ? '本周' : 'This week',
+    1 => _zh ? '上周' : 'Last week',
+    _ => _zh ? '$offset 周前' : '$offset weeks ago',
+  };
+
+  String get insightsStatTasksDone => _zh ? '完成任务' : 'Tasks done';
+  String get insightsStatFocus => _zh ? '专注时长' : 'Focus time';
+  String get insightsStatTop3 => _zh ? '三件事达成' : 'Top 3 hit';
+  String get insightsStatHabits => _zh ? '习惯' : 'Habits';
+  String get insightsEarlierWeek => _zh ? '上一周' : 'Earlier week';
+  String get insightsLaterWeek => _zh ? '下一周' : 'Later week';
+  String insightsVsLastWeek(String delta) =>
+      _zh ? '$delta 较上周' : '$delta vs last week';
+  String get insightsTop3Note => _zh ? '本周天数' : 'days this week';
+  String get insightsTasksByDay => _zh ? '每日任务' : 'Tasks by day';
+  String insightsBestDay(int weekday) => _zh
+      ? '最佳：${insightsWeekday(weekday)}'
+      : 'Best: ${insightsWeekday(weekday)}';
+
+  String insightsWeekday(int weekday) => _zh
+      ? const <String>['周一', '周二', '周三', '周四', '周五', '周六', '周日'][(weekday - 1) %
+            7]
+      : _weekdayLongEn(weekday);
+
+  String insightsWeekdayShort(int weekday) => _zh
+      ? const <String>['周一', '周二', '周三', '周四', '周五', '周六', '周日'][(weekday - 1) %
+            7]
+      : const <String>[
+          'Mon',
+          'Tue',
+          'Wed',
+          'Thu',
+          'Fri',
+          'Sat',
+          'Sun',
+        ][(weekday - 1) % 7];
+
+  /// I02 热力图的 8 个时段刻度（每两小时一格，从 8 点开始）。
+  List<String> get insightsHourLabels => _zh
+      ? const <String>['8点', '10点', '12点', '14点']
+      : const <String>['8a', '10a', '12p', '2p'];
+
+  /// 洞察卡按周轮换：同一个 key 在中英文下都是完整一句话。
+  String insightsInsightTitle(String key) => switch (key) {
+    'morning' =>
+      _zh ? '上午仍是你状态最好的时段' : 'Mornings are still your sharpest window',
+    'batching' =>
+      _zh ? '零碎任务正在吃掉你的下午' : 'Small tasks are eating your afternoons',
+    'focus' => _zh ? '你的专注时段正在变长' : 'Your focus blocks are getting longer',
+    _ => _zh ? '你在上午完成的任务是平时的两倍' : 'You finish twice as much before noon',
+  };
+  String insightsInsightBody(String key) => switch (key) {
+    'morning' =>
+      _zh
+          ? '十次专注里有九次在 11 点前开始。'
+          : 'Nine of your ten focus sessions started before 11 AM.',
+    'batching' =>
+      _zh
+          ? '试试午饭后集中处理三件小事。'
+          : 'Try batching three quick tasks right after lunch.',
+    'focus' =>
+      _zh
+          ? '周二的 90 分钟专注比一周平均多了 20 分钟。'
+          : 'Tuesday’s 90-minute block beat your weekly average by 20 minutes.',
+    _ =>
+      _zh
+          ? '周四和周五也把 10:30 到 12:00 留出来？'
+          : 'Keep 10:30 to 12:00 free on Thursday and Friday too?',
+  };
+
+  String get insightsBlockIt => _zh ? '留出时间' : 'Block it';
+  String get insightsBlocked => _zh ? '已留出' : 'Blocked';
+  String get insightsBlockedSnack => _zh
+      ? '已为周四、周五留出 10:30 – 12:00'
+      : 'Blocked 10:30 – 12:00 on Thursday and Friday';
+  String get insightsShareCopied => _zh ? '本周总结已复制' : 'Weekly summary copied';
+  String insightsShareText({
+    required String range,
+    required String tasks,
+    required String tasksDelta,
+    required String focus,
+    required String focusDelta,
+    required String top3,
+    required String habits,
+    required String habitsDelta,
+  }) => _zh
+      ? '洞察 · $range\n完成任务 $tasks（$tasksDelta）· 专注 $focus（$focusDelta）· 三件事 $top3 · 习惯 $habits（$habitsDelta）'
+      : 'Insights · $range\nTasks done $tasks ($tasksDelta) · Focus $focus ($focusDelta) · Top 3 $top3 · Habits $habits ($habitsDelta)';
+
+  String get insightsTrendsTitle => _zh ? '趋势' : 'Trends';
+  String insightsPeriodLabel(String key) => switch (key) {
+    'fourWeeks' => _zh ? '4 周' : '4 weeks',
+    'year' => _zh ? '全年' : 'Year',
+    _ => _zh ? '3 个月' : '3 months',
+  };
+  String insightsWeekShort(int n) => _zh ? '第 $n 周' : 'W$n';
+  String insightsQuarter(int n) => _zh ? '第 $n 季度' : 'Q$n';
+  String get insightsTasksPerWeek => _zh ? '每周完成任务' : 'Tasks done per week';
+  String get insightsAvgWeek => _zh ? '每周平均' : 'avg a week';
+  String insightsUp(int pct) => _zh ? '上升 $pct%' : 'Up $pct%';
+  String insightsDown(int pct) => _zh ? '下降 $pct%' : 'Down $pct%';
+  String get insightsWhen => _zh ? '你什么时候最容易完成' : 'When you get things done';
+
+  String get insightsCompletedTitle => _zh ? '已完成' : 'Completed';
+  String get insightsAllProjects => _zh ? '全部项目' : 'All projects';
+  String insightsDoneCount(int n) => _zh ? '$n 项完成' : '$n done';
+  String get insightsSearchLabel => _zh ? '搜索' : 'Search';
+  String get insightsSearchHint => _zh ? '搜索已完成任务' : 'Search completed tasks';
+  String get insightsNoResults =>
+      _zh ? '没有符合条件的已完成任务' : 'No completed tasks found';
+
+  String insightsTaskTitle(String key) => switch (key) {
+    'book_dentist' => _zh ? '预约牙医检查' : 'Book dentist checkup',
+    'reply_maya' => _zh ? '回复 Maya 关于场地' : 'Reply to Maya about venue',
+    'stretch' => _zh ? '拉伸 10 分钟' : 'Stretch for 10 minutes',
+    'portfolio' => _zh ? '更新作品集案例' : 'Update portfolio case study',
+    'pay_rent' => _zh ? '交房租' : 'Pay rent',
+    'call_mom' => _zh ? '给妈妈打电话' : 'Call Mom',
+    _ => key,
+  };
+
+  /// I03 分组头：今天用「今天，11 月 12 日」，其余用完整星期 + 日期。
+  String insightsDayLabel(DateTime date, DateTime today) {
+    final bool isToday =
+        date.year == today.year &&
+        date.month == today.month &&
+        date.day == today.day;
+    if (isToday) {
+      return _zh
+          ? '今天，${date.month} 月 ${date.day} 日'
+          : 'Today, ${_monthsEnShort[date.month - 1]} ${date.day}';
+    }
+    return _zh
+        ? '${date.month} 月 ${date.day} 日 ${weekdayShort(date)}'
+        : '${_weekdayLongEn(date.weekday)}, ${_monthsEnShort[date.month - 1]} ${date.day}';
+  }
 
   // ── G · Habits ─────────────────────────────────────────────────────────────
 
@@ -1447,7 +1589,8 @@ class AppStrings {
   }
 
   /// 待安排卡片上的时长：`10m` / `10 分`。
-  String calendarDurationShort(int minutes) => _zh ? '$minutes 分' : '${minutes}m';
+  String calendarDurationShort(int minutes) =>
+      _zh ? '$minutes 分' : '${minutes}m';
 
   /// 小时数（E06 的柱顶与总计）：`6.5h` / `6.5 小时`。
   String calendarHours(int minutes) {
@@ -1459,9 +1602,8 @@ class AppStrings {
   }
 
   /// `4 events · 9 tasks` / `4 个日程 · 9 个任务`。
-  String calendarCounts(int events, int tasks) => _zh
-      ? '$events 个日程 · $tasks 个任务'
-      : '$events events · $tasks tasks';
+  String calendarCounts(int events, int tasks) =>
+      _zh ? '$events 个日程 · $tasks 个任务' : '$events events · $tasks tasks';
 
   // 块标题
   String calendarEntryTitle(String key) => switch (key) {
@@ -1489,7 +1631,8 @@ class AppStrings {
     'book_vet' => _zh ? '预约兽医' : 'Book vet',
     'buy_filters' => _zh ? '买滤芯' : 'Buy filters',
     'finish_expense' => _zh ? '填完报销单' : 'Finish expense report',
-    'ship_brief' => _zh ? '把 Q4 发布简报交给管理层' : 'Ship Q4 launch brief to leadership',
+    'ship_brief' =>
+      _zh ? '把 Q4 发布简报交给管理层' : 'Ship Q4 launch brief to leadership',
     'finish_copy' => _zh ? '写完首页文案' : 'Finish homepage copy',
     'run_three' => _zh ? '跑三次' : 'Run 3 times',
     _ => key,
@@ -1530,8 +1673,9 @@ class AppStrings {
   };
 
   /// 专注块的副标题：`Focus · 90 min` / `专注 · 90 分钟`。
-  String calendarFocusMeta(int minutes) =>
-      _zh ? '专注 · ${calendarDuration(minutes)}' : 'Focus · ${calendarDuration(minutes)}';
+  String calendarFocusMeta(int minutes) => _zh
+      ? '专注 · ${calendarDuration(minutes)}'
+      : 'Focus · ${calendarDuration(minutes)}';
 
   /// 参与者。
   String calendarGuestName(String key) => switch (key) {
@@ -1553,17 +1697,16 @@ class AppStrings {
   };
 
   /// `5 guests` / `5 位参与者`。
-  String calendarGuestCount(int count) =>
-      _zh ? '$count 位参与者' : '$count guests';
+  String calendarGuestCount(int count) => _zh ? '$count 位参与者' : '$count guests';
 
   /// `3 yes · 2 maybe` / `3 人参加 · 2 人待定`。
-  String calendarGuestSummary(int yes, int maybe) => _zh
-      ? '$yes 人参加 · $maybe 人待定'
-      : '$yes yes · $maybe maybe';
+  String calendarGuestSummary(int yes, int maybe) =>
+      _zh ? '$yes 人参加 · $maybe 人待定' : '$yes yes · $maybe maybe';
 
   String get calendarPrepTasks => _zh ? '会前任务' : 'Prep tasks';
   String get calendarPrepReview => _zh ? '审阅首页文案' : 'Review homepage copy';
-  String get calendarPrepSlide => _zh ? '把时间轴那页发给 Maya' : 'Send timeline slide to Maya';
+  String get calendarPrepSlide =>
+      _zh ? '把时间轴那页发给 Maya' : 'Send timeline slide to Maya';
 
   // 事件详情
   String get calendarJoinZoom => _zh ? '加入 Zoom 会议' : 'Join with Zoom';
@@ -1593,9 +1736,8 @@ class AppStrings {
       _zh ? '已排到 $time' : 'Scheduled at $time';
 
   /// `2 quick tasks from yesterday` / `昨天遗留的 2 个快任务`。
-  String calendarQuickTasks(int count) => _zh
-      ? '昨天遗留的 $count 个快任务'
-      : '$count quick tasks from yesterday';
+  String calendarQuickTasks(int count) =>
+      _zh ? '昨天遗留的 $count 个快任务' : '$count quick tasks from yesterday';
 
   // 规划这一周（E06）
   String get calendarPlanTitle => _zh ? '规划下周' : 'Plan next week';
@@ -1617,7 +1759,8 @@ class AppStrings {
   String get calendarWeekLocked => _zh ? '本周安排已锁定' : 'Week locked in';
   String calendarTasksMoved(int count) =>
       _zh ? '已挪走 $count 项任务' : 'Moved $count tasks';
-  String get calendarBalanced => _zh ? '这周的负载已经很均衡' : 'This week is already balanced';
+  String get calendarBalanced =>
+      _zh ? '这周的负载已经很均衡' : 'This week is already balanced';
 
   // ── C01 / C02：记录（Smart Capture） ──────────────────────────────────────
   // 设计稿 C01 是「已输入 + 已识别」的完成态，空态文案稿上没有，按同一句式补。
@@ -1740,8 +1883,7 @@ class AppStrings {
     return calendarTimeRange(start, minutes);
   }
 
-  String get captureTimeReminderTitle =>
-      _zh ? '时间与提醒' : 'Time & reminder';
+  String get captureTimeReminderTitle => _zh ? '时间与提醒' : 'Time & reminder';
   String get captureDurationLabel => _zh ? '时长' : 'Duration';
   String get captureRemindMe => _zh ? '提醒我' : 'Remind me';
   String get captureDateLabel => _zh ? '日期' : 'Date';
@@ -1750,8 +1892,7 @@ class AppStrings {
   /// C04 的三个提醒选项。
   String captureReminderAt(TimeOfDay time) =>
       _zh ? '在 ${timeShort(time)}' : 'At ${timeShort(time)}';
-  String get captureReminderTen =>
-      _zh ? '提前 10 分钟' : '10 minutes before';
+  String get captureReminderTen => _zh ? '提前 10 分钟' : '10 minutes before';
   String get captureReminderHour => _zh ? '提前 1 小时' : '1 hour before';
 
   String get captureReminderPlace => _zh ? '到达地点时提醒' : 'Remind me at a place';
@@ -1775,13 +1916,11 @@ class AppStrings {
       ? '${date.month} 月 ${date.day} 日'
       : '${weekdayShort(date)} ${_monthsEnShort[date.month - 1]} ${date.day}';
 
-  String get capturePriorityLabelsTitle =>
-      _zh ? '优先级与标签' : 'Priority & labels';
+  String get capturePriorityLabelsTitle => _zh ? '优先级与标签' : 'Priority & labels';
   String get captureLabels => _zh ? '标签' : 'Labels';
   String captureLabelsSelected(int count) =>
       _zh ? '已选 $count 个' : '$count selected';
-  String get captureFindLabel =>
-      _zh ? '查找或新建标签' : 'Find or create a label';
+  String get captureFindLabel => _zh ? '查找或新建标签' : 'Find or create a label';
   String captureCreateLabel(String name) =>
       _zh ? '新建 “$name”' : 'Create “$name”';
   String get captureSaveLabel => _zh ? '保存' : 'Save';
@@ -1825,8 +1964,7 @@ class AppStrings {
       _zh ? '每次休息 $minutes 分钟' : '$minutes min after each';
   String get focusStart => _zh ? '开始专注' : 'Start focus';
   String get focusSilenced => _zh ? '已静音' : 'Silenced';
-  String focusSoundVolume(String sound, int percent) =>
-      '$sound $percent%';
+  String focusSoundVolume(String sound, int percent) => '$sound $percent%';
   String get focusNextSubtask => _zh ? '下一项子任务' : 'Next subtask';
   String get focusBreakTitle => _zh ? '休息' : 'Break';
   String get focusBreakPill =>
@@ -1884,7 +2022,7 @@ class AppStrings {
   String get assistantHomeSubtitle => _zh
       ? '我能看到你的任务、日历和习惯。你确认之前不会改动任何东西。'
       : 'I can see your tasks, calendar and habits. '
-          'Nothing changes until you accept.';
+            'Nothing changes until you accept.';
   String get assistantAskHint => _zh ? '问 Docket 任何事' : 'Ask Docket anything';
   String get assistantReplyHint => _zh ? '回复 Docket' : 'Reply to Docket';
   String get assistantMicLabel => _zh ? '语音输入' : 'Voice input';
@@ -1903,22 +2041,18 @@ class AppStrings {
   String get assistantStartOver => _zh ? '重新开始' : 'Start over';
   String get assistantPickDays => _zh ? '选择日期' : 'Pick days';
 
-  String assistantSubtasksAdded(int n) => _zh
-      ? '已添加 $n 个子任务'
-      : (n == 1 ? '1 subtask added' : '$n subtasks added');
+  String assistantSubtasksAdded(int n) =>
+      _zh ? '已添加 $n 个子任务' : (n == 1 ? '1 subtask added' : '$n subtasks added');
   String assistantTasksAdded(int n) => _zh
       ? '已添加 $n 个任务到收件箱'
       : (n == 1 ? '1 task added to Inbox' : '$n tasks added to Inbox');
-  String assistantMoved(int n) => _zh
-      ? '已移动 $n 个任务'
-      : (n == 1 ? '1 task moved' : '$n tasks moved');
-  String assistantFoundTasks(int n) => _zh
-      ? '识别出 $n 个任务'
-      : (n == 1 ? 'Found 1 task' : 'Found $n tasks');
+  String assistantMoved(int n) =>
+      _zh ? '已移动 $n 个任务' : (n == 1 ? '1 task moved' : '$n tasks moved');
+  String assistantFoundTasks(int n) =>
+      _zh ? '识别出 $n 个任务' : (n == 1 ? 'Found 1 task' : 'Found $n tasks');
   String assistantCharacters(int n) => _zh ? '$n 个字符' : '$n characters';
-  String assistantAddSubtasks(int n) => _zh
-      ? '添加 $n 个子任务'
-      : (n == 1 ? 'Add 1 subtask' : 'Add $n subtasks');
+  String assistantAddSubtasks(int n) =>
+      _zh ? '添加 $n 个子任务' : (n == 1 ? 'Add 1 subtask' : 'Add $n subtasks');
   String assistantAddTasksInbox(int n) => _zh
       ? '添加 $n 个任务到收件箱'
       : (n == 1 ? 'Add 1 task to Inbox' : 'Add $n tasks to Inbox');
@@ -1926,26 +2060,25 @@ class AppStrings {
   String assistantChipKept(int n) => _zh ? '保留 $n 项' : '$n kept';
   String assistantChipFromYesterday(int n) =>
       _zh ? '昨天 $n 项' : '$n from yesterday';
-  String assistantChipFocus(int n) => _zh
-      ? '$n 个专注块'
-      : (n == 1 ? '1 focus block' : '$n focus blocks');
+  String assistantChipFocus(int n) =>
+      _zh ? '$n 个专注块' : (n == 1 ? '1 focus block' : '$n focus blocks');
 
   /// H04 的总结行：步数与总时长都从当前建议列表实时算，点「精简步骤」
   /// 或取消勾选后文案会跟着变。
   String assistantBreakSummary(int steps, int minutes) => _zh
       ? '共 $steps 步，大约 ${_focusMinutesCn(minutes)}。'
-          '先订位，周六的桌子很快就没了。'
+            '先订位，周六的桌子很快就没了。'
       : '$steps steps, about ${_focusMinutesEn(minutes)} in total. '
-          'Booking first, since Saturday tables go fast.';
+            'Booking first, since Saturday tables go fast.';
 
   /// H06 的勾选结果行：移满 3 项才刚好放进 5 小时空档。
   String assistantRebalanceFit(int moved) => moved >= 3
       ? (_zh
-          ? '周四降到 5 小时，正好放进空档'
-          : 'Thursday drops to 5h and fits your free time')
+            ? '周四降到 5 小时，正好放进空档'
+            : 'Thursday drops to 5h and fits your free time')
       : (_zh
-          ? '再移 ${3 - moved} 项就放得下'
-          : 'Move ${3 - moved} more to fit your free time');
+            ? '再移 ${3 - moved} 项就放得下'
+            : 'Move ${3 - moved} more to fit your free time');
 
   /// H 分区的固定文案。数据层只存 key，切语言时在这里解析。
   String assistantText(String key) => switch (key) {
@@ -1968,31 +2101,28 @@ class AppStrings {
     'time_tue' => _zh ? '周二' : 'Tue',
     'planning_wed' => _zh ? '正在规划周三' : 'Planning Wednesday',
     'about_seconds' => _zh ? '大约 5 秒' : 'About 5 seconds',
-    'step_calendar' => _zh
-        ? '读取了 Google 日历里的 2 个会议'
-        : 'Read 2 meetings from Google Calendar',
+    'step_calendar' =>
+      _zh ? '读取了 Google 日历里的 2 个会议' : 'Read 2 meetings from Google Calendar',
     'step_tasks' =>
       _zh ? '检查了 9 个任务及截止日期' : 'Checked 9 tasks and their due dates',
     'step_focus' => _zh ? '正在寻找最佳专注时段' : 'Finding your best focus window',
     'step_place' => _zh ? '把任务排进休息之间' : 'Placing tasks around breaks',
     'draft_plan' => _zh ? '计划草稿' : 'Draft plan',
     'here_wed' => _zh ? '这是你的周三' : 'Here is your Wednesday',
-    'plan_summary' => _zh
-        ? '6 个任务排进 2 个会议之间。10:30 到 12:00 留给深度工作，'
-            '昨天没做完的 2 个小任务放在 9:30。'
-        : '6 tasks fit around 2 meetings. I kept 10:30 to 12:00 for deep work '
-            'and slotted 2 quick tasks from yesterday at 9:30.',
+    'plan_summary' =>
+      _zh
+          ? '6 个任务排进 2 个会议之间。10:30 到 12:00 留给深度工作，'
+                '昨天没做完的 2 个小任务放在 9:30。'
+          : '6 tasks fit around 2 meetings. I kept 10:30 to 12:00 for deep work '
+                'and slotted 2 quick tasks from yesterday at 9:30.',
     'timeline_standup' => _zh ? '站会' : 'Standup',
     'timeline_meeting' => _zh ? '会议' : 'Meeting',
-    'timeline_quick' => _zh
-        ? '昨天没做完的 2 个小任务'
-        : '2 quick tasks from yesterday',
+    'timeline_quick' => _zh ? '昨天没做完的 2 个小任务' : '2 quick tasks from yesterday',
     'timeline_deep' => _zh ? '深度工作：Q4 发布简报' : 'Deep work: Q4 launch brief',
     'timeline_lunch' => _zh ? '午餐' : 'Lunch',
     'timeline_review' => _zh ? '审阅首页文案' : 'Review homepage copy',
     'timeline_design_review' => _zh ? '设计评审' : 'Design review',
-    'timeline_invoice' =>
-      _zh ? '给 Northwind 发发票' : 'Send invoice to Northwind',
+    'timeline_invoice' => _zh ? '给 Northwind 发发票' : 'Send invoice to Northwind',
     'kept_badge' => _zh ? '保留' : 'Kept',
     'min_15' => _zh ? '15 分钟' : '15 min',
     'min_90' => _zh ? '90 分钟' : '90 min',
@@ -2001,10 +2131,10 @@ class AppStrings {
     'break_title' => _zh ? '拆解' : 'Break down',
     'maya_title' => _zh ? '安排 Maya 的生日晚餐' : "Plan Maya's birthday dinner",
     'maya_meta' => _zh ? '个人 · 11 月 15 日，周六' : 'Personal · Sat, Nov 15',
-    'step_table' => _zh ? '在 Nostrana 订 6 人桌' : 'Book a table for 6 at Nostrana',
-    'step_cake' => _zh
-        ? '在 Lauretta Jean’s 订蛋糕'
-        : "Order the cake from Lauretta Jean's",
+    'step_table' =>
+      _zh ? '在 Nostrana 订 6 人桌' : 'Book a table for 6 at Nostrana',
+    'step_cake' =>
+      _zh ? '在 Lauretta Jean’s 订蛋糕' : "Order the cake from Lauretta Jean's",
     'step_invite' => _zh ? '在群里发邀请' : 'Send invite to the group chat',
     'step_gift' => _zh ? '取礼物和贺卡' : 'Pick up gift and card',
     'step_diet' => _zh ? '和客人确认忌口' : 'Confirm dietary needs with guests',
@@ -2019,12 +2149,13 @@ class AppStrings {
     'hide_times' => _zh ? '隐藏时间' : 'Hide times',
     'refreshed' => _zh ? '建议已刷新' : 'Suggestions refreshed',
     'brain_title' => _zh ? '倾倒大脑' : 'Brain dump',
-    'brain_sample' => _zh
-        ? '要打电话给房东说水槽的事，下周找个时间带 Ollie 看兽医，'
-            '周五前把报销做完！！还要买咖啡滤纸，记得妈妈周日晚上 6 点航班落地'
-        : "need to call the landlord about the sink, get Ollie a vet appointment "
-            'sometime next week, finish expense report before friday!! also buy '
-            "coffee filters and remember Mom's flight lands sunday 6pm",
+    'brain_sample' =>
+      _zh
+          ? '要打电话给房东说水槽的事，下周找个时间带 Ollie 看兽医，'
+                '周五前把报销做完！！还要买咖啡滤纸，记得妈妈周日晚上 6 点航班落地'
+          : "need to call the landlord about the sink, get Ollie a vet appointment "
+                'sometime next week, finish expense report before friday!! also buy '
+                "coffee filters and remember Mom's flight lands sunday 6pm",
     'task_landlord' => _zh ? '打电话给房东说水槽' : 'Call landlord about the sink',
     'task_vet' => _zh ? '带 Ollie 看兽医' : 'Book vet appointment for Ollie',
     'task_expense' => _zh ? '完成报销' : 'Finish expense report',
@@ -2036,9 +2167,8 @@ class AppStrings {
     'project_errands' => _zh ? '杂事' : 'Errands',
     'rebalance_title' => _zh ? '重新平衡' : 'Rebalance',
     'overbooked_title' => _zh ? '周四排太满了' : 'Thursday is overbooked',
-    'overbooked_meta' => _zh
-        ? '5 小时空档里塞了 7 小时 30 分的任务'
-        : '7h 30m of tasks in 5h of free time',
+    'overbooked_meta' =>
+      _zh ? '5 小时空档里塞了 7 小时 30 分的任务' : '7h 30m of tasks in 5h of free time',
     'free_5h' => _zh ? '5 小时空档' : '5h free',
     'over_2h30' => _zh ? '超出 2 小时 30 分' : '+2h 30m over',
     'move_these' => _zh ? '移动这些任务就放得下' : 'Move these to make it fit',
@@ -2052,19 +2182,22 @@ class AppStrings {
     'row_retro_meta' => _zh ? '1 小时 周四 → 留下' : '1h Thu → Stays',
     'not_now' => _zh ? '暂不' : 'Not now',
     'chat_push' => _zh ? '哪些可以推到下周？' : 'What can I push to next week?',
-    'chat_intro' => _zh
-        ? '这 3 项本周没有截止日期，也没有人在等：'
-        : 'These 3 have no deadline this week and nobody is waiting on them:',
-    'chat_free' => _zh
-        ? '这样周五前能空出 2 小时 15 分。要我把它们移到周一吗？'
-        : 'That frees 2h 15m before Friday. Want me to move them to Monday?',
+    'chat_intro' =>
+      _zh
+          ? '这 3 项本周没有截止日期，也没有人在等：'
+          : 'These 3 have no deadline this week and nobody is waiting on them:',
+    'chat_free' =>
+      _zh
+          ? '这样周五前能空出 2 小时 15 分。要我把它们移到周一吗？'
+          : 'That frees 2h 15m before Friday. Want me to move them to Monday?',
     'move_monday' => _zh ? '移到周一' : 'Move to Monday',
     'moved_monday' => _zh ? '已移到周一' : 'Moved to Monday',
     'chat_thanks' =>
       _zh ? '已移动。这一周轻松多了。' : 'Moved. Your week just got lighter.',
-    'chat_generic' => _zh
-        ? '收到。在你确认之前我不会改动任何东西。'
-        : 'On it. I will keep everything unchanged until you accept.',
+    'chat_generic' =>
+      _zh
+          ? '收到。在你确认之前我不会改动任何东西。'
+          : 'On it. I will keep everything unchanged until you accept.',
     'chat_task_wiki' => _zh ? '更新团队 wiki' : 'Update team wiki',
     'chat_meta_1h' => _zh ? '1 小时' : '1h',
     'chat_task_figma' => _zh ? '清理 Figma 文件' : 'Clean up Figma files',
@@ -2092,18 +2225,15 @@ class AppStrings {
   }
 
   String get captureSubtasks => _zh ? '子任务' : 'Subtasks';
-  String get captureSuggestedBy =>
-      _zh ? 'Anchor 待办建议' : 'Suggested by Docket';
+  String get captureSuggestedBy => _zh ? 'Anchor 待办建议' : 'Suggested by Docket';
   String get captureAddSubtask => _zh ? '添加子任务' : 'Add subtask';
   String get captureAdd => _zh ? '添加' : 'Add';
-  String get captureSubtasksAndFiles =>
-      _zh ? '子任务与文件' : 'Subtasks & files';
+  String get captureSubtasksAndFiles => _zh ? '子任务与文件' : 'Subtasks & files';
   String get captureFilesLinks => _zh ? '文件与链接' : 'Files & links';
   String get captureAddFileLink => _zh ? '添加文件或链接' : 'Add file or link';
   String get captureUploadFile => _zh ? '上传文件' : 'Upload file';
   String get captureAddLink => _zh ? '添加链接' : 'Add link';
-  String get captureLinkHint =>
-      _zh ? '粘贴一个链接' : 'Paste a link';
+  String get captureLinkHint => _zh ? '粘贴一个链接' : 'Paste a link';
   String get captureLinkMeta => _zh ? '链接' : 'Link';
   String get captureFilePickerUnavailable =>
       _zh ? '当前设备无法打开文件选择器' : 'File picker is not available';
@@ -2151,36 +2281,25 @@ class AppStrings {
     'repeat_sub_weekday' => _zh ? '周一到周五' : 'Mon to Fri',
     'repeat_sub_on_weekday' => _zh ? '每周三' : 'On Wednesday',
     'repeat_sub_on_day' => _zh ? '每月 12 日' : 'On the 12th',
-    'q4_description' => _zh
-        ? '给团队的一页纸：目标、受众、三个发布节点，以及我们需要设计交付的内容，11 月 21 日前完成。'
-        : 'One page for the team: goals, audience, three launch moments and what we need from design by Nov 21.',
+    'q4_description' =>
+      _zh ? '给团队的一页纸：目标、受众、三个发布节点，以及我们需要设计交付的内容，11 月 21 日前完成。' : 'One page for the team: goals, audience, three launch moments and what we need from design by Nov 21.',
     'q4_sub_collect' => _zh ? '收集 Jonah 的目标' : 'Collect goals from Jonah',
-    'q4_sub_outline' =>
-      _zh ? '列出三个发布节点' : 'Outline three launch moments',
+    'q4_sub_outline' => _zh ? '列出三个发布节点' : 'Outline three launch moments',
     'q4_sub_audience' => _zh ? '撰写受众部分' : 'Write audience section',
     'q4_sub_share' => _zh ? '在 #launch 分享草稿' : 'Share draft in #launch',
-    'q4_suggest_timeline' =>
-      _zh ? '添加发布时间表' : 'Add launch timeline table',
-    'q4_suggest_legal' =>
-      _zh ? '列出待法务确认的问题' : 'List open questions for legal',
+    'q4_suggest_timeline' => _zh ? '添加发布时间表' : 'Add launch timeline table',
+    'q4_suggest_legal' => _zh ? '列出待法务确认的问题' : 'List open questions for legal',
     'q4_file_docs' => _zh ? 'Q4 发布简报' : 'Q4 launch brief',
     'q4_file_docs_meta' =>
       _zh ? 'Google Docs · 2 小时前编辑' : 'Google Docs · Edited 2h ago',
     'q4_file_pdf' => _zh ? '品牌规范 2025.pdf' : 'Brand guidelines 2025.pdf',
     'q4_file_pdf_meta' => '4.2 MB',
-    'q4_event_priority' =>
-      _zh ? 'Riley 把优先级设为 P1' : 'Riley set priority to P1',
+    'q4_event_priority' => _zh ? 'Riley 把优先级设为 P1' : 'Riley set priority to P1',
     'q4_event_subtasks' =>
       _zh ? 'Riley 完成了 2 个子任务' : 'Riley finished 2 subtasks',
-    'q4_comment_goals' => _zh
-        ? '目标都写在文档里了。发布节点能保持三个吗？法务对定价那页有疑问。'
-        : 'Goals are in the doc. Can we keep the launch moments to three? Legal flagged the pricing slide.',
-    'q4_comment_pricing' => _zh
-        ? '可以，就三个节点。我会把定价移到附录，2 点前发出草稿。'
-        : 'Yes, three moments. I will move pricing to the appendix and send the draft by 2.',
-    'q4_comment_timeline' => _zh
-        ? '很好。我可以把时间线做成一页幻灯片，3:30 评审时用。'
-        : 'Love it. I can turn the timeline into a slide for the review at 3:30.',
+    'q4_comment_goals' => _zh ? '目标都写在文档里了。发布节点能保持三个吗？法务对定价那页有疑问。' : 'Goals are in the doc. Can we keep the launch moments to three? Legal flagged the pricing slide.',
+    'q4_comment_pricing' => _zh ? '可以，就三个节点。我会把定价移到附录，2 点前发出草稿。' : 'Yes, three moments. I will move pricing to the appendix and send the draft by 2.',
+    'q4_comment_timeline' => _zh ? '很好。我可以把时间线做成一页幻灯片，3:30 评审时用。' : 'Love it. I can turn the timeline into a slide for the review at 3:30.',
     'day_mon' => _zh ? '周一' : 'Mon',
     'time_0912' => _zh ? '09:12' : '9:12 AM',
     'time_1004' => _zh ? '10:04' : '10:04 AM',

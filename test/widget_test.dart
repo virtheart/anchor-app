@@ -42,6 +42,9 @@ import 'package:anchor_app/features/home/home_page.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/features/inbox/inbox_page.dart';
 import 'package:anchor_app/features/inbox/project_page.dart';
+import 'package:anchor_app/features/insights/completed_log_page.dart';
+import 'package:anchor_app/features/insights/trends_page.dart';
+import 'package:anchor_app/features/insights/weekly_insights_page.dart';
 import 'package:anchor_app/features/login/login_page.dart';
 import 'package:anchor_app/features/profile/appearance_page.dart';
 import 'package:anchor_app/features/profile/integrations_page.dart';
@@ -3398,6 +3401,151 @@ void main() {
       await tester.tap(find.text('Legal review of pricing'));
       await tester.pumpAndSettle();
       expect(find.text('Assign task'), findsOneWidget);
+    });
+  });
+
+  group('I · Insights', () {
+    final DateTime today = DateTime(2026, 11, 12); // 周四，本周从 11 月 9 日开始
+
+    testWidgets('I01 周洞察：数字、周切换、分享与 Block it', (WidgetTester tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (MethodCall call) async => null,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+
+      await _pumpDesign(tester, WeeklyInsightsPage(today: today));
+
+      expect(find.text('This week'), findsOneWidget);
+      expect(find.text('Nov 9 - 15'), findsOneWidget);
+      expect(find.text('26'), findsOneWidget);
+      expect(find.text('+4 vs last week'), findsOneWidget);
+      expect(find.text('9h 40m'), findsOneWidget);
+      expect(find.text('4/5'), findsOneWidget);
+      expect(find.text('82%'), findsOneWidget);
+      expect(find.text('-3% vs last week'), findsOneWidget);
+      expect(find.text('Best: Tuesday'), findsOneWidget);
+
+      // 往左翻到上周：所有数字一起换。
+      await tester.tap(find.byKey(WeeklyInsightsPage.weekEarlierKey));
+      await tester.pumpAndSettle();
+      expect(find.text('Last week'), findsOneWidget);
+      expect(find.text('22'), findsOneWidget);
+      expect(find.text('8h 25m'), findsOneWidget);
+      expect(find.text('Best: Wednesday'), findsOneWidget);
+
+      // 右箭头只能在历史周往回走。
+      await tester.tap(find.byKey(WeeklyInsightsPage.weekLaterKey));
+      await tester.pumpAndSettle();
+      expect(find.text('This week'), findsOneWidget);
+
+      // Block it 切成已留出并给回执。
+      await tester.tap(find.byKey(WeeklyInsightsPage.blockItKey));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Blocked 10:30 – 12:00 on Thursday and Friday'),
+        findsOneWidget,
+      );
+      expect(find.text('Blocked'), findsOneWidget);
+
+      // SnackBar 有 2 秒展示期，先让它退场，否则分享回执会排队。
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+
+      // 分享复制本周摘要。
+      await tester.tap(find.byKey(WeeklyInsightsPage.shareKey));
+      await tester.pumpAndSettle();
+      expect(find.text('Weekly summary copied'), findsOneWidget);
+    });
+
+    testWidgets('I01 入口与跳转：Profile → I01 → I03 / I02', (
+      WidgetTester tester,
+    ) async {
+      await _pumpDesign(tester, const ProfilePage());
+
+      await tester.tap(find.text('Insights'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WeeklyInsightsPage), findsOneWidget);
+
+      await tester.tap(find.byKey(WeeklyInsightsPage.tasksDoneCardKey));
+      await tester.pumpAndSettle();
+      expect(find.byType(CompletedLogPage), findsOneWidget);
+      expect(find.textContaining('Today,'), findsOneWidget);
+
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(WeeklyInsightsPage.tasksByDayKey));
+      await tester.pumpAndSettle();
+      expect(find.byType(TrendsPage), findsOneWidget);
+      expect(find.text('34'), findsOneWidget);
+      expect(find.text('Up 18%'), findsOneWidget);
+      expect(find.text('When you get things done'), findsOneWidget);
+
+      await tester.tap(find.byKey(TrendsPage.periodKey(0)));
+      await tester.pumpAndSettle();
+      expect(find.text('26'), findsOneWidget);
+      expect(find.text('Up 9%'), findsOneWidget);
+
+      await tester.tap(find.byKey(TrendsPage.periodKey(2)));
+      await tester.pumpAndSettle();
+      expect(find.text('29'), findsOneWidget);
+      expect(find.text('Up 24%'), findsOneWidget);
+
+      await tester.tap(find.byKey(TrendsPage.calendarKey));
+      await tester.pumpAndSettle();
+      expect(find.byType(CompletedLogPage), findsOneWidget);
+    });
+
+    testWidgets('I03 完成记录：项目筛选、搜索与空态', (WidgetTester tester) async {
+      await _pumpDesign(tester, CompletedLogPage(today: today));
+
+      expect(find.text('Completed'), findsOneWidget);
+      expect(find.text('All projects'), findsOneWidget);
+      expect(find.text('Today, Nov 12'), findsOneWidget);
+      expect(find.text('Wednesday, Nov 11'), findsOneWidget);
+      expect(find.text('3 done'), findsNWidgets(2));
+      expect(find.text('Reply to Maya about venue'), findsOneWidget);
+      expect(find.text('Pay rent'), findsOneWidget);
+
+      // Studio 只留下两条记录，两天的计数都变成 1。
+      await tester.tap(find.byKey(CompletedLogPage.filterStudioKey));
+      await tester.pumpAndSettle();
+      expect(find.text('Book dentist checkup'), findsNothing);
+      expect(find.text('Reply to Maya about venue'), findsOneWidget);
+      expect(find.text('Update portfolio case study'), findsOneWidget);
+      expect(find.text('1 done'), findsNWidgets(2));
+
+      await tester.tap(find.byKey(CompletedLogPage.filterAllKey));
+      await tester.pumpAndSettle();
+      expect(find.text('3 done'), findsNWidgets(2));
+
+      // 搜索与筛选取交集。
+      await tester.tap(find.byKey(CompletedLogPage.searchKey));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(CompletedLogPage.searchFieldKey),
+        'rent',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Pay rent'), findsOneWidget);
+      expect(find.text('Reply to Maya about venue'), findsNothing);
+
+      await tester.enterText(
+        find.byKey(CompletedLogPage.searchFieldKey),
+        'zzz',
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(CompletedLogPage.emptyKey), findsOneWidget);
+
+      await tester.tap(find.byKey(CompletedLogPage.searchClearKey));
+      await tester.pumpAndSettle();
+      expect(find.text('3 done'), findsNWidgets(2));
     });
   });
 }
