@@ -1,32 +1,29 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/task_api.dart';
+import 'package:anchor_app/core/task_store.dart';
 
-/// E · Calendar 的数据层（本地内存 + 示例数据，交互真实）。
+/// E · Calendar 的数据层。
 ///
-/// 与 D / G / K 一致：文案存 key、状态存值，切语言只影响显示。
-/// 日历本身按真实 [DateTime] 计算 —— 周一为一周起点、月网格的空格从相邻月份
-/// 取真实日期、跨月 / 跨年 / 闰年都走 Dart 的日期构造函数，不写死 28/30/31。
+/// 日历只展示真实任务：有 `scheduled_on` 的任务进入日期视图，没有日期的
+/// 未完成任务进入待安排抽屉。日程 / 专注等示例数据不再参与，避免出现
+/// 「界面有块、后端没有这条记录」的假数据。
 ///
-/// 时间轴上的东西分三类（决定块的形态与点击行为）：
-///   - [CalendarKind.event] 日程 —— 灰底 + 左侧竖条，点进 E04 详情
-///   - [CalendarKind.focus] 专注 —— 黄底（`highlight/marker`），点进 E04
-///   - [CalendarKind.task]  任务 —— 白卡 + 勾选圆点，点一下完成 / 取消
-/// 另有 [backlog]（待安排）：还没排进时间轴的任务，从 E05 的抽屉拖到空闲时段。
+/// 日期数学按真实 [DateTime] 计算：周一为一周起点、月网格的空格从相邻月份
+/// 取真实日期、跨月 / 跨年 / 闰年都走 Dart 的日期构造函数。
 
 /// 日历的三个视图（E01 / E02 / E03）。
 enum CalendarView { day, week, month }
 
-/// 块的种类。
-enum CalendarKind { event, focus, task }
+/// 块的种类。当前只有真实任务一种，保留枚举让三套视图的配色规则不必重写。
+enum CalendarKind { task }
 
-/// 块的配色来源。设计稿里周条上的小圆点按来源区分（蓝 / 紫 / 绿 / 橙 / 黑）。
+/// 块的配色来源。周条与月网格上的小圆点按项目色区分。
 enum CalendarTone { ink, sky, purple, green, orange, yellow }
-
-/// 参与者回执。`you` 是当前用户自己（设计稿里显示 `You`，不写 `Going`）。
-enum CalendarRsvp { organizer, you, yes, maybe, no }
 
 extension CalendarToneX on CalendarTone {
   Color colorOf(AppSemanticColors c) => switch (this) {
@@ -77,9 +74,6 @@ List<DateTime> weekDays(DateTime d) {
 }
 
 /// 月视图网格：从「1 号所在周的周一」到「月末所在周的周日」，始终 7 的倍数。
-///
-/// 不固定 42 格 —— 5 行能放下就只给 5 行（2026 年 11 月正好 6 行），
-/// 多出来的一整行会让月视图无谓地变高。
 List<DateTime> monthCells(DateTime focus) {
   final DateTime first = DateTime(focus.year, focus.month, 1);
   final DateTime last = DateTime(
@@ -101,427 +95,55 @@ int minutesBetween(DateTime a, DateTime b) =>
 // 模型
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// 会前任务（E04 的 `Prep tasks`）。
-class PrepTask {
-  const PrepTask({required this.key, this.done = false});
-
-  final String key;
-  final bool done;
-
-  PrepTask copyWith({bool? done}) =>
-      PrepTask(key: key, done: done ?? this.done);
-}
-
-/// 参与者（E04 的 `Guests`）。
-class CalendarGuest {
-  const CalendarGuest({required this.nameKey, required this.rsvp});
-
-  final String nameKey;
-  final CalendarRsvp rsvp;
-}
-
-/// 时间轴上的一个块。
+/// 时间轴上的一个块。每个块都对应后端的一条真实任务。
 class CalendarEntry {
   const CalendarEntry({
     required this.id,
-    required this.titleKey,
-    required this.kind,
+    required this.title,
     required this.start,
     required this.minutes,
+    this.allDay = false,
     this.tone = CalendarTone.ink,
-    this.placeKey,
     this.projectKey,
     this.priority,
+    this.priorityValue = 4,
     this.done = false,
     this.reminder = true,
-    this.meetUrl,
-    this.sourceKey,
-    this.guests = const <CalendarGuest>[],
-    this.prep = const <PrepTask>[],
+    this.isHighlighted = false,
   });
 
   final String id;
 
-  /// 标题的翻译 key，见 `AppStrings.calendarEntryTitle`。
-  final String titleKey;
-  final CalendarKind kind;
+  /// 用户输入的任务标题，直接显示；不再经过翻译 key。
+  final String title;
   final DateTime start;
 
   /// 时长（分钟）。时间轴块高 = 时长 / 60 × 每小时高度。
   final int minutes;
+
+  /// 只有日期、没有具体时间的任务：显示在当天顶部，而不是伪造一个时刻。
+  final bool allDay;
+
   final CalendarTone tone;
 
-  /// 地点 key（`tusk` / `zoom`），显示在副标题第一位。
-  final String? placeKey;
-
-  /// 关联项目 key（`studio`），任务块的副标题写「项目 · 优先级」。
+  /// 关联项目名，显示在任务块副标题里。
   final String? projectKey;
   final String? priority;
-
-  /// 任务块是否已完成。
+  final int priorityValue;
   final bool done;
-
-  /// 是否设了提醒（E04 的铃铛）。
   final bool reminder;
+  final bool isHighlighted;
 
-  /// 视频会议地址；为空时 E04 不画视频卡、主按钮改成「编辑时间」。
-  final String? meetUrl;
-
-  /// 日历来源（`google_work`），显示在 E04 顶部的胶囊里。
-  final String? sourceKey;
-
-  final List<CalendarGuest> guests;
-  final List<PrepTask> prep;
+  CalendarKind get kind => CalendarKind.task;
 
   DateTime get end => start.add(Duration(minutes: minutes));
 
-  /// 副标题：地点 / 平台 → 项目 · 优先级 → 专注时长。
-  String? subtitleKey() {
-    if (placeKey != null) return placeKey;
-    if (projectKey != null) return projectKey;
-    if (kind == CalendarKind.focus) return 'focus_duration';
-    return null;
+  /// 副标题：项目 · 优先级。
+  String? get subtitle {
+    if (projectKey == null) return null;
+    return priority == null ? projectKey : '$projectKey · $priority';
   }
-
-  CalendarEntry copyWith({
-    String? titleKey,
-    DateTime? start,
-    int? minutes,
-    bool? done,
-    bool? reminder,
-    List<PrepTask>? prep,
-  }) => CalendarEntry(
-    id: id,
-    titleKey: titleKey ?? this.titleKey,
-    kind: kind,
-    start: start ?? this.start,
-    minutes: minutes ?? this.minutes,
-    tone: tone,
-    placeKey: placeKey,
-    projectKey: projectKey,
-    priority: priority,
-    done: done ?? this.done,
-    reminder: reminder ?? this.reminder,
-    meetUrl: meetUrl,
-    sourceKey: sourceKey,
-    guests: guests,
-    prep: prep ?? this.prep,
-  );
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 示例数据
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// 本周示例数据：锚定「今天所在周的周一」，所以任何一天打开都能看到内容。
-///
-/// 时间刻意排成「周四最重」（E06 的洞察条要据此生成「周四偏重」），
-/// 周一那天的形状与设计稿 E01 对齐（9:00 站会、10:30 深度工作、12:00 午餐…）。
-List<CalendarEntry> calendarSampleEntries(DateTime now) {
-  final DateTime mon = weekStart(now);
-  DateTime at(int dayOffset, int hour, [int minute = 0]) =>
-      DateTime(mon.year, mon.month, mon.day + dayOffset, hour, minute);
-
-  return <CalendarEntry>[
-    // 周一
-    CalendarEntry(
-      id: 'c-mon-standup',
-      titleKey: 'standup',
-      kind: CalendarKind.event,
-      start: at(0, 9),
-      minutes: 30,
-      tone: CalendarTone.sky,
-      placeKey: 'zoom',
-      sourceKey: 'google_work',
-    ),
-    CalendarEntry(
-      id: 'c-mon-deep',
-      titleKey: 'deep_work',
-      kind: CalendarKind.focus,
-      start: at(0, 10, 30),
-      minutes: 90,
-      tone: CalendarTone.yellow,
-    ),
-    CalendarEntry(
-      id: 'c-mon-lunch',
-      titleKey: 'lunch_sam',
-      kind: CalendarKind.event,
-      start: at(0, 12),
-      minutes: 60,
-      tone: CalendarTone.green,
-      placeKey: 'tusk',
-    ),
-    CalendarEntry(
-      id: 'c-mon-review',
-      titleKey: 'review_copy',
-      kind: CalendarKind.task,
-      start: at(0, 13),
-      minutes: 60,
-      tone: CalendarTone.sky,
-      projectKey: 'studio',
-      priority: 'P2',
-    ),
-    CalendarEntry(
-      id: 'c-mon-planning',
-      titleKey: 'weekly_planning',
-      kind: CalendarKind.event,
-      start: at(0, 14, 30),
-      minutes: 60,
-      tone: CalendarTone.purple,
-      placeKey: 'zoom',
-      sourceKey: 'google_work',
-    ),
-    CalendarEntry(
-      id: 'c-mon-invoice',
-      titleKey: 'send_invoice',
-      kind: CalendarKind.task,
-      start: at(0, 16, 30),
-      minutes: 30,
-      tone: CalendarTone.orange,
-      projectKey: 'studio',
-      priority: 'P1',
-    ),
-
-    // 周二
-    CalendarEntry(
-      id: 'c-tue-standup',
-      titleKey: 'standup',
-      kind: CalendarKind.event,
-      start: at(1, 9),
-      minutes: 30,
-      tone: CalendarTone.sky,
-      placeKey: 'zoom',
-      sourceKey: 'google_work',
-    ),
-    CalendarEntry(
-      id: 'c-tue-wiki',
-      titleKey: 'wiki_sync',
-      kind: CalendarKind.event,
-      start: at(1, 10),
-      minutes: 60,
-      tone: CalendarTone.sky,
-      placeKey: 'zoom',
-      sourceKey: 'google_work',
-    ),
-    CalendarEntry(
-      id: 'c-tue-1on1',
-      titleKey: 'one_on_one',
-      kind: CalendarKind.event,
-      start: at(1, 11),
-      minutes: 30,
-      tone: CalendarTone.purple,
-      placeKey: 'office',
-      sourceKey: 'google_work',
-    ),
-    CalendarEntry(
-      id: 'c-tue-focus',
-      titleKey: 'focus_copy',
-      kind: CalendarKind.focus,
-      start: at(1, 13),
-      minutes: 120,
-      tone: CalendarTone.yellow,
-    ),
-    CalendarEntry(
-      id: 'c-tue-retro',
-      titleKey: 'retro',
-      kind: CalendarKind.event,
-      start: at(1, 15),
-      minutes: 45,
-      tone: CalendarTone.green,
-      placeKey: 'zoom',
-      sourceKey: 'google_work',
-    ),
-
-    // 周三
-    CalendarEntry(
-      id: 'c-wed-standup',
-      titleKey: 'standup',
-      kind: CalendarKind.event,
-      start: at(2, 9),
-      minutes: 30,
-      tone: CalendarTone.sky,
-      placeKey: 'zoom',
-      sourceKey: 'google_work',
-    ),
-    CalendarEntry(
-      id: 'c-wed-focus',
-      titleKey: 'focus_brief',
-      kind: CalendarKind.focus,
-      start: at(2, 10),
-      minutes: 120,
-      tone: CalendarTone.yellow,
-    ),
-    CalendarEntry(
-      id: 'c-wed-lunch',
-      titleKey: 'team_lunch',
-      kind: CalendarKind.event,
-      start: at(2, 12),
-      minutes: 60,
-      tone: CalendarTone.green,
-      placeKey: 'cafe',
-    ),
-    CalendarEntry(
-      id: 'c-wed-design',
-      titleKey: 'design_review',
-      kind: CalendarKind.event,
-      start: at(2, 15, 30),
-      minutes: 60,
-      tone: CalendarTone.ink,
-      placeKey: 'zoom_people',
-      sourceKey: 'google_work',
-      meetUrl: 'zoom.us/j/88241937',
-      guests: const <CalendarGuest>[
-        CalendarGuest(nameKey: 'maya', rsvp: CalendarRsvp.organizer),
-        CalendarGuest(nameKey: 'riley', rsvp: CalendarRsvp.you),
-        CalendarGuest(nameKey: 'jonah', rsvp: CalendarRsvp.yes),
-        CalendarGuest(nameKey: 'diego', rsvp: CalendarRsvp.maybe),
-        CalendarGuest(nameKey: 'ana', rsvp: CalendarRsvp.maybe),
-      ],
-      prep: const <PrepTask>[
-        PrepTask(key: 'review_copy'),
-        PrepTask(key: 'send_slide', done: true),
-      ],
-    ),
-
-    // 周四（最重的一天，E06 的 Fix 从这天挪任务出去）
-    CalendarEntry(
-      id: 'c-thu-standup',
-      titleKey: 'standup',
-      kind: CalendarKind.event,
-      start: at(3, 9),
-      minutes: 30,
-      tone: CalendarTone.sky,
-      placeKey: 'zoom',
-      sourceKey: 'google_work',
-    ),
-    CalendarEntry(
-      id: 'c-thu-workshop',
-      titleKey: 'client_workshop',
-      kind: CalendarKind.event,
-      start: at(3, 10),
-      minutes: 210,
-      tone: CalendarTone.ink,
-      placeKey: 'office',
-      sourceKey: 'google_work',
-    ),
-    CalendarEntry(
-      id: 'c-thu-review',
-      titleKey: 'review_copy',
-      kind: CalendarKind.task,
-      start: at(3, 13, 30),
-      minutes: 60,
-      tone: CalendarTone.sky,
-      projectKey: 'studio',
-      priority: 'P2',
-    ),
-    CalendarEntry(
-      id: 'c-thu-prep',
-      titleKey: 'prep_brief',
-      kind: CalendarKind.focus,
-      start: at(3, 14, 30),
-      minutes: 90,
-      tone: CalendarTone.yellow,
-    ),
-    CalendarEntry(
-      id: 'c-thu-sync',
-      titleKey: 'sync_jonah',
-      kind: CalendarKind.event,
-      start: at(3, 16, 30),
-      minutes: 30,
-      tone: CalendarTone.purple,
-      placeKey: 'zoom',
-      sourceKey: 'google_work',
-    ),
-    CalendarEntry(
-      id: 'c-thu-invoice',
-      titleKey: 'send_invoice',
-      kind: CalendarKind.task,
-      start: at(3, 17),
-      minutes: 30,
-      tone: CalendarTone.orange,
-      projectKey: 'studio',
-      priority: 'P1',
-    ),
-
-    // 周五
-    CalendarEntry(
-      id: 'c-fri-standup',
-      titleKey: 'standup',
-      kind: CalendarKind.event,
-      start: at(4, 9),
-      minutes: 30,
-      tone: CalendarTone.sky,
-      placeKey: 'zoom',
-      sourceKey: 'google_work',
-    ),
-    CalendarEntry(
-      id: 'c-fri-1on1',
-      titleKey: 'one_on_one_riley',
-      kind: CalendarKind.event,
-      start: at(4, 10),
-      minutes: 30,
-      tone: CalendarTone.purple,
-      placeKey: 'office',
-      sourceKey: 'google_work',
-    ),
-    CalendarEntry(
-      id: 'c-fri-review',
-      titleKey: 'weekly_review',
-      kind: CalendarKind.event,
-      start: at(4, 11),
-      minutes: 60,
-      tone: CalendarTone.sky,
-      placeKey: 'zoom',
-      sourceKey: 'google_work',
-    ),
-    CalendarEntry(
-      id: 'c-fri-admin',
-      titleKey: 'focus_admin',
-      kind: CalendarKind.focus,
-      start: at(4, 14),
-      minutes: 60,
-      tone: CalendarTone.yellow,
-    ),
-  ];
-}
-
-/// E05 的待安排任务（还没落到时间轴上的）。
-List<CalendarEntry> calendarSampleBacklog(DateTime now) {
-  final DateTime today = dayOnly(now);
-  return <CalendarEntry>[
-    CalendarEntry(
-      id: 'b-landlord',
-      titleKey: 'call_landlord',
-      kind: CalendarKind.task,
-      start: today,
-      minutes: 10,
-      tone: CalendarTone.orange,
-    ),
-    CalendarEntry(
-      id: 'b-vet',
-      titleKey: 'book_vet',
-      kind: CalendarKind.task,
-      start: today,
-      minutes: 15,
-      tone: CalendarTone.green,
-    ),
-    CalendarEntry(
-      id: 'b-filters',
-      titleKey: 'buy_filters',
-      kind: CalendarKind.task,
-      start: today,
-      minutes: 5,
-      tone: CalendarTone.sky,
-    ),
-  ];
-}
-
-/// E06 的「本周前三」。
-List<String> calendarWeekGoals() => const <String>[
-  'ship_brief',
-  'finish_copy',
-  'run_three',
-];
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Store
@@ -558,26 +180,20 @@ class WeekPlan {
   /// 最重那天能挪走的任务（未完成的任务块）。
   final List<CalendarEntry> movableTasks;
 
-  bool get balanced => heaviest == null || movableTasks.isEmpty;
+  /// 最重的一天不超过「通常负载 + 1 小时」就算平衡。
+  bool get balanced =>
+      heaviest == null || heaviest!.minutes <= usualMinutes + 60;
 }
 
 class CalendarStore extends ChangeNotifier {
   CalendarStore({
-    List<CalendarEntry>? entries,
-    List<CalendarEntry>? backlog,
     DateTime Function()? clock,
     this.firstHour = 8,
     this.lastHour = 21,
   }) : _clock = clock ?? DateTime.now {
     final DateTime now = _clock();
-    _entries = entries ?? calendarSampleEntries(now);
-    _backlog = backlog ?? calendarSampleBacklog(now);
     _focus = dayOnly(now);
     _lastMinute = _minuteIndex(now);
-    // 真机（没有注入时钟）每秒读一次手机时间，跨过分钟边界就通知一次。
-    // 这样 E01 / E02 的红色「现在」线和时刻胶囊会自己跟着时间走，
-    // 不需要手动刷新，也不会每秒重建整页。测试注入固定时钟时不启动 Timer，
-    // 避免干扰 fake async；需要模拟时间流逝就手动调 [refreshNow]。
     if (clock == null) {
       _clockTimer = Timer.periodic(
         const Duration(seconds: 1),
@@ -589,6 +205,8 @@ class CalendarStore extends ChangeNotifier {
   final DateTime Function() _clock;
   Timer? _clockTimer;
   int _lastMinute = -1;
+  TaskStore? _tasks;
+  bool _disposed = false;
 
   /// 只精确到分钟：红线一分钟走 64/60 ≈ 1.07px，分钟级刷新已经足够平滑。
   static int _minuteIndex(DateTime d) =>
@@ -598,26 +216,36 @@ class CalendarStore extends ChangeNotifier {
   final int firstHour;
   final int lastHour;
 
-  late List<CalendarEntry> _entries;
-  late List<CalendarEntry> _backlog;
   late DateTime _focus;
   CalendarView _view = CalendarView.day;
 
   /// 提醒过「已锁定本周」的周（周一日期），避免重复提示。
   bool _weekLocked = false;
 
-  /// 当前时间。每次都读手机时钟（默认 `DateTime.now`），不是启动时缓存的那一刻；
-  /// 页面重建由 [refreshNow] 驱动，所以红线显示的时间永远与状态栏一致。
+  bool get loading => _tasks?.loading ?? false;
+  bool get loaded => _tasks?.loaded ?? false;
+  String? get error => _tasks?.error;
   DateTime get now => _clock();
   DateTime get today => dayOnly(now);
   DateTime get focusDate => _focus;
   CalendarView get view => _view;
-  List<CalendarEntry> get entries => List<CalendarEntry>.unmodifiable(_entries);
-  List<CalendarEntry> get backlog => List<CalendarEntry>.unmodifiable(_backlog);
   bool get weekLocked => _weekLocked;
 
-  /// 让所有依赖「现在」的 UI 重算：真机由内部心跳每分钟自动调用，
-  /// 测试里注入可变时钟后手动调它就能模拟时间流逝。
+  /// 页面拿到 [TaskStore] 后调用；日历不自己发请求，完全复用任务仓。
+  void attach(TaskStore? store) {
+    if (identical(_tasks, store)) return;
+    _tasks?.removeListener(_onTasksChanged);
+    _tasks = store;
+    store?.addListener(_onTasksChanged);
+    if (store != null && !store.loaded) unawaited(store.load());
+    if (!_disposed) notifyListeners();
+  }
+
+  void _onTasksChanged() {
+    if (!_disposed) notifyListeners();
+  }
+
+  /// 让所有依赖「现在」的 UI 重算：真机由内部心跳每分钟自动调用。
   void refreshNow() {
     final int minute = _minuteIndex(_clock());
     if (minute == _lastMinute) return;
@@ -627,39 +255,70 @@ class CalendarStore extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _tasks?.removeListener(_onTasksChanged);
     _clockTimer?.cancel();
     _clockTimer = null;
     super.dispose();
   }
 
+  List<TaskData> get _source => _tasks?.tasks ?? const <TaskData>[];
+
+  List<CalendarEntry> get entries => <CalendarEntry>[
+    for (final TaskData task in _source)
+      if (task.scheduledOn != null) _entryFromTask(task),
+  ];
+
+  /// 待安排 = 未完成、没有日期的任务。
+  List<CalendarEntry> get backlog => <CalendarEntry>[
+    for (final TaskData task in _source)
+      if (!task.done && task.scheduledOn == null) _backlogEntry(task),
+  ];
+
   CalendarEntry? byId(String id) {
-    for (final CalendarEntry e in _entries) {
-      if (e.id == id) return e;
-    }
-    for (final CalendarEntry e in _backlog) {
-      if (e.id == id) return e;
-    }
-    return null;
+    final TaskData? task = _tasks?.taskById(id);
+    if (task == null) return null;
+    return task.scheduledOn == null
+        ? _backlogEntry(task)
+        : _entryFromTask(task);
   }
 
-  /// 某天的块，按开始时间排序。
+  /// 某天带具体时间的块，按开始时间排序。
   List<CalendarEntry> entriesOn(DateTime day) {
-    final List<CalendarEntry> list =
-        _entries.where((CalendarEntry e) => isSameDay(e.start, day)).toList()
-          ..sort(
-            (CalendarEntry a, CalendarEntry b) => a.start.compareTo(b.start),
-          );
+    final List<CalendarEntry> list = <CalendarEntry>[
+      for (final TaskData task in _source)
+        if (task.scheduledOn != null &&
+            task.scheduledAt != null &&
+            isSameDay(task.scheduledOn!, day))
+          _entryFromTask(task),
+    ]..sort((CalendarEntry a, CalendarEntry b) => a.start.compareTo(b.start));
     return list;
   }
 
-  int countOn(DateTime day, CalendarKind kind) => _entries
-      .where((CalendarEntry e) => isSameDay(e.start, day) && e.kind == kind)
-      .length;
+  /// 某天只有日期、没有时间的任务。
+  List<CalendarEntry> allDayOn(DateTime day) {
+    final List<CalendarEntry> list = <CalendarEntry>[
+      for (final TaskData task in _source)
+        if (task.scheduledOn != null &&
+            task.scheduledAt == null &&
+            isSameDay(task.scheduledOn!, day))
+          _entryFromTask(task),
+    ]..sort((CalendarEntry a, CalendarEntry b) => a.title.compareTo(b.title));
+    return list;
+  }
+
+  /// 某天的全部块：全天任务在前，带时间的按时间排序。
+  List<CalendarEntry> dayEntries(DateTime day) => <CalendarEntry>[
+    ...allDayOn(day),
+    ...entriesOn(day),
+  ];
+
+  int countOn(DateTime day) => dayEntries(day).length;
 
   /// 周条 / 月网格上的小圆点：当天出现的来源色，最多三个。
   List<CalendarTone> tonesOn(DateTime day, {int limit = 3}) {
     final List<CalendarTone> tones = <CalendarTone>[];
-    for (final CalendarEntry e in entriesOn(day)) {
+    for (final CalendarEntry e in dayEntries(day)) {
       if (!tones.contains(e.tone)) tones.add(e.tone);
       if (tones.length >= limit) break;
     }
@@ -683,9 +342,6 @@ class CalendarStore extends ChangeNotifier {
   }
 
   /// 前后翻页：日 ±1 天、周 ±7 天、月 ±1 月。
-  ///
-  /// 翻完把焦点落在「同一个月内尽量同一天」上；跨月时 [addMonths] 会把
-  /// 31 号收成月末，不会跳到下下个月。
   void shift(int direction) {
     switch (_view) {
       case CalendarView.day:
@@ -708,23 +364,23 @@ class CalendarStore extends ChangeNotifier {
     return true;
   }
 
-  /// 把待安排的任务放到 `start`（会从 backlog 移进时间轴）。
-  bool scheduleAt(String id, DateTime start) {
-    final int index = _backlog.indexWhere((CalendarEntry e) => e.id == id);
-    if (index < 0) return false;
-    final CalendarEntry entry = _backlog[index];
-    if (!slotFree(start, entry.minutes)) return false;
-    _backlog = <CalendarEntry>[..._backlog]..removeAt(index);
-    _entries = <CalendarEntry>[..._entries, entry.copyWith(start: start)]
-      ..sort((CalendarEntry a, CalendarEntry b) => a.start.compareTo(b.start));
-    notifyListeners();
+  /// 把待安排的任务放到 `start`：写回日期与时间。
+  Future<bool> scheduleAt(String id, DateTime start) async {
+    final TaskStore? store = _tasks;
+    final TaskData? task = store?.taskById(id);
+    if (store == null || task == null || task.scheduledOn != null) return false;
+    if (!slotFree(start, task.durationMinutes ?? 30)) return false;
+    await store.updateTask(id, <String, dynamic>{
+      'scheduled_on': formatApiDate(start),
+      'scheduled_time': formatApiTime(TimeOfDay.fromDateTime(start)),
+    });
     return true;
   }
 
-  /// 点一下就排：找当天第一个放得下的空闲整点（给不方便拖拽的场景兜底）。
-  /// 返回排到的时间，没位置时返回 null。
-  DateTime? scheduleNextFree(String id) {
-    if (!_backlog.any((CalendarEntry e) => e.id == id)) return null;
+  /// 点一下就排：找当天第一个放得下的空闲整点。
+  Future<DateTime?> scheduleNextFree(String id) async {
+    final TaskData? task = _tasks?.taskById(id);
+    if (task == null || task.scheduledOn != null) return null;
     for (int hour = firstHour; hour < lastHour; hour++) {
       final DateTime slot = DateTime(
         _focus.year,
@@ -733,90 +389,74 @@ class CalendarStore extends ChangeNotifier {
         hour,
       );
       if (slot.isBefore(now)) continue;
-      if (scheduleAt(id, slot)) return slot;
+      if (await scheduleAt(id, slot)) return slot;
     }
     return null;
   }
 
-  /// 时间轴上已有的块改时间。
-  bool moveEntry(String id, DateTime start) {
-    final int index = _entries.indexWhere((CalendarEntry e) => e.id == id);
-    if (index < 0) return false;
-    final CalendarEntry entry = _entries[index];
-    if (!slotFree(start, entry.minutes, ignoreId: id)) return false;
-    _entries = <CalendarEntry>[..._entries]
-      ..[index] = entry.copyWith(start: start)
-      ..sort((CalendarEntry a, CalendarEntry b) => a.start.compareTo(b.start));
-    notifyListeners();
+  /// 时间轴上已有的块改时间：全天任务只换日期，带时间的任务换日期 + 时刻。
+  Future<bool> moveEntry(String id, DateTime start) async {
+    final TaskStore? store = _tasks;
+    final TaskData? task = store?.taskById(id);
+    if (store == null || task == null || task.scheduledOn == null) return false;
+    final bool allDay = task.scheduledAt == null;
+    if (!allDay && !slotFree(start, task.durationMinutes ?? 30, ignoreId: id)) {
+      return false;
+    }
+    await store.updateTask(id, <String, dynamic>{
+      'scheduled_on': formatApiDate(start),
+      if (!allDay)
+        'scheduled_time': formatApiTime(TimeOfDay.fromDateTime(start)),
+    });
     return true;
   }
 
-  void toggleTask(String id) {
-    _entries = <CalendarEntry>[
-      for (final CalendarEntry e in _entries)
-        if (e.id == id && e.kind == CalendarKind.task)
-          e.copyWith(done: !e.done)
-        else
-          e,
-    ];
-    notifyListeners();
+  Future<void> toggleTask(String id) async {
+    final TaskStore? store = _tasks;
+    final TaskData? task = store?.taskById(id);
+    if (store == null || task == null) return;
+    await store.setDone(id, !task.done);
   }
 
-  void toggleReminder(String id) {
-    _entries = <CalendarEntry>[
-      for (final CalendarEntry e in _entries)
-        if (e.id == id) e.copyWith(reminder: !e.reminder) else e,
+  /// E06 的「本周前三」：优先取高亮任务，不足三条用优先级最高的未完成任务补齐。
+  List<CalendarEntry> weekGoals() {
+    final DateTime start = weekStart(_focus);
+    final DateTime end = addDays(start, 6);
+    final List<CalendarEntry> candidates = <CalendarEntry>[
+      for (final TaskData task in _source)
+        if (!task.done &&
+            task.scheduledOn != null &&
+            !task.scheduledOn!.isBefore(start) &&
+            !task.scheduledOn!.isAfter(end))
+          _entryFromTask(task),
     ];
-    notifyListeners();
-  }
-
-  void togglePrep(String entryId, String prepKey) {
-    _entries = <CalendarEntry>[
-      for (final CalendarEntry e in _entries)
-        if (e.id == entryId)
-          e.copyWith(
-            prep: <PrepTask>[
-              for (final PrepTask p in e.prep)
-                if (p.key == prepKey) p.copyWith(done: !p.done) else p,
-            ],
-          )
-        else
-          e,
-    ];
-    notifyListeners();
-  }
-
-  void updateEntry(String id, {String? titleKey, int? minutes}) {
-    _entries = <CalendarEntry>[
-      for (final CalendarEntry e in _entries)
-        if (e.id == id) e.copyWith(titleKey: titleKey, minutes: minutes) else e,
-    ];
-    notifyListeners();
-  }
-
-  void deleteEntry(String id) {
-    _entries = <CalendarEntry>[
-      for (final CalendarEntry e in _entries)
-        if (e.id != id) e,
-    ];
-    notifyListeners();
+    final List<CalendarEntry> highlighted = candidates
+        .where((CalendarEntry e) => e.isHighlighted)
+        .toList();
+    final List<CalendarEntry> rest =
+        candidates.where((CalendarEntry e) => !e.isHighlighted).toList()
+          ..sort((CalendarEntry a, CalendarEntry b) {
+            final int byPriority = a.priorityValue.compareTo(b.priorityValue);
+            return byPriority != 0 ? byPriority : a.start.compareTo(b.start);
+          });
+    return <CalendarEntry>[...highlighted, ...rest].take(3).toList();
   }
 
   // ── E06 规划下周 ──────────────────────────────────────────────────────────
 
-  /// 本周（周一到周五）的负载：日程、专注、任务都算，因为任务也要占时间。
-  ///
-  /// 任务一起算，`Fix` 挪走两条任务后最重那天的柱子才会真的降下来。
+  /// 本周（周一到周五）的负载：任务时长一起算，Fix 挪走后柱子会真的降下来。
   WeekPlan planWeek() {
     final List<DateTime> week = weekDays(_focus);
     final List<DayLoad> loads = <DayLoad>[];
     for (final DateTime day in week.take(5)) {
-      final int minutes = entriesOn(day)
+      final int minutes = dayEntries(day)
           .fold<int>(0, (int sum, CalendarEntry e) => sum + e.minutes);
       loads.add(DayLoad(date: day, minutes: minutes));
     }
     final int total = loads.fold<int>(0, (int s, DayLoad l) => s + l.minutes);
-    final int usual = ((total / 5) / 30).round() * 30;
+    // 只排了半小时站会的一周，平均值会低到 0.5h，任何任务都显得「偏重」；
+    // 用一个 4 小时的日常基准兜底，和设计稿「通常每天 4 小时」的口径一致。
+    final int usual = math.max(240, ((total / 5) / 30).round() * 30);
 
     DayLoad? heaviest;
     for (final DayLoad l in loads) {
@@ -825,21 +465,27 @@ class CalendarStore extends ChangeNotifier {
 
     List<CalendarEntry> movable = <CalendarEntry>[];
     DateTime? target;
-    // 超过「通常每天 + 1 小时」才算偏重。留这 1 小时浮动是必要的：任务只是
-    // 被挪走、总量没变，如果门槛贴得太近，Fix 完会立刻指向下一天，用户点几次
-    // 就一直在两三天之间来回搬。
+    // 超过「通常每天 + 1 小时」才算偏重，避免 Fix 完立刻指向下一天。
     const int slackMinutes = 60;
     if (heaviest != null && heaviest.minutes > usual + slackMinutes) {
-      movable = entriesOn(heaviest.date)
-          .where((CalendarEntry e) => e.kind == CalendarKind.task && !e.done)
-          .toList();
+      movable =
+          dayEntries(heaviest.date).where((CalendarEntry e) => !e.done).toList()
+            // 先挪最长的任务：用最少的改动把峰值压下来。
+            ..sort(
+              (CalendarEntry a, CalendarEntry b) =>
+                  b.minutes.compareTo(a.minutes),
+            );
       if (movable.isNotEmpty) {
-        // 挪到前一天；周一最重就挪到周二，避免落到上周日。
-        final int idx = week.indexWhere(
-          (DateTime d) => isSameDay(d, heaviest!.date),
-        );
-        final DateTime candidate = addDays(heaviest.date, idx == 0 ? 1 : -1);
-        if (candidate.weekday <= DateTime.friday) target = candidate;
+        // 挪去这一周里最空的工作日，而不是固定的前一天：
+        // 前一天可能已经快满了，挪过去只是把「偏重」换一天。
+        DayLoad? lightest;
+        for (final DayLoad load in loads) {
+          if (isSameDay(load.date, heaviest.date)) continue;
+          if (lightest == null || load.minutes < lightest.minutes) {
+            lightest = load;
+          }
+        }
+        target = lightest?.date;
       }
     }
 
@@ -853,16 +499,20 @@ class CalendarStore extends ChangeNotifier {
     );
   }
 
-  /// E06 的 `Fix`：把最重那天的 2 个任务挪到相邻的工作日，时间不变。
+  /// E06 的 `Fix`：把最重那天的 2 个任务挪到相邻工作日。
   ///
-  /// 目标日那个时刻若已被占用，就往后找半小时的空位；找不到就留在原地，
+  /// 带时间的任务保留原时刻，目标时刻被占用就往后找半小时；全天任务只换日期。
   /// 返回实际挪走的条数（0 表示没动）。
-  int applyPlanFix() {
+  Future<int> applyPlanFix() async {
     final WeekPlan plan = planWeek();
     final DateTime? target = plan.fixTarget;
     if (target == null) return 0;
     int moved = 0;
     for (final CalendarEntry task in plan.movableTasks.take(2)) {
+      if (task.allDay) {
+        if (await moveEntry(task.id, dayOnly(target))) moved++;
+        continue;
+      }
       DateTime slot = DateTime(
         target.year,
         target.month,
@@ -871,22 +521,76 @@ class CalendarStore extends ChangeNotifier {
         task.start.minute,
       );
       for (int attempt = 0; attempt < 12; attempt++) {
-        if (slotFree(slot, task.minutes, ignoreId: task.id)) {
-          moveEntry(task.id, slot);
-          moved++;
-          break;
+        if (!slotFree(slot, task.minutes, ignoreId: task.id)) {
+          slot = slot.add(const Duration(minutes: 30));
+          continue;
         }
-        slot = slot.add(const Duration(minutes: 30));
+        if (await moveEntry(task.id, slot)) moved++;
+        break;
       }
     }
     return moved;
   }
 
   /// E06 的 `Lock in the week`：先补上 Fix（如果还没做），再记一笔已锁定。
-  int lockInWeek() {
-    final int moved = planWeek().balanced ? 0 : applyPlanFix();
+  Future<int> lockInWeek() async {
+    final int moved = planWeek().balanced ? 0 : await applyPlanFix();
     _weekLocked = true;
     notifyListeners();
     return moved;
   }
+
+  CalendarEntry _entryFromTask(TaskData task) {
+    final DateTime day = task.scheduledOn!;
+    final TimeOfDay? time = task.scheduledAt;
+    final bool allDay = time == null;
+    return CalendarEntry(
+      id: task.id,
+      title: task.title,
+      start: DateTime(
+        day.year,
+        day.month,
+        day.day,
+        time?.hour ?? 0,
+        time?.minute ?? 0,
+      ),
+      minutes: task.durationMinutes ?? 30,
+      allDay: allDay,
+      tone: _toneFor(task),
+      projectKey: task.projectName,
+      priority: 'P${task.priority.clamp(1, 4)}',
+      priorityValue: task.priority,
+      done: task.done,
+      reminder: task.reminder != 'none',
+      isHighlighted: task.isHighlighted,
+    );
+  }
+
+  CalendarEntry _backlogEntry(TaskData task) => CalendarEntry(
+    id: task.id,
+    title: task.title,
+    start: today,
+    minutes: task.durationMinutes ?? 30,
+    allDay: true,
+    tone: _toneFor(task),
+    projectKey: task.projectName,
+    priority: 'P${task.priority.clamp(1, 4)}',
+    priorityValue: task.priority,
+    done: task.done,
+    reminder: task.reminder != 'none',
+    isHighlighted: task.isHighlighted,
+  );
+
+  static CalendarTone _toneFor(TaskData task) => switch (task.projectColor) {
+    'red' || 'orange' || 'pink' => CalendarTone.orange,
+    'purple' || 'indigo' => CalendarTone.purple,
+    'green' || 'teal' => CalendarTone.green,
+    'blue' => CalendarTone.sky,
+    _ => switch (task.priority) {
+      1 => CalendarTone.orange,
+      2 => CalendarTone.purple,
+      3 => CalendarTone.sky,
+      _ => CalendarTone.ink,
+    },
+  };
 }

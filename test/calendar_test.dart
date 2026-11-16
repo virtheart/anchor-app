@@ -1,42 +1,51 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/task_api.dart';
+import 'package:anchor_app/core/task_scope.dart';
+import 'package:anchor_app/core/task_store.dart';
 import 'package:anchor_app/features/calendar/calendar_data.dart';
 import 'package:anchor_app/features/calendar/calendar_page.dart';
 import 'package:anchor_app/features/calendar/widgets/calendar_header.dart';
 import 'package:anchor_app/features/calendar/widgets/calendar_metrics.dart';
 import 'package:anchor_app/features/calendar/widgets/day_timeline.dart';
 import 'package:anchor_app/features/calendar/widgets/month_board.dart';
+import 'package:anchor_app/features/capture/task_detail_page.dart';
 
 /// E · Calendar 的验收用例。
 ///
-/// 分两段：前半段是纯日期数学（跨月、跨年、闰年、周一为一周起点），
-/// 后半段是界面与流程（三视图、详情、待安排拖拽、规划一周）。
+/// 日历只认真实任务：每个用例先装一份 [TaskStore]，再断言视图与写回。
 /// 时间一律注入固定时钟 `2026-11-16 11:15`（周一），不依赖跑测试的当天。
 
+final DateTime _now = DateTime(2026, 11, 16, 11, 15);
+
 Widget _app(
+  TaskStore tasks,
   Widget home, {
   Locale locale = const Locale('en'),
   Brightness brightness = Brightness.light,
-}) => MaterialApp(
-  locale: locale,
-  supportedLocales: const <Locale>[Locale('en'), Locale('zh')],
-  localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
-    GlobalMaterialLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-  ],
-  theme: brightness == Brightness.dark ? AppTheme.dark : AppTheme.light,
-  home: home,
+}) => TaskStoreScope(
+  store: tasks,
+  child: MaterialApp(
+    locale: locale,
+    supportedLocales: const <Locale>[Locale('en'), Locale('zh')],
+    localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+      GlobalMaterialLocalizations.delegate,
+      GlobalWidgetsLocalizations.delegate,
+      GlobalCupertinoLocalizations.delegate,
+    ],
+    theme: brightness == Brightness.dark ? AppTheme.dark : AppTheme.light,
+    home: home,
+  ),
 );
 
-Future<void> _pump(
+Future<TaskStore> _pump(
   WidgetTester tester,
   Widget home, {
+  List<TaskData>? tasks,
   Locale locale = const Locale('en'),
   Size size = const Size(402, 874),
   Brightness brightness = Brightness.light,
@@ -44,33 +53,267 @@ Future<void> _pump(
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+
+  final _FakeTaskApi api = _FakeTaskApi(tasks: tasks ?? _baseTasks());
+  final TaskStore store = TaskStore(api, clock: () => _now);
+  addTearDown(store.dispose);
+  await store.load();
+
   // 真实 App 里 Tab 页外面还有 shell 的 Scaffold，SnackBar 要有 Scaffold
   // 才能落地，所以测试也照这个层级包一层（不能直接拿 CalendarPage 当 home）。
   await tester.pumpWidget(
-    _app(Scaffold(body: home), locale: locale, brightness: brightness),
+    _app(
+      store,
+      Scaffold(body: home),
+      locale: locale,
+      brightness: brightness,
+    ),
   );
   await tester.pumpAndSettle();
+  return store;
 }
 
-final DateTime _now = DateTime(2026, 11, 16, 11, 15);
+CalendarStore _calendar() {
+  final CalendarStore store = CalendarStore(clock: () => _now);
+  addTearDown(store.dispose);
+  return store;
+}
 
-CalendarStore _store() => CalendarStore(clock: () => _now);
+TaskData _task(
+  String id, {
+  required String title,
+  DateTime? scheduledOn,
+  String? scheduledTime,
+  int durationMinutes = 30,
+  int priority = 3,
+  bool done = false,
+  bool highlighted = false,
+  String? projectId,
+  String? projectName,
+}) => TaskData(
+  id: id,
+  title: title,
+  description: '',
+  projectId: projectId,
+  projectName: projectName,
+  priority: priority,
+  done: done,
+  triaged: true,
+  todayGroup: 'later',
+  isHighlighted: highlighted,
+  scheduledOn: scheduledOn,
+  scheduledTime: scheduledTime,
+  durationMinutes: durationMinutes,
+  reminder: 'ten_minutes_before',
+  remindAtPlace: false,
+  repeatKind: 'never',
+  repeatWeekdays: const <int>[],
+  repeatEnd: 'never',
+  labels: const <String>[],
+  position: 0,
+  subtasks: const <SubtaskData>[],
+);
+
+DateTime _day(int day) => DateTime(2026, 11, day);
+
+/// 一周的真实任务：工作日各一条站会、周一一条全天任务、
+/// 周四故意堆到 8 小时，用来验证 E06 的负载与 Fix。
+List<TaskData> _baseTasks() => <TaskData>[
+  _task(
+    'mon-standup',
+    title: 'Standup',
+    scheduledOn: _day(16),
+    scheduledTime: '09:00',
+    projectId: 'p1',
+    projectName: 'Studio',
+  ),
+  _task(
+    'mon-lunch',
+    title: 'Lunch with Sam',
+    scheduledOn: _day(16),
+    scheduledTime: '12:00',
+    durationMinutes: 60,
+    projectId: 'p1',
+    projectName: 'Studio',
+  ),
+  _task(
+    'mon-focus',
+    title: 'Focus: homepage copy',
+    scheduledOn: _day(16),
+    scheduledTime: '13:00',
+    durationMinutes: 60,
+    priority: 1,
+    projectId: 'p1',
+    projectName: 'Studio',
+  ),
+  _task(
+    'mon-recap',
+    title: 'Send recap',
+    scheduledOn: _day(16),
+    durationMinutes: 30,
+    projectId: 'p1',
+    projectName: 'Studio',
+  ),
+  _task(
+    'tue-standup',
+    title: 'Standup',
+    scheduledOn: _day(17),
+    scheduledTime: '09:00',
+    projectId: 'p1',
+    projectName: 'Studio',
+  ),
+  _task(
+    'wed-standup',
+    title: 'Standup',
+    scheduledOn: _day(18),
+    scheduledTime: '09:00',
+    projectId: 'p1',
+    projectName: 'Studio',
+  ),
+  _task(
+    'wed-review',
+    title: 'Design review',
+    scheduledOn: _day(18),
+    scheduledTime: '10:00',
+    durationMinutes: 60,
+    priority: 1,
+    highlighted: true,
+    projectId: 'p1',
+    projectName: 'Studio',
+  ),
+  _task(
+    'thu-standup',
+    title: 'Standup',
+    scheduledOn: _day(19),
+    scheduledTime: '09:00',
+    projectId: 'p1',
+    projectName: 'Studio',
+  ),
+  _task(
+    'thu-review',
+    title: 'Review launch brief',
+    scheduledOn: _day(19),
+    scheduledTime: '09:30',
+    durationMinutes: 120,
+    projectId: 'p1',
+    projectName: 'Studio',
+  ),
+  _task(
+    'thu-client',
+    title: 'Client call',
+    scheduledOn: _day(19),
+    scheduledTime: '12:00',
+    durationMinutes: 90,
+    projectId: 'p1',
+    projectName: 'Studio',
+  ),
+  _task(
+    'thu-brief',
+    title: 'Write Q4 brief',
+    scheduledOn: _day(19),
+    scheduledTime: '14:00',
+    durationMinutes: 120,
+    projectId: 'p1',
+    projectName: 'Studio',
+  ),
+  _task(
+    'thu-retro',
+    title: 'Retro',
+    scheduledOn: _day(19),
+    scheduledTime: '16:00',
+    durationMinutes: 120,
+    projectId: 'p1',
+    projectName: 'Studio',
+  ),
+  _task(
+    'fri-standup',
+    title: 'Standup',
+    scheduledOn: _day(20),
+    scheduledTime: '09:00',
+    projectId: 'p1',
+    projectName: 'Studio',
+  ),
+  _task('backlog-landlord', title: 'Call landlord'),
+  _task('backlog-vet', title: 'Book vet'),
+];
+
+class _FakeTaskApi implements TaskApi {
+  _FakeTaskApi({required List<TaskData> tasks})
+    : tasks = List<TaskData>.of(tasks);
+
+  final List<TaskData> tasks;
+
+  @override
+  Future<List<ProjectData>> listProjects() async => <ProjectData>[
+    const ProjectData(
+      id: 'p1',
+      name: 'Studio',
+      icon: 'hash',
+      color: 'blue',
+      defaultView: 'list',
+      position: 0,
+      memberCount: 1,
+      taskCount: 14,
+      doneCount: 0,
+      sections: <ProjectSectionData>[],
+    ),
+  ];
+
+  @override
+  Future<List<TaskData>> listTasks() async => List<TaskData>.of(tasks);
+
+  @override
+  Future<TaskData> createTask(Map<String, dynamic> payload) async =>
+      throw UnimplementedError();
+
+  @override
+  Future<TaskData> updateTask(String taskId, Map<String, dynamic> patch) async {
+    final int index = tasks.indexWhere((TaskData t) => t.id == taskId);
+    if (index < 0) throw StateError('unknown task $taskId');
+    final TaskData task = tasks[index];
+    final DateTime? scheduled = patch.containsKey('scheduled_on')
+        ? parseApiDate(patch['scheduled_on'] as String?)
+        : task.scheduledOn;
+    final TaskData updated = task.copyWith(
+      title: patch['title'] as String?,
+      priority: patch['priority'] as int?,
+      done: patch['done'] as bool?,
+      scheduledOn: scheduled,
+      clearSchedule: patch.containsKey('scheduled_on') && scheduled == null,
+      scheduledTime: patch['scheduled_time'] as String?,
+      clearScheduledTime:
+          patch.containsKey('scheduled_time') &&
+          patch['scheduled_time'] == null,
+    );
+    tasks[index] = updated;
+    return updated;
+  }
+
+  @override
+  Future<void> deleteTask(String taskId, {String scope = 'this'}) async {
+    tasks.removeWhere((TaskData t) => t.id == taskId);
+  }
+
+  @override
+  Future<ProjectData> createProject({
+    required String name,
+    String icon = 'hash',
+    String color = 'blue',
+    String defaultView = 'list',
+    DateTime? dueOn,
+  }) async => throw UnimplementedError();
+
+  @override
+  Future<ProjectData> updateProject(
+    String projectId,
+    Map<String, dynamic> patch,
+  ) async => throw UnimplementedError();
+
+  @override
+  Future<void> deleteProject(String projectId) async {}
+}
 
 void main() {
-  // 复制会议链接会走 SystemChannels.platform；测试环境没有平台实现，
-  // 不打桩的话那个 Future 永远不会回来，后面的 SnackBar 就出不来了。
-  setUp(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform, (
-          MethodCall call,
-        ) async => null);
-  });
-
-  tearDown(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform, null);
-  });
-
   // ── 日期数学 ──────────────────────────────────────────────────────────────
   group('日期数学', () {
     test('一周从周一开始，周日归到上一个周一', () {
@@ -117,53 +360,94 @@ void main() {
 
     test('时间差按毫秒算，不看 DST', () {
       expect(
-        minutesBetween(DateTime(2026, 11, 16, 9), DateTime(2026, 11, 16, 10, 30)),
+        minutesBetween(
+          DateTime(2026, 11, 16, 9),
+          DateTime(2026, 11, 16, 10, 30),
+        ),
         90,
       );
     });
   });
 
+  // ── 真实数据映射 ──────────────────────────────────────────────────────────
+  group('真实任务映射', () {
+    test('有时间进时间轴、没时间进全天、没日期进待安排', () async {
+      final _FakeTaskApi api = _FakeTaskApi(tasks: _baseTasks());
+      final TaskStore tasks = TaskStore(api, clock: () => _now);
+      addTearDown(tasks.dispose);
+      await tasks.load();
+      final CalendarStore store = _calendar()..attach(tasks);
+
+      expect(store.entriesOn(_day(16)).first.title, 'Standup');
+      expect(store.allDayOn(_day(16)).single.title, 'Send recap');
+      expect(store.dayEntries(_day(16)).first.title, 'Send recap');
+      expect(store.backlog.map((CalendarEntry e) => e.title), <String>[
+        'Call landlord',
+        'Book vet',
+      ]);
+      expect(store.countOn(_day(16)), 4);
+      expect(store.byId('mon-focus')!.title, 'Focus: homepage copy');
+      expect(store.byId('missing'), isNull);
+    });
+
+    test('完成态写回 TaskStore，日历立刻跟着变', () async {
+      final _FakeTaskApi api = _FakeTaskApi(tasks: _baseTasks());
+      final TaskStore tasks = TaskStore(api, clock: () => _now);
+      addTearDown(tasks.dispose);
+      await tasks.load();
+      final CalendarStore store = _calendar()..attach(tasks);
+
+      await store.toggleTask('mon-focus');
+
+      expect(tasks.taskById('mon-focus')!.done, isTrue);
+      expect(store.byId('mon-focus')!.done, isTrue);
+    });
+  });
+
   // ── E01 日视图 ────────────────────────────────────────────────────────────
   group('E01 日视图', () {
-    testWidgets('标题、周条七天、今天选中、事件块都在', (WidgetTester tester) async {
-      final CalendarStore store = _store();
-      await _pump(tester, CalendarPage(store: store));
+    testWidgets('标题、周条七天、真实任务块与全天条', (WidgetTester tester) async {
+      await _pump(tester, CalendarPage(store: _calendar()));
 
       expect(find.text('November'), findsOneWidget);
       expect(find.byType(CalendarWeekStrip), findsOneWidget);
-      expect(
-        find.byKey(const Key('calendar_day_2026_11_16')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('calendar_day_2026_11_16')), findsOneWidget);
       expect(find.byKey(const Key('calendar_day_2026_11_22')), findsOneWidget);
-
-      // 周一那块深度工作的专注块与两条任务
-      expect(
-        find.byKey(const Key('calendar_entry_c-mon-deep')),
-        findsOneWidget,
-      );
-      expect(
-        find.text('Deep work: Q4 launch brief'),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('calendar_entry_mon-focus')), findsOneWidget);
+      expect(find.text('Focus: homepage copy'), findsOneWidget);
       expect(find.text('Standup'), findsOneWidget);
+      expect(
+        find.byKey(const Key('calendar_all_day_mon-recap')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('点任务块勾选，再点取消', (WidgetTester tester) async {
-      final CalendarStore store = _store();
-      await _pump(tester, CalendarPage(store: store));
+      final CalendarStore store = _calendar();
+      final TaskStore tasks = await _pump(tester, CalendarPage(store: store));
 
-      await tester.tap(find.byKey(const Key('calendar_entry_c-mon-review')));
+      await tester.tap(find.byKey(const Key('calendar_entry_mon-focus')));
       await tester.pumpAndSettle();
-      expect(store.byId('c-mon-review')!.done, isTrue);
+      expect(tasks.taskById('mon-focus')!.done, isTrue);
+      expect(store.byId('mon-focus')!.done, isTrue);
 
-      await tester.tap(find.byKey(const Key('calendar_entry_c-mon-review')));
+      await tester.tap(find.byKey(const Key('calendar_entry_mon-focus')));
       await tester.pumpAndSettle();
-      expect(store.byId('c-mon-review')!.done, isFalse);
+      expect(tasks.taskById('mon-focus')!.done, isFalse);
+    });
+
+    testWidgets('长按任务块打开真实任务详情', (WidgetTester tester) async {
+      await _pump(tester, CalendarPage(store: _calendar()));
+
+      await tester.longPress(find.byKey(const Key('calendar_entry_mon-focus')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TaskDetailPage), findsOneWidget);
+      expect(find.text('Focus: homepage copy'), findsWidgets);
     });
 
     testWidgets('点周条换天，标题仍是月份', (WidgetTester tester) async {
-      final CalendarStore store = _store();
+      final CalendarStore store = _calendar();
       await _pump(tester, CalendarPage(store: store));
 
       await tester.tap(find.byKey(const Key('calendar_day_2026_11_18')));
@@ -173,22 +457,16 @@ void main() {
     });
 
     testWidgets('左右滑动按天翻页', (WidgetTester tester) async {
-      final CalendarStore store = _store();
+      final CalendarStore store = _calendar();
       await _pump(tester, CalendarPage(store: store));
 
-      await tester.fling(
-        find.byType(DayTimeline),
-        const Offset(-300, 0),
-        800,
-      );
+      await tester.fling(find.byType(DayTimeline), const Offset(-300, 0), 800);
       await tester.pumpAndSettle();
       expect(store.focusDate, DateTime(2026, 11, 17));
     });
   });
 
-  // ── 视图切换与 E02 / E03 ──────────────────────────────────────────────────
   // ── 实时「现在」指示线 ────────────────────────────────────────────────────
-  // 用户要求：红色杠必须跟着手机当前时间走，不固定在启动那一刻、也不用手动刷新。
   group('实时「现在」指示线', () {
     test('分钟级心跳：同一分钟不重建，跨分钟只通知一次', () {
       DateTime fake = DateTime(2026, 11, 16, 9, 0);
@@ -275,7 +553,7 @@ void main() {
 
   group('E02 / E03', () {
     testWidgets('菜单切到周视图：分段控件出现、标题变周范围', (WidgetTester tester) async {
-      final CalendarStore store = _store();
+      final CalendarStore store = _calendar();
       await _pump(tester, CalendarPage(store: store));
 
       await tester.tap(find.text('November'));
@@ -286,21 +564,24 @@ void main() {
       expect(store.view, CalendarView.week);
       expect(find.byType(CalendarViewSwitch), findsOneWidget);
       expect(find.text('Nov 16 - 22'), findsOneWidget);
-      // 周视图用 10/600 的窄块，Focus 是专注块
-      expect(find.text('Focus: launch brief'), findsOneWidget);
 
-      // 五个工作日都有 9:00 的站会：纵向位置必须一致（每列各按当天 8:00 起算），
-      // 早先 origin 固定成周一，周二以后的块会被算到隔天、跑到可视区外。
+      // 五个工作日都有 9:00 的站会：纵向位置必须一致（每列各按当天 8:00 起算）。
       final Finder standups = find.text('Standup');
       expect(standups, findsNWidgets(5));
       final Set<double> tops = <double>{
         for (int i = 0; i < 5; i++) tester.getTopLeft(standups.at(i)).dy,
       };
       expect(tops.length, 1, reason: '五天站会都该落在 9:00 那条线上');
+
+      // 只有日期没有时间的任务进入周视图顶部的「全天」行。
+      expect(
+        find.byKey(const Key('calendar_week_all_day_2026_11_16')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('菜单切到月视图：网格 + 选中日议程', (WidgetTester tester) async {
-      final CalendarStore store = _store();
+      final CalendarStore store = _calendar();
       await _pump(tester, CalendarPage(store: store));
 
       await tester.tap(find.text('November'));
@@ -310,13 +591,13 @@ void main() {
 
       expect(store.view, CalendarView.month);
       expect(find.byType(MonthBoard), findsOneWidget);
-      // 周一那天的议程：Standup 与 Deep work
       expect(find.text('Monday, Nov 16'), findsOneWidget);
+      expect(find.text('Send recap'), findsOneWidget);
       expect(find.textContaining('9:00 - 9:30 AM'), findsOneWidget);
     });
 
-    testWidgets('月视图点日期换议程，点卡片进详情', (WidgetTester tester) async {
-      final CalendarStore store = _store();
+    testWidgets('月视图点日期换议程，点卡片进真实详情', (WidgetTester tester) async {
+      final CalendarStore store = _calendar();
       await _pump(tester, CalendarPage(store: store));
 
       await tester.tap(find.text('November'));
@@ -331,13 +612,11 @@ void main() {
 
       await tester.tap(find.text('Design review'));
       await tester.pumpAndSettle();
-      expect(find.text('Google Calendar · Work'), findsOneWidget);
-      expect(find.text('5 guests'), findsOneWidget);
-      expect(find.text('Join with Zoom'), findsOneWidget);
+      expect(find.byType(TaskDetailPage), findsOneWidget);
     });
 
     testWidgets('回到今天：从下周跳回本周', (WidgetTester tester) async {
-      final CalendarStore store = _store();
+      final CalendarStore store = _calendar();
       await _pump(tester, CalendarPage(store: store));
 
       store.shift(1);
@@ -350,117 +629,42 @@ void main() {
     });
   });
 
-  // ── E04 事件详情 ──────────────────────────────────────────────────────────
-  group('E04 事件详情', () {
-    testWidgets('会前任务勾选写回 store，复制链接有轻提示', (WidgetTester tester) async {
-      final CalendarStore store = _store()..select(DateTime(2026, 11, 18));
-      await _pump(tester, CalendarPage(store: store));
-
-      await tester.tap(find.byKey(const Key('calendar_entry_c-wed-design')));
-      await tester.pumpAndSettle();
-
-      final bool before = store
-          .byId('c-wed-design')!
-          .prep
-          .firstWhere((PrepTask p) => p.key == 'review_copy')
-          .done;
-      await tester.tap(find.byKey(const Key('event_prep_review_copy')));
-      await tester.pumpAndSettle();
-      expect(
-        store
-            .byId('c-wed-design')!
-            .prep
-            .firstWhere((PrepTask p) => p.key == 'review_copy')
-            .done,
-        !before,
-      );
-
-      await tester.tap(find.byKey(const Key('event_copy_link')));
-      await tester.pumpAndSettle();
-      expect(find.text('Meeting link copied'), findsOneWidget);
-    });
-
-    testWidgets('铃铛切提醒状态', (WidgetTester tester) async {
-      final CalendarStore store = _store()..select(DateTime(2026, 11, 18));
-      await _pump(tester, CalendarPage(store: store));
-
-      await tester.tap(find.byKey(const Key('calendar_entry_c-wed-design')));
-      await tester.pumpAndSettle();
-      final bool before = store.byId('c-wed-design')!.reminder;
-
-      await tester.tap(find.byKey(const Key('event_reminder')));
-      await tester.pumpAndSettle();
-      expect(store.byId('c-wed-design')!.reminder, !before);
-    });
-
-    testWidgets('编辑弹层改时长后回写', (WidgetTester tester) async {
-      final CalendarStore store = _store()..select(DateTime(2026, 11, 18));
-      await _pump(tester, CalendarPage(store: store));
-
-      await tester.tap(find.byKey(const Key('calendar_entry_c-wed-design')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('event_edit')));
-      await tester.pumpAndSettle();
-
-      // 时长 chip 的文案是 `1h 30m`（`calendarDuration`），不是 `90 min`。
-      await tester.tap(find.text('1h 30m'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('event_save')));
-      await tester.pumpAndSettle();
-
-      expect(store.byId('c-wed-design')!.minutes, 90);
-      expect(find.text('Event updated'), findsOneWidget);
-    });
-
-    testWidgets('删除事件：二次确认后从 store 移除并返回', (WidgetTester tester) async {
-      final CalendarStore store = _store()..select(DateTime(2026, 11, 18));
-      await _pump(tester, CalendarPage(store: store));
-
-      await tester.tap(find.byKey(const Key('calendar_entry_c-wed-design')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('event_more')));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Delete event'));
-      await tester.pumpAndSettle();
-      expect(store.byId('c-wed-design'), isNull);
-      expect(find.text('Design review'), findsNothing);
-    });
-  });
-
   // ── E05 待安排 ────────────────────────────────────────────────────────────
   group('E05 待安排', () {
     testWidgets('点快任务条开抽屉，点卡片排到第一个空闲整点', (WidgetTester tester) async {
-      final CalendarStore store = _store();
-      await _pump(tester, CalendarPage(store: store));
+      final CalendarStore store = _calendar();
+      final TaskStore tasks = await _pump(tester, CalendarPage(store: store));
 
-      expect(find.byKey(const Key('calendar_unscheduled_tray')), findsOneWidget);
+      expect(
+        find.byKey(const Key('calendar_unscheduled_tray')),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const Key('calendar_unscheduled_tray')));
       await tester.pumpAndSettle();
 
       expect(find.text('Unscheduled'), findsOneWidget);
       expect(find.text('Call landlord'), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('calendar_unscheduled_b-landlord')));
+      await tester.tap(
+        find.byKey(const Key('calendar_unscheduled_backlog-landlord')),
+      );
       await tester.pumpAndSettle();
 
-      expect(store.backlog.length, 2);
-      final CalendarEntry scheduled = store
-          .entriesOn(DateTime(2026, 11, 16))
-          .firstWhere((CalendarEntry e) => e.id == 'b-landlord');
+      expect(store.backlog.length, 1);
+      expect(tasks.taskById('backlog-landlord')!.scheduledOn, _day(16));
       // 11:15 之后第一个空着的整点（11 点已过，12 点被午餐占，13 点被任务占）
-      expect(scheduled.start.hour, 14);
+      expect(tasks.taskById('backlog-landlord')!.scheduledAt!.hour, 14);
     });
 
     testWidgets('把卡片拖到 10 点那一格', (WidgetTester tester) async {
-      final CalendarStore store = _store();
-      await _pump(tester, CalendarPage(store: store));
+      final CalendarStore store = _calendar();
+      final TaskStore tasks = await _pump(tester, CalendarPage(store: store));
 
       await tester.tap(find.byKey(const Key('calendar_unscheduled_tray')));
       await tester.pumpAndSettle();
 
       final Finder card = find.byKey(
-        const Key('calendar_unscheduled_b-vet'),
+        const Key('calendar_unscheduled_backlog-vet'),
       );
       final Offset from = tester.getCenter(card);
       final Offset to = tester.getCenter(
@@ -472,20 +676,19 @@ void main() {
       await gesture.up();
       await tester.pumpAndSettle();
 
-      expect(store.backlog.length, 2);
-      final CalendarEntry scheduled = store
-          .entriesOn(DateTime(2026, 11, 16))
-          .firstWhere((CalendarEntry e) => e.id == 'b-vet');
-      expect(scheduled.start.hour, 10);
-      expect(scheduled.start.minute, 0);
+      expect(store.backlog.length, 1);
+      final TaskData scheduled = tasks.taskById('backlog-vet')!;
+      expect(scheduled.scheduledOn, _day(16));
+      expect(scheduled.scheduledAt!.hour, 10);
+      expect(scheduled.scheduledAt!.minute, 0);
     });
   });
 
   // ── E06 规划一周 ──────────────────────────────────────────────────────────
   group('E06 规划一周', () {
-    testWidgets('负载柱按真实数据算，洞察指出最重的一天', (WidgetTester tester) async {
-      final CalendarStore store = _store();
-      await _pump(tester, CalendarPage(store: store));
+    testWidgets('负载柱按真实数据算，Fix 把任务挪到最空的一天', (WidgetTester tester) async {
+      final CalendarStore store = _calendar();
+      final TaskStore tasks = await _pump(tester, CalendarPage(store: store));
 
       await tester.tap(find.text('November'));
       await tester.pumpAndSettle();
@@ -500,25 +703,38 @@ void main() {
           reason: '周一到周五各一根柱子',
         );
       }
-      // 周四 7.5h（450 分钟）是最重的一天
+      // 周四 8 小时（480 分钟）是最重的一天。
       final WeekPlan plan = store.planWeek();
-      expect(plan.heaviest!.date, DateTime(2026, 11, 19));
-      expect(plan.heaviest!.minutes, 450);
+      expect(plan.heaviest!.date, _day(19));
+      expect(plan.heaviest!.minutes, 480);
       expect(find.textContaining('Thursday is heavy'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('plan_fix')));
       await tester.pumpAndSettle();
 
-      // 两条任务挪到周三，周四不再最重，洞察条整条消失（不会再指向周三）
+      // 两条最长的任务挪去了最空的周二，周四回落到 4 小时以内。
+      final WeekPlan after = store.planWeek();
+      expect(after.balanced, isTrue);
       expect(
-        store.byId('c-thu-review')!.start.day,
-        18,
+        after.heaviest!.minutes,
+        lessThanOrEqualTo(after.usualMinutes + 60),
+      );
+      expect(tasks.taskById('thu-standup')!.scheduledOn, _day(19));
+      expect(
+        tasks.tasks
+            .where(
+              (TaskData t) =>
+                  t.id.startsWith('thu-') && t.scheduledOn == _day(19),
+            )
+            .length,
+        lessThan(5),
+        reason: '周四原本 5 条任务，Fix 后至少挪走 1 条',
       );
       expect(find.byKey(const Key('plan_fix')), findsNothing);
     });
 
     testWidgets('锁定本周后返回日历', (WidgetTester tester) async {
-      final CalendarStore store = _store();
+      final CalendarStore store = _calendar();
       await _pump(tester, CalendarPage(store: store));
 
       await tester.tap(find.text('November'));
@@ -530,7 +746,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(store.weekLocked, isTrue);
-      // 锁定时如果还有偏重的一天，会顺带挪任务，提示后面会多一段「Moved N tasks」。
       expect(find.textContaining('Week locked in'), findsOneWidget);
       expect(find.byType(CalendarWeekStrip), findsOneWidget);
     });
@@ -539,7 +754,7 @@ void main() {
   // ── 中文 / 深色 / 窄屏 ────────────────────────────────────────────────────
   group('中文深色 384 宽', () {
     testWidgets('三视图都渲染中文文案且不溢出', (WidgetTester tester) async {
-      final CalendarStore store = _store();
+      final CalendarStore store = _calendar();
       await _pump(
         tester,
         CalendarPage(store: store),
@@ -549,8 +764,8 @@ void main() {
       );
 
       expect(find.text('11 月'), findsOneWidget);
-      expect(find.text('站会'), findsOneWidget);
       expect(find.text('今天'), findsOneWidget);
+      expect(find.text('Standup'), findsOneWidget);
 
       await tester.tap(find.text('11 月'));
       await tester.pumpAndSettle();
@@ -565,23 +780,15 @@ void main() {
       expect(find.byType(MonthBoard), findsOneWidget);
     });
 
-    testWidgets('详情页中文：参与者与会前任务都翻译', (WidgetTester tester) async {
-      final CalendarStore store = _store()..select(DateTime(2026, 11, 18));
+    testWidgets('全天任务在中文界面显示「全天」', (WidgetTester tester) async {
       await _pump(
         tester,
-        CalendarPage(store: store),
+        CalendarPage(store: _calendar()),
         locale: const Locale('zh'),
         size: const Size(384, 830),
       );
 
-      await tester.tap(find.byKey(const Key('calendar_entry_c-wed-design')));
-      await tester.pumpAndSettle();
-
-      expect(find.text('设计评审'), findsOneWidget);
-      expect(find.text('5 位参与者'), findsOneWidget);
-      expect(find.text('会前任务'), findsOneWidget);
-      expect(find.text('加入 Zoom 会议'), findsOneWidget);
-      expect(find.text('组织者'), findsOneWidget);
+      expect(find.text('全天'), findsOneWidget);
     });
   });
 
@@ -623,16 +830,16 @@ void main() {
       );
 
       final AppStrings zh = AppStrings(const Locale('zh'));
-      expect(zh.calendarWeekRange(DateTime(2026, 11, 30)), '11 月 30 - 12 月 6 日');
+      expect(
+        zh.calendarWeekRange(DateTime(2026, 11, 30)),
+        '11 月 30 - 12 月 6 日',
+      );
     });
 
     test('月份标题跨年时带年份', () {
       final AppStrings en = AppStrings(const Locale('en'));
       expect(en.calendarMonthTitle(DateTime(2026, 11, 16), _now), 'November');
-      expect(
-        en.calendarMonthTitle(DateTime(2027, 1, 4), _now),
-        'January 2027',
-      );
+      expect(en.calendarMonthTitle(DateTime(2027, 1, 4), _now), 'January 2027');
       final AppStrings zh = AppStrings(const Locale('zh'));
       expect(zh.calendarMonthTitle(DateTime(2026, 11, 16), _now), '11 月');
       expect(zh.calendarMonthTitle(DateTime(2027, 1, 4), _now), '2027 年 1 月');
@@ -641,17 +848,26 @@ void main() {
     test('E06 标题右侧的一周范围：同月只写一次月份', () {
       final AppStrings en = AppStrings(const Locale('en'));
       expect(
-        en.calendarDateRangeShort(DateTime(2026, 11, 16), DateTime(2026, 11, 20)),
+        en.calendarDateRangeShort(
+          DateTime(2026, 11, 16),
+          DateTime(2026, 11, 20),
+        ),
         'Nov 16 - 20',
       );
       expect(
-        en.calendarDateRangeShort(DateTime(2026, 11, 30), DateTime(2026, 12, 4)),
+        en.calendarDateRangeShort(
+          DateTime(2026, 11, 30),
+          DateTime(2026, 12, 4),
+        ),
         'Nov 30 - Dec 4',
       );
       // 中文用短写法，否则在 40 高的标题栏里会被截成「11 月 16 日 - 11」。
       final AppStrings zh = AppStrings(const Locale('zh'));
       expect(
-        zh.calendarDateRangeShort(DateTime(2026, 11, 16), DateTime(2026, 11, 20)),
+        zh.calendarDateRangeShort(
+          DateTime(2026, 11, 16),
+          DateTime(2026, 11, 20),
+        ),
         '11/16 - 11/20',
       );
     });

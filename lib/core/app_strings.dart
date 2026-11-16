@@ -482,6 +482,9 @@ class AppStrings {
   String get editLabel => _zh ? '编辑' : 'Edit';
   String get laterToday => _zh ? '今天稍后' : 'Later today';
 
+  /// B01 底部的未来 7 天预告。
+  String get upcomingTitle => _zh ? '接下来' : 'Upcoming';
+
   /// Today 唯一的核心状态：已完成 / 总数。设计稿初始 3/9。
   String progressFraction(int done, int total) => '$done/$total';
   String get doneSuffix => _zh ? '完成' : 'done';
@@ -1887,9 +1890,10 @@ class AppStrings {
     return _zh ? '$value 小时' : '${value}h';
   }
 
-  /// `4 events · 9 tasks` / `4 个日程 · 9 个任务`。
-  String calendarCounts(int events, int tasks) =>
-      _zh ? '$events 个日程 · $tasks 个任务' : '$events events · $tasks tasks';
+  /// `9 tasks` / `9 个任务`；0 时给「没有任务」的短文案。
+  String calendarTaskCount(int tasks) => _zh
+      ? (tasks == 0 ? '暂无任务' : '$tasks 个任务')
+      : (tasks == 0 ? 'No tasks' : '$tasks tasks');
 
   // 块标题
   String calendarEntryTitle(String key) => switch (key) {
@@ -2013,6 +2017,13 @@ class AppStrings {
   String get calendarEventSaved => _zh ? '事件已更新' : 'Event updated';
   String get calendarNothingScheduled => _zh ? '这天还没有安排' : 'Nothing scheduled';
 
+  /// 只有日期、没有具体时间的任务。
+  String get calendarAllDay => _zh ? '全天' : 'All day';
+
+  /// E06 本周前三是真实的高亮任务，没有时给一行空态。
+  String get calendarNoGoals =>
+      _zh ? '本周还没有 Top 3' : 'No Top 3 tasks this week';
+
   // 待安排（E05）
   String get calendarUnscheduled => _zh ? '待安排' : 'Unscheduled';
   String get calendarDragHint => _zh ? '拖到空闲时段' : 'Drag onto a free slot';
@@ -2021,9 +2032,10 @@ class AppStrings {
   String calendarScheduledAt(String time) =>
       _zh ? '已排到 $time' : 'Scheduled at $time';
 
-  /// `2 quick tasks from yesterday` / `昨天遗留的 2 个快任务`。
-  String calendarQuickTasks(int count) =>
-      _zh ? '昨天遗留的 $count 个快任务' : '$count quick tasks from yesterday';
+  /// 日视图里「待安排」条的计数：`2 unscheduled tasks` / `2 个待安排`。
+  String calendarUnscheduledCount(int count) => _zh
+      ? '$count 个待安排'
+      : (count == 1 ? '1 unscheduled task' : '$count unscheduled tasks');
 
   // 规划这一周（E06）
   String get calendarPlanTitle => _zh ? '规划下周' : 'Plan next week';

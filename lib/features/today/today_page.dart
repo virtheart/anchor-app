@@ -13,6 +13,7 @@ import 'package:anchor_app/core/task_store.dart';
 import 'package:anchor_app/features/assistant/assistant_data.dart';
 import 'package:anchor_app/features/assistant/assistant_home_page.dart';
 import 'package:anchor_app/features/calendar/calendar_data.dart';
+import 'package:anchor_app/features/capture/task_detail_bridge.dart';
 import 'package:anchor_app/features/capture/task_detail_data.dart';
 import 'package:anchor_app/features/capture/task_detail_page.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
@@ -26,6 +27,7 @@ import 'package:anchor_app/features/today/widgets/today_empty_state.dart';
 import 'package:anchor_app/features/today/widgets/today_header.dart';
 import 'package:anchor_app/features/today/widgets/today_section_header.dart';
 import 'package:anchor_app/features/today/widgets/today_title_row.dart';
+import 'package:anchor_app/features/today/widgets/upcoming_section.dart';
 import 'package:anchor_app/widgets/anchor_dialog.dart';
 
 /// B · Today：只保留 B01 单视图（node 2009:178）。
@@ -98,7 +100,9 @@ class _TodayPageState extends State<TodayPage> {
       context,
       task: task,
       store: _details,
-      initialDetail: data == null ? null : _detailFromData(data, task),
+      initialDetail: data == null
+          ? null
+          : detailFromData(data, fallbackTime: task.time),
       onChanged: data == null
           ? null
           : (TaskDetail detail) => _queueDetailSave(data.id, detail),
@@ -135,53 +139,14 @@ class _TodayPageState extends State<TodayPage> {
   Future<void> _applyDetail(String taskId, TaskDetail detail) async {
     final TaskStore? store = _store;
     if (store == null || !mounted) return;
-    final AppStrings s = AppStrings.of(context);
-    final String? date = detail.date == null
-        ? null
-        : formatApiDate(detail.date!);
-    final Map<String, dynamic> patch = <String, dynamic>{
-      'scheduled_on': date,
-      'scheduled_time': date == null || detail.time == null
-          ? null
-          : formatApiTime(detail.time!),
-      'duration_minutes': detail.durationMinutes,
-      'reminder': switch (detail.reminder) {
-        ReminderOption.atTime => 'at_time',
-        ReminderOption.tenMinutesBefore => 'ten_minutes_before',
-        ReminderOption.oneHourBefore => 'one_hour_before',
-      },
-      'remind_at_place': detail.remindAtPlace,
-      'priority': detail.priority.index + 1,
-      'labels': detail.labels,
-      'repeat_kind': detail.repeat.kind.name,
-      'repeat_weekdays': detail.repeat.kind == RepeatKind.custom
-          ? (detail.repeat.weekdays.toList()..sort())
-          : <int>[],
-      'repeat_end': switch (detail.repeat.end) {
-        RepeatEnd.onDate => 'on_date',
-        RepeatEnd.afterCount => 'after_count',
-        RepeatEnd.never => 'never',
-      },
-      'repeat_end_on': detail.repeat.end == RepeatEnd.onDate
-          ? formatApiDate(
-              detail.repeat.endOn ??
-                  (detail.date ?? store.today).add(const Duration(days: 30)),
-            )
-          : null,
-      'repeat_count': detail.repeat.end == RepeatEnd.afterCount
-          ? detail.repeat.count
-          : null,
-      'done': detail.done,
-      'subtasks': <Map<String, dynamic>>[
-        for (final TaskSubtask subtask in detail.subtasks)
-          <String, dynamic>{
-            'id': ?subtask.id,
-            'title': s.taskDetailText(subtask.key),
-            'done': subtask.done,
-          },
-      ],
-    };
-    await store.updateTask(taskId, patch);
+    await store.updateTask(
+      taskId,
+      detailPatch(
+        detail,
+        fallbackDate: store.today,
+        strings: AppStrings.of(context),
+      ),
+    );
   }
 
   Future<void> _skipOccurrence(String id) async {
@@ -357,68 +322,21 @@ class _TodayPageState extends State<TodayPage> {
     });
   }
 
-  TaskDetail _detailFromData(TaskData data, TodayTask task) => TaskDetail(
-    id: data.id,
-    titleKey: data.title,
-    descriptionKey: data.description,
-    date: data.scheduledOn,
-    time: data.scheduledAt ?? task.time,
-    durationMinutes: data.durationMinutes ?? 60,
-    reminder: switch (data.reminder) {
-      'at_time' => ReminderOption.atTime,
-      'one_hour_before' => ReminderOption.oneHourBefore,
-      _ => ReminderOption.tenMinutesBefore,
-    },
-    remindAtPlace: data.remindAtPlace,
-    priority: TaskPriority.values[(data.priority - 1).clamp(0, 3)],
-    labels: data.labels,
-    subtasks: <TaskSubtask>[
-      for (final SubtaskData subtask in data.subtasks)
-        TaskSubtask(id: subtask.id, key: subtask.title, done: subtask.done),
-    ],
-    repeat: RepeatSetting(
-      kind: switch (data.repeatKind) {
-        'daily' => RepeatKind.daily,
-        'weekdays' => RepeatKind.weekdays,
-        'weekly' => RepeatKind.weekly,
-        'monthly' => RepeatKind.monthly,
-        'custom' => RepeatKind.custom,
-        _ => RepeatKind.never,
-      },
-      weekdays: data.repeatWeekdays.isEmpty
-          ? const <int>{1, 2, 3, 4, 5}
-          : data.repeatWeekdays.toSet(),
-      end: switch (data.repeatEnd) {
-        'on_date' => RepeatEnd.onDate,
-        'after_count' => RepeatEnd.afterCount,
-        _ => RepeatEnd.never,
-      },
-      endOn: data.repeatEndOn,
-      count: data.repeatCount ?? 10,
-    ),
-    done: data.done,
+  TodayTask _todayTaskFromData(TaskData data) => todayTaskFromData(
+    data,
+    group: data.todayGroup == 'top3' ? TodayGroup.top3 : TodayGroup.later,
   );
 
-  TodayTask _todayTaskFromData(TaskData data) {
-    final int subtaskTotal = data.subtasks.length;
-    return TodayTask(
-      id: data.id,
-      titleKey: data.title,
-      group: data.todayGroup == 'top3' ? TodayGroup.top3 : TodayGroup.later,
-      project: TodayProject.inbox,
-      projectName: data.projectName,
-      projectColor: data.projectColor,
-      time: data.scheduledAt,
-      priority: data.priority == 1 ? TodayPriority.p1 : TodayPriority.p2,
-      done: data.done,
-      highlighted: data.isHighlighted,
-      metaKind: subtaskTotal > 0
-          ? TodayMetaKind.subtasks
-          : (data.repeatKind == 'never' ? null : TodayMetaKind.repeat),
-      metaValue: subtaskTotal > 0
-          ? '${data.subtaskDoneCount}/$subtaskTotal'
-          : null,
-    );
+  void _openData(TaskData data) => _openDetail(todayTaskFromData(data));
+
+  Future<void> _toggleData(TaskData data) async {
+    final TaskStore? store = _store;
+    if (store == null) return;
+    try {
+      await store.setDone(data.id, !data.done);
+    } catch (_) {
+      _showSyncError();
+    }
   }
 
   /// 删除二次确认：沿用 M02 Sync error 的对话框规格，主按钮改用
@@ -557,6 +475,15 @@ class _TodayPageState extends State<TodayPage> {
             LaterHeader(strings: s, remaining: remaining),
             const SizedBox(height: 16),
             ..._cards(later, s),
+            if (store != null && store.upcomingTasks.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 24),
+              UpcomingSection(
+                tasks: store.upcomingTasks,
+                strings: s,
+                onOpen: _openData,
+                onToggle: _toggleData,
+              ),
+            ],
             const SizedBox(height: 16),
             SwipeHint(strings: s),
           ],

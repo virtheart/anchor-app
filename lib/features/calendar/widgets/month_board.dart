@@ -30,9 +30,8 @@ class MonthBoard extends StatelessWidget {
     final AppSemanticColors c = AppSemanticColors.of(context);
     final List<DateTime> cells = monthCells(store.focusDate);
     final int rows = cells.length ~/ 7;
-    final List<CalendarEntry> agenda = store.entriesOn(store.focusDate);
-    final int events = store.countOn(store.focusDate, CalendarKind.event);
-    final int tasks = store.countOn(store.focusDate, CalendarKind.task);
+    final List<CalendarEntry> agenda = store.dayEntries(store.focusDate);
+    final int tasks = store.countOn(store.focusDate);
 
     return SingleChildScrollView(
       padding: EdgeInsets.only(bottom: bottomPadding),
@@ -93,7 +92,7 @@ class MonthBoard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Text(
-                strings.calendarCounts(events, tasks),
+                strings.calendarTaskCount(tasks),
                 style: AppTextStyles.bodySmallMedium.copyWith(
                   color: c.textSecondary,
                 ),
@@ -263,7 +262,7 @@ class _AgendaCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
-                    strings.calendarEntryTitle(entry.titleKey),
+                    entry.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.labelMedium.copyWith(
@@ -281,10 +280,17 @@ class _AgendaCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    subtitle == null
-                        ? strings.calendarTimeRange(entry.start, entry.minutes)
-                        : '${strings.calendarTimeRange(entry.start, entry.minutes)}'
-                              ' · $subtitle',
+                    entry.allDay
+                        ? (subtitle == null
+                              ? strings.calendarAllDay
+                              : '${strings.calendarAllDay} · $subtitle')
+                        : (subtitle == null
+                              ? strings.calendarTimeRange(
+                                  entry.start,
+                                  entry.minutes,
+                                )
+                              : '${strings.calendarTimeRange(entry.start, entry.minutes)}'
+                                    ' · $subtitle'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.captionMedium.copyWith(

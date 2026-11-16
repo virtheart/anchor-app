@@ -58,7 +58,7 @@ List<HomeDestination> homeDestinations(
       icon: _nav('calendar'),
       activeIcon: _nav('calendar_fill'),
     ),
-    page: (_) => CalendarPage(store: calendarStore),
+    page: (_) => CalendarPage(store: calendarStore, inboxStore: inboxStore),
   ),
   HomeDestination(
     tab: AnchorTabSpec(

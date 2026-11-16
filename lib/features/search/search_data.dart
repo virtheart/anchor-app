@@ -4,9 +4,9 @@ import 'package:anchor_app/core/app_strings.dart';
 
 /// K · Search & Notifications 的数据层。
 ///
-/// 搜索不另建索引：直接查 [InboxStore] 的任务与项目，再加一条示例评论。
-/// 这样结果与 D 分区的数据永远一致（在 Inbox 删了任务，搜索立刻搜不到），
-/// 也避免维护第二份假数据。真实产品里这里会换成全文索引。
+/// 搜索不另建索引：直接查 [InboxStore] 的任务与项目。这样结果与 D 分区的
+/// 数据永远一致（在 Inbox 删了任务，搜索立刻搜不到），也避免维护第二份假数据。
+/// 真实产品里这里会换成全文索引。
 
 /// 最近搜索（K01 `Recent` 三行）。
 class SearchRecent {
@@ -25,38 +25,16 @@ List<SearchRecent> searchRecentSample(AppStrings s) => <SearchRecent>[
   SearchRecent(s.searchRecentPerson),
 ];
 
-/// K02 的评论结果（评论还没有数据模型，先按设计稿写一条示例）。
-class SearchComment {
-  const SearchComment({
-    required this.authorKey,
-    required this.taskTitleKey,
-    required this.bodyKey,
-  });
-
-  final String authorKey;
-  final String taskTitleKey;
-  final String bodyKey;
-}
-
-const SearchComment searchCommentSample = SearchComment(
-  authorKey: 'jonah',
-  taskTitleKey: 'draft_q4_brief',
-  bodyKey: 'comment_goals_doc',
-);
-
 /// 搜索结果：按分类分组，条数用于 K02 的 chip 文案（`Tasks 4`）。
+///
+/// 评论还没有数据模型，先不出现在搜索里；等任务评论接入后再加回分类。
 class SearchResults {
-  const SearchResults({
-    required this.tasks,
-    required this.projects,
-    required this.comments,
-  });
+  const SearchResults({required this.tasks, required this.projects});
 
   final List<String> tasks;
   final List<String> projects;
-  final List<SearchComment> comments;
 
-  int get total => tasks.length + projects.length + comments.length;
+  int get total => tasks.length + projects.length;
   bool get isEmpty => total == 0;
 }
 

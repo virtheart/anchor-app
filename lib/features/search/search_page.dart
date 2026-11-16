@@ -14,8 +14,8 @@ import 'package:anchor_app/widgets/anchor_controls.dart';
 /// 不需要在两个路由之间来回 push。
 ///
 /// 搜索不建索引：直接查 [InboxStore] 的任务与项目（中英文都能搜：key 与
-/// 翻译后的文案都参与匹配），再加一条示例评论。这样在 Inbox 删掉的任务
-/// 立刻搜不到，结果与真实数据永远一致。
+/// 翻译后的文案都参与匹配）。这样在 Inbox 删掉的任务立刻搜不到，
+/// 结果与真实数据永远一致。
 class SearchPage extends StatefulWidget {
   const SearchPage({super.key, required this.store, this.recent});
 
@@ -76,11 +76,7 @@ class _SearchPageState extends State<SearchPage> {
   SearchResults _results(AppStrings s) {
     final String q = _trimmed.toLowerCase();
     if (q.isEmpty) {
-      return const SearchResults(
-        tasks: <String>[],
-        projects: <String>[],
-        comments: <SearchComment>[],
-      );
+      return const SearchResults(tasks: <String>[], projects: <String>[]);
     }
 
     final List<String> tasks = <String>[
@@ -99,19 +95,7 @@ class _SearchPageState extends State<SearchPage> {
             p.name.toLowerCase().contains(q))
           p.id,
     ];
-    final List<SearchComment> comments = <SearchComment>[
-      if (s
-              .inboxTaskTitle(searchCommentSample.bodyKey)
-              .toLowerCase()
-              .contains(q) ||
-          s
-              .inboxTaskTitle(searchCommentSample.taskTitleKey)
-              .toLowerCase()
-              .contains(q))
-        searchCommentSample,
-    ];
-
-    return SearchResults(tasks: tasks, projects: projects, comments: comments);
+    return SearchResults(tasks: tasks, projects: projects);
   }
 
   /// key 与显示文案都参与匹配：中文界面下搜 `brief` 也能命中 key 含 brief 的任务。
@@ -433,65 +417,6 @@ class _SearchPageState extends State<SearchPage> {
           ),
         ),
         const SizedBox(height: 16),
-      ],
-      if (showTasks && results.comments.isNotEmpty) ...<Widget>[
-        AnchorSectionLabel(s.searchGroupComments),
-        const SizedBox(height: 8),
-        for (final SearchComment comment in results.comments)
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: c.bgSurface,
-              borderRadius: BorderRadius.circular(AppRadius.xl),
-              border: Border.all(color: c.borderSubtle),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: c.accentPurple.withValues(alpha: 0.18),
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    s.memberName(comment.authorKey).characters.first,
-                    style: AppTextStyles.labelSmall.copyWith(
-                      color: c.accentPurple,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        s.searchCommentHeader(
-                          s.memberName(comment.authorKey),
-                          s.inboxTaskTitle(comment.taskTitleKey),
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.labelSmall.copyWith(
-                          color: c.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        s.inboxTaskTitle(comment.bodyKey),
-                        style: AppTextStyles.bodyMediumRegular.copyWith(
-                          color: c.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
       ],
     ];
   }

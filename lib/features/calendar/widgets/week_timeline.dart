@@ -76,6 +76,9 @@ class _WeekTimelineState extends State<WeekTimeline> {
       builder: (BuildContext context, BoxConstraints constraints) {
         final double colWidth = (constraints.maxWidth - kLabelWidth) / 7;
         final int? todayColumn = _todayColumn(days, now);
+        final bool hasAllDay = days.any(
+          (DateTime day) => store.allDayOn(day).isNotEmpty,
+        );
 
         // 每一列都以「当天 8:00」为纵坐标原点：如果把 origin 固定成周一，
         // 周二以后的块会被算成隔了一整天，落到可视区外面（整列看起来是空的）。
@@ -108,6 +111,17 @@ class _WeekTimelineState extends State<WeekTimeline> {
               ],
             ),
             const SizedBox(height: 8),
+            if (hasAllDay) ...<Widget>[
+              _AllDayRow(
+                days: days,
+                store: store,
+                strings: s,
+                colors: c,
+                colWidth: colWidth,
+                onSelectDay: widget.onSelectDay,
+              ),
+              const SizedBox(height: 4),
+            ],
             Expanded(
               child: SingleChildScrollView(
                 controller: _scroll,
@@ -244,7 +258,91 @@ class _DayHeader extends StatelessWidget {
   }
 }
 
-/// 周视图里的窄块：只有标题，10/600（设计稿 `Focus` / `Brief` / `Wiki`）。
+/// 周视图里的「全天」行：把只有日期、没有时间的任务显示在网格上方。
+class _AllDayRow extends StatelessWidget {
+  const _AllDayRow({
+    required this.days,
+    required this.store,
+    required this.strings,
+    required this.colors,
+    required this.colWidth,
+    required this.onSelectDay,
+  });
+
+  final List<DateTime> days;
+  final CalendarStore store;
+  final AppStrings strings;
+  final AppSemanticColors colors;
+  final double colWidth;
+  final ValueChanged<DateTime> onSelectDay;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 24,
+      child: Row(
+        children: <Widget>[
+          SizedBox(
+            width: kLabelWidth - 6,
+            child: Text(
+              strings.calendarAllDay,
+              style: AppTextStyles.labelSmall.copyWith(
+                color: colors.textTertiary,
+                fontSize: 11,
+              ),
+            ),
+          ),
+          for (final DateTime day in days)
+            SizedBox(
+              width: colWidth,
+              child: Builder(
+                builder: (BuildContext context) {
+                  final List<CalendarEntry> allDay = store.allDayOn(day);
+                  if (allDay.isEmpty) return const SizedBox.shrink();
+                  final CalendarEntry first = allDay.first;
+                  return GestureDetector(
+                    key: Key(
+                      'calendar_week_all_day_${day.year}_${day.month}_${day.day}',
+                    ),
+                    onTap: () => onSelectDay(day),
+                    behavior: HitTestBehavior.opaque,
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 1),
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      decoration: BoxDecoration(
+                        color: colors.bgSurface,
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                        border: Border.all(color: colors.borderSubtle),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        allDay.length > 1
+                            ? '${first.title} +${allDay.length - 1}'
+                            : first.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.captionMicro.copyWith(
+                          color: first.done
+                              ? colors.textTertiary
+                              : colors.textPrimary,
+                          decoration: first.done
+                              ? TextDecoration.lineThrough
+                              : null,
+                          decorationColor: colors.textTertiary,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 周视图里的窄块：只有标题，10/600。
 class _WeekBlock extends StatelessWidget {
   const _WeekBlock({
     required this.entry,
@@ -269,7 +367,7 @@ class _WeekBlock extends StatelessWidget {
         decoration: blockDecoration(entry.kind, colors, radius: AppRadius.sm),
         padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
         child: Text(
-          strings.calendarEntryTitle(entry.titleKey),
+          entry.title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: AppTextStyles.captionMicro.copyWith(

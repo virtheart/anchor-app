@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/task_api.dart';
+import 'package:anchor_app/core/task_scope.dart';
+import 'package:anchor_app/core/task_store.dart';
 import 'package:anchor_app/features/calendar/calendar_data.dart';
-import 'package:anchor_app/features/calendar/event_detail_page.dart';
 import 'package:anchor_app/features/calendar/plan_week_page.dart';
 import 'package:anchor_app/features/calendar/widgets/calendar_header.dart';
 import 'package:anchor_app/features/calendar/widgets/calendar_metrics.dart';
@@ -11,6 +15,9 @@ import 'package:anchor_app/features/calendar/widgets/day_timeline.dart';
 import 'package:anchor_app/features/calendar/widgets/month_board.dart';
 import 'package:anchor_app/features/calendar/widgets/unscheduled_sheet.dart';
 import 'package:anchor_app/features/calendar/widgets/week_timeline.dart';
+import 'package:anchor_app/features/capture/task_detail_bridge.dart';
+import 'package:anchor_app/features/capture/task_detail_data.dart';
+import 'package:anchor_app/features/capture/task_detail_page.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/features/search/search_page.dart';
 
@@ -23,9 +30,12 @@ import 'package:anchor_app/features/search/search_page.dart';
 /// 日视图没有分段控件（设计稿 E01 的位置被周条占了），所以「切视图 / 回到今天 /
 /// 规划这一周」都收在标题旁的下拉菜单里；左右滑动按当前粒度翻页（日 / 周 / 月）。
 class CalendarPage extends StatefulWidget {
-  const CalendarPage({super.key, this.store});
+  const CalendarPage({super.key, this.store, this.inboxStore});
 
   final CalendarStore? store;
+
+  /// 搜索复用 K01 的任务库；不传时退回一份单页示例数据（仅测试）。
+  final InboxStore? inboxStore;
 
   @override
   State<CalendarPage> createState() => _CalendarPageState();
@@ -37,7 +47,21 @@ class _CalendarPageState extends State<CalendarPage> {
   /// 拖拽落位时悬停的时刻：抽屉里的拖拽浮层读它显示「2:00 PM」。
   final ValueNotifier<DateTime?> _hover = ValueNotifier<DateTime?>(null);
 
+  TaskStore? _tasks;
+  final TaskDetailStore _details = TaskDetailStore();
+  Future<void> _persistQueue = Future<void>.value();
+
   bool _sheetOpen = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final TaskStore? tasks = TaskStoreScope.maybeOf(context);
+    if (identical(tasks, _tasks)) return;
+    _tasks = tasks;
+    _store.attach(tasks);
+    if (tasks != null && !tasks.loaded) unawaited(tasks.load());
+  }
 
   @override
   void dispose() {
@@ -54,16 +78,70 @@ class _CalendarPageState extends State<CalendarPage> {
     CalendarView.month => s.calendarMonthTitle(_store.focusDate, _store.today),
   };
 
-  void _openEntry(CalendarEntry entry) => Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(
-      builder: (_) => EventDetailPage(store: _store, entryId: entry.id),
-    ),
-  );
+  Future<void> _openEntry(CalendarEntry entry) async {
+    final TaskStore? tasks = _tasks;
+    final TaskData? data = tasks?.taskById(entry.id);
+    if (tasks == null || data == null) return;
+    await TaskDetailPage.push(
+      context,
+      task: todayTaskFromData(data),
+      store: _details,
+      initialDetail: detailFromData(
+        data,
+        fallbackTime: entry.allDay ? null : TimeOfDay.fromDateTime(entry.start),
+      ),
+      onChanged: (TaskDetail detail) => _queueDetailSave(data.id, detail),
+      onSkip: data.seriesId == null
+          ? null
+          : () => _skipOccurrence(tasks, data.id),
+    );
+  }
+
+  void _queueDetailSave(String taskId, TaskDetail detail) {
+    final TaskStore? tasks = _tasks;
+    if (tasks == null) return;
+    final Map<String, dynamic> patch = detailPatch(
+      detail,
+      fallbackDate: _store.today,
+      strings: AppStrings.of(context),
+    );
+    _persistQueue = _persistQueue
+        .then((_) async {
+          await tasks.updateTask(taskId, patch);
+        })
+        .catchError((Object _) {
+          if (mounted) _showSyncError();
+        });
+  }
+
+  Future<void> _skipOccurrence(TaskStore tasks, String id) async {
+    try {
+      await tasks.setSkipped(id);
+    } catch (_) {
+      if (mounted) _showSyncError();
+    }
+  }
+
+  Future<void> _toggleEntry(CalendarEntry entry) async {
+    try {
+      await _store.toggleTask(entry.id);
+    } catch (_) {
+      if (mounted) _showSyncError();
+    }
+  }
+
+  void _showSyncError() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(AppStrings.of(context).syncErrorTitle),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
 
   void _openSearch() => Navigator.of(context).push<void>(
     MaterialPageRoute<void>(
-      // 跨分区的搜索复用 K01：日历本身不带任务库，这里临时给一份示例数据。
-      builder: (_) => SearchPage(store: InboxStore()),
+      builder: (_) => SearchPage(store: widget.inboxStore ?? InboxStore()),
     ),
   );
 
@@ -91,8 +169,15 @@ class _CalendarPageState extends State<CalendarPage> {
     if (picked != null) _store.setView(picked);
   }
 
-  void _schedule(CalendarEntry entry, AppStrings s) {
-    final DateTime? slot = _store.scheduleNextFree(entry.id);
+  Future<void> _schedule(CalendarEntry entry, AppStrings s) async {
+    final DateTime? slot;
+    try {
+      slot = await _store.scheduleNextFree(entry.id);
+    } catch (_) {
+      if (mounted) _showSyncError();
+      return;
+    }
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
@@ -179,7 +264,8 @@ class _CalendarPageState extends State<CalendarPage> {
                   strings: s,
                   hover: _hover,
                   onClose: () => setState(() => _sheetOpen = false),
-                  onSchedule: (CalendarEntry entry) => _schedule(entry, s),
+                  onSchedule: (CalendarEntry entry) =>
+                      unawaited(_schedule(entry, s)),
                 ),
               ),
           ],
@@ -195,7 +281,7 @@ class _CalendarPageState extends State<CalendarPage> {
           store: _store,
           strings: s,
           onOpen: _openEntry,
-          onToggleTask: (CalendarEntry e) => _store.toggleTask(e.id),
+          onToggleTask: _toggleEntry,
           onOpenUnscheduled: () => setState(() => _sheetOpen = true),
           hover: _hover,
           bottomPadding: bottom,

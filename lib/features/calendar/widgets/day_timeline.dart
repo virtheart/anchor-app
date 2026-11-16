@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -160,7 +161,7 @@ class DayTimeline extends StatefulWidget {
   final CalendarStore store;
   final AppStrings strings;
   final ValueChanged<CalendarEntry> onOpen;
-  final ValueChanged<CalendarEntry> onToggleTask;
+  final Future<void> Function(CalendarEntry) onToggleTask;
   final VoidCallback onOpenUnscheduled;
 
   /// 拖拽落位时悬停的时刻，供拖拽浮层显示「Slot time」。
@@ -212,75 +213,95 @@ class _DayTimelineState extends State<DayTimeline> {
     // 一帧里只取一次「现在」：标签与红线必须用同一个时刻，跨分钟边界时
     // 才不会出现「09:59 的胶囊配 10:00 的线」。
     final DateTime now = store.now;
+    final List<CalendarEntry> allDay = store.allDayOn(store.focusDate);
 
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        final double height = hours * kHourHeight + 24;
-        final DateTime dayStart = _dayStart(store.firstHour);
-        final List<CalendarEntry> entries = store.entriesOn(store.focusDate);
-        final int trayCount = store.backlog.length;
-        final DateTime? traySlot = trayCount == 0 ? null : _traySlot();
-
-        return SingleChildScrollView(
-          controller: _scroll,
-          padding: EdgeInsets.only(bottom: widget.bottomPadding),
-          child: SizedBox(
-            width: constraints.maxWidth,
-            height: height,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: <Widget>[
-                for (int i = 0; i < hours; i++)
-                  _HourSlot(
-                    index: i,
-                    hour: store.firstHour + i,
-                    day: store.focusDate,
-                    strings: s,
-                    colors: c,
-                    hover: widget.hover,
-                    onDrop: _drop,
-                  ),
-                if (traySlot != null)
-                  Positioned(
-                    left: kLabelWidth,
-                    right: 0,
-                    top: minutesToY(minutesBetween(dayStart, traySlot)),
-                    height: 30,
-                    child: _TrayBlock(
-                      label: s.calendarQuickTasks(trayCount),
-                      onTap: widget.onOpenUnscheduled,
-                      colors: c,
-                    ),
-                  ),
-                for (final CalendarEntry entry in entries)
-                  Positioned(
-                    left: kLabelWidth,
-                    right: 0,
-                    top: minutesToY(minutesBetween(dayStart, entry.start)),
-                    height: math.max(28, entry.minutes / 60 * kHourHeight - 3),
-                    child: _EntryBlock(
-                      entry: entry,
-                      strings: s,
-                      colors: c,
-                      onTap: () => entry.kind == CalendarKind.task
-                          ? widget.onToggleTask(entry)
-                          : widget.onOpen(entry),
-                      onLongPress: () => widget.onOpen(entry),
-                    ),
-                  ),
-                if (isSameDay(now, store.focusDate) &&
-                    now.hour >= store.firstHour &&
-                    now.hour < store.lastHour)
-                  NowIndicator(
-                    key: const Key('calendar_now_indicator'),
-                    label: s.calendarTime(now),
-                    lineY: minutesToY(minutesBetween(dayStart, now)) - 2,
-                  ),
-              ],
-            ),
+    return Column(
+      children: <Widget>[
+        if (allDay.isNotEmpty)
+          _AllDayStrip(
+            entries: allDay,
+            strings: s,
+            colors: c,
+            onToggle: widget.onToggleTask,
+            onOpen: widget.onOpen,
           ),
-        );
-      },
+        Expanded(
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final double height = hours * kHourHeight + 24;
+              final DateTime dayStart = _dayStart(store.firstHour);
+              final List<CalendarEntry> entries = store.entriesOn(
+                store.focusDate,
+              );
+              final int trayCount = store.backlog.length;
+              final DateTime? traySlot = trayCount == 0 ? null : _traySlot();
+
+              return SingleChildScrollView(
+                controller: _scroll,
+                padding: EdgeInsets.only(bottom: widget.bottomPadding),
+                child: SizedBox(
+                  width: constraints.maxWidth,
+                  height: height,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: <Widget>[
+                      for (int i = 0; i < hours; i++)
+                        _HourSlot(
+                          index: i,
+                          hour: store.firstHour + i,
+                          day: store.focusDate,
+                          strings: s,
+                          colors: c,
+                          hover: widget.hover,
+                          onDrop: _drop,
+                        ),
+                      if (traySlot != null)
+                        Positioned(
+                          left: kLabelWidth,
+                          right: 0,
+                          top: minutesToY(minutesBetween(dayStart, traySlot)),
+                          height: 30,
+                          child: _TrayBlock(
+                            label: s.calendarUnscheduledCount(trayCount),
+                            onTap: widget.onOpenUnscheduled,
+                            colors: c,
+                          ),
+                        ),
+                      for (final CalendarEntry entry in entries)
+                        Positioned(
+                          left: kLabelWidth,
+                          right: 0,
+                          top: minutesToY(
+                            minutesBetween(dayStart, entry.start),
+                          ),
+                          height: math.max(
+                            28,
+                            entry.minutes / 60 * kHourHeight - 3,
+                          ),
+                          child: _EntryBlock(
+                            entry: entry,
+                            strings: s,
+                            colors: c,
+                            onTap: () => unawaited(widget.onToggleTask(entry)),
+                            onLongPress: () => widget.onOpen(entry),
+                          ),
+                        ),
+                      if (isSameDay(now, store.focusDate) &&
+                          now.hour >= store.firstHour &&
+                          now.hour < store.lastHour)
+                        NowIndicator(
+                          key: const Key('calendar_now_indicator'),
+                          label: s.calendarTime(now),
+                          lineY: minutesToY(minutesBetween(dayStart, now)) - 2,
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
@@ -301,20 +322,30 @@ class _DayTimelineState extends State<DayTimeline> {
     return candidate;
   }
 
-  void _drop(String id, DateTime slot) {
-    final bool ok = widget.store.scheduleAt(id, slot);
-    widget.hover.value = null;
-    if (ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            widget.strings.calendarScheduledAt(
-              widget.strings.calendarTime(slot),
-            ),
-          ),
-        ),
-      );
+  Future<void> _drop(String id, DateTime slot) async {
+    final bool ok;
+    try {
+      ok = await widget.store.scheduleAt(id, slot);
+    } catch (_) {
+      widget.hover.value = null;
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(widget.strings.syncErrorTitle)));
+      return;
     }
+    widget.hover.value = null;
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? widget.strings.calendarScheduledAt(
+                  widget.strings.calendarTime(slot),
+                )
+              : widget.strings.calendarSlotTaken,
+        ),
+      ),
+    );
   }
 }
 
@@ -336,7 +367,7 @@ class _HourSlot extends StatelessWidget {
   final AppStrings strings;
   final AppSemanticColors colors;
   final ValueNotifier<DateTime?> hover;
-  final void Function(String id, DateTime slot) onDrop;
+  final Future<void> Function(String id, DateTime slot) onDrop;
 
   DateTime get slot => DateTime(day.year, day.month, day.day, hour);
 
@@ -382,7 +413,7 @@ class _HourSlot extends StatelessWidget {
               onMove: (DragTargetDetails<String> details) => hover.value = slot,
               onLeave: (String? data) => hover.value = null,
               onAcceptWithDetails: (DragTargetDetails<String> details) =>
-                  onDrop(details.data, slot),
+                  unawaited(onDrop(details.data, slot)),
               builder:
                   (
                     BuildContext ctx,
@@ -460,18 +491,8 @@ class _EntryBlock extends StatelessWidget {
                   ? CrossAxisAlignment.center
                   : CrossAxisAlignment.start,
               children: <Widget>[
-                if (entry.kind == CalendarKind.event)
-                  Container(
-                    width: 3,
-                    height: compact ? 12 : math.min(44, h - 16),
-                    decoration: BoxDecoration(
-                      color: colors.textPrimary,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                if (entry.kind == CalendarKind.task)
-                  _TaskDot(done: entry.done, colors: colors),
-                if (entry.kind != CalendarKind.focus) const SizedBox(width: 8),
+                _TaskDot(done: entry.done, colors: colors),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Column(
                     mainAxisAlignment: compact
@@ -480,7 +501,7 @@ class _EntryBlock extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        strings.calendarEntryTitle(entry.titleKey),
+                        entry.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.labelMedium.copyWith(
@@ -503,9 +524,7 @@ class _EntryBlock extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyles.captionRegular.copyWith(
-                            color: entry.kind == CalendarKind.focus
-                                ? colors.highlightOnMarker
-                                : colors.textSecondary,
+                            color: colors.textSecondary,
                           ),
                         ),
                       ],
@@ -517,6 +536,99 @@ class _EntryBlock extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// 当天只有日期、没有时间的任务：横向排一行，点击完成、长按进详情。
+class _AllDayStrip extends StatelessWidget {
+  const _AllDayStrip({
+    required this.entries,
+    required this.strings,
+    required this.colors,
+    required this.onToggle,
+    required this.onOpen,
+  });
+
+  final List<CalendarEntry> entries;
+  final AppStrings strings;
+  final AppSemanticColors colors;
+  final Future<void> Function(CalendarEntry) onToggle;
+  final ValueChanged<CalendarEntry> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          SizedBox(
+            width: kLabelWidth,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                strings.calendarAllDay,
+                style: AppTextStyles.labelSmall.copyWith(
+                  color: colors.textTertiary,
+                  fontSize: 11,
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: SizedBox(
+              height: 38,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: entries.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (BuildContext context, int index) {
+                  final CalendarEntry entry = entries[index];
+                  return GestureDetector(
+                    key: Key('calendar_all_day_${entry.id}'),
+                    onTap: () => unawaited(onToggle(entry)),
+                    onLongPress: () => onOpen(entry),
+                    behavior: HitTestBehavior.opaque,
+                    child: Container(
+                      constraints: const BoxConstraints(maxWidth: 220),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      decoration: BoxDecoration(
+                        color: colors.bgSurface,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        border: Border.all(color: colors.borderSubtle),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          _TaskDot(done: entry.done, colors: colors),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              entry.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.labelMedium.copyWith(
+                                color: entry.done
+                                    ? colors.textTertiary
+                                    : colors.textPrimary,
+                                decoration: entry.done
+                                    ? TextDecoration.lineThrough
+                                    : null,
+                                decorationColor: colors.textTertiary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

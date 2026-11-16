@@ -178,7 +178,7 @@ class _UnscheduledCard extends StatelessWidget {
           // 设计稿卡片 116x66，标题只占一行（12+16+6+20+12 = 66），
           // 多行会在这个固定高度里溢出，所以超出即省略号。
           Text(
-            strings.calendarEntryTitle(entry.titleKey),
+            entry.title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: AppTextStyles.labelMedium.copyWith(
@@ -196,7 +196,7 @@ class _UnscheduledCard extends StatelessWidget {
       onDragStarted: () => hover.value = null,
       onDragEnd: (_) => hover.value = null,
       feedback: _DragFeedback(
-        title: strings.calendarEntryTitle(entry.titleKey),
+        title: entry.title,
         strings: strings,
         colors: colors,
         hover: hover,

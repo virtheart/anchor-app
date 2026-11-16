@@ -52,6 +52,7 @@ class _HomePageState extends State<HomePage> {
     final TaskStore? tasks = TaskStoreScope.maybeOf(context);
     if (tasks == null) return;
     _inbox.attach(tasks);
+    _calendar.attach(tasks);
     if (!tasks.loaded) unawaited(tasks.load());
   }
 

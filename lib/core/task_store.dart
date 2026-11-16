@@ -54,6 +54,25 @@ class TaskStore extends ChangeNotifier {
   List<TaskData> get inboxTasks =>
       tasks.where((TaskData task) => !task.done).toList(growable: false);
 
+  /// 明天起 7 天内的未完成任务，按日期 + 时间排序；全天任务排在当天最前。
+  List<TaskData> get upcomingTasks {
+    final DateTime start = _today.add(const Duration(days: 1));
+    final DateTime end = _today.add(const Duration(days: 7));
+    final List<TaskData> list = tasks.where((TaskData task) {
+      final DateTime? day = task.scheduledOn;
+      return !task.done &&
+          day != null &&
+          !day.isBefore(start) &&
+          !day.isAfter(end);
+    }).toList();
+    list.sort((TaskData a, TaskData b) {
+      final int byDay = a.scheduledOn!.compareTo(b.scheduledOn!);
+      if (byDay != 0) return byDay;
+      return (a.scheduledTime ?? '').compareTo(b.scheduledTime ?? '');
+    });
+    return list;
+  }
+
   ProjectData? projectById(String? projectId) {
     if (projectId == null) return null;
     for (final ProjectData project in _projects) {
@@ -282,10 +301,7 @@ class TaskStore extends ChangeNotifier {
 
   /// 完成 / 跳过 / 修改重复规则都会让后端推进或重算下一次 occurrence；
   /// 本地只有当前这条的返回值，必须重新拉取才能看到新生成的任务。
-  bool _needsOccurrenceReload(
-    TaskData? before,
-    Map<String, dynamic> patch,
-  ) {
+  bool _needsOccurrenceReload(TaskData? before, Map<String, dynamic> patch) {
     if (patch['scope'] == 'future') return true;
     if (before == null) return false;
     if ((patch['done'] == true || patch['skipped'] == true) &&

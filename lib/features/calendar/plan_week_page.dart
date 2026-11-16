@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/task_scope.dart';
+import 'package:anchor_app/core/task_store.dart';
 import 'package:anchor_app/features/calendar/calendar_data.dart';
 
 /// E06 Plan the week：一周负载 + 一条可执行的调整建议 + 本周前三 + 锁定按钮。
@@ -25,11 +29,77 @@ class PlanWeekPage extends StatefulWidget {
 
 class _PlanWeekPageState extends State<PlanWeekPage> {
   late final CalendarStore _store = widget.store ?? CalendarStore();
+  bool _busy = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final TaskStore? tasks = TaskStoreScope.maybeOf(context);
+    if (tasks != null) _store.attach(tasks);
+  }
 
   @override
   void dispose() {
     if (widget.store == null) _store.dispose();
     super.dispose();
+  }
+
+  Future<void> _fix() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final AppStrings s = AppStrings.of(context);
+    try {
+      final int moved = await _store.applyPlanFix();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            moved == 0 ? s.calendarBalanced : s.calendarTasksMoved(moved),
+          ),
+        ),
+      );
+    } catch (_) {
+      if (mounted) _showSyncError();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _lockIn() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final AppStrings s = AppStrings.of(context);
+    // 先拿到 messenger 再 pop：pop 之后这一页的 Scaffold 已经从树上摘掉，
+    // 提示要落在下面那层（日历页）的 Scaffold 上。
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    try {
+      final int moved = await _store.lockInWeek();
+      if (!mounted) return;
+      Navigator.of(context).maybePop();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            moved > 0
+                ? '${s.calendarWeekLocked} · ${s.calendarTasksMoved(moved)}'
+                : s.calendarWeekLocked,
+          ),
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(() => _busy = false);
+        _showSyncError();
+      }
+    }
+  }
+
+  void _showSyncError() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(AppStrings.of(context).syncErrorTitle),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   @override
@@ -118,22 +188,15 @@ class _PlanWeekPageState extends State<PlanWeekPage> {
                           plan: plan,
                           strings: s,
                           colors: c,
-                          onFix: () {
-                            final int moved = _store.applyPlanFix();
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  moved == 0
-                                      ? s.calendarBalanced
-                                      : s.calendarTasksMoved(moved),
-                                ),
-                              ),
-                            );
-                          },
+                          onFix: () => unawaited(_fix()),
                         ),
                       ],
                       const SizedBox(height: 12),
-                      _GoalsCard(strings: s, colors: c),
+                      _GoalsCard(
+                        goals: _store.weekGoals(),
+                        strings: s,
+                        colors: c,
+                      ),
                     ],
                   ),
                 ),
@@ -142,23 +205,7 @@ class _PlanWeekPageState extends State<PlanWeekPage> {
                 padding: EdgeInsets.fromLTRB(20, 0, 20, systemBottom + 16),
                 child: GestureDetector(
                   key: const Key('plan_lock_in'),
-                  onTap: () {
-                    final int moved = _store.lockInWeek();
-                    // 先拿到 messenger 再 pop：pop 之后这一页的 Scaffold 已经
-                    // 从树上摘掉，提示要落在下面那层（日历页）的 Scaffold 上。
-                    final ScaffoldMessengerState messenger =
-                        ScaffoldMessenger.of(context);
-                    Navigator.of(context).maybePop();
-                    messenger.showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          moved > 0
-                              ? '${s.calendarWeekLocked} · ${s.calendarTasksMoved(moved)}'
-                              : s.calendarWeekLocked,
-                        ),
-                      ),
-                    );
-                  },
+                  onTap: _busy ? null : () => unawaited(_lockIn()),
                   behavior: HitTestBehavior.opaque,
                   child: Container(
                     height: 56,
@@ -421,16 +468,20 @@ class _InsightRow extends StatelessWidget {
   }
 }
 
-/// 本周前三。
+/// 本周前三：真实的 P1 高亮任务，没有就给一行空态说明。
 class _GoalsCard extends StatelessWidget {
-  const _GoalsCard({required this.strings, required this.colors});
+  const _GoalsCard({
+    required this.goals,
+    required this.strings,
+    required this.colors,
+  });
 
+  final List<CalendarEntry> goals;
   final AppStrings strings;
   final AppSemanticColors colors;
 
   @override
   Widget build(BuildContext context) {
-    final List<String> goals = calendarWeekGoals();
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
       decoration: BoxDecoration(
@@ -455,40 +506,54 @@ class _GoalsCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          for (int i = 0; i < goals.length; i++)
-            SizedBox(
-              height: 32,
-              child: Row(
-                children: <Widget>[
-                  Container(
-                    width: 24,
-                    height: 24,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: colors.bgSubtle,
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
-                    ),
-                    child: Text(
-                      '${i + 1}',
-                      style: AppTextStyles.labelSmall.copyWith(
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      strings.calendarEntryTitle(goals[i]),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.bodySmallMedium.copyWith(
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                  ),
-                ],
+          if (goals.isEmpty)
+            Text(
+              strings.calendarNoGoals,
+              style: AppTextStyles.bodySmallMedium.copyWith(
+                color: colors.textTertiary,
               ),
-            ),
+            )
+          else
+            for (int i = 0; i < goals.length; i++)
+              SizedBox(
+                height: 32,
+                child: Row(
+                  children: <Widget>[
+                    Container(
+                      width: 24,
+                      height: 24,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: colors.bgSubtle,
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                      ),
+                      child: Text(
+                        '${i + 1}',
+                        style: AppTextStyles.labelSmall.copyWith(
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        goals[i].title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.bodySmallMedium.copyWith(
+                          color: goals[i].done
+                              ? colors.textTertiary
+                              : colors.textPrimary,
+                          decoration: goals[i].done
+                              ? TextDecoration.lineThrough
+                              : null,
+                          decorationColor: colors.textTertiary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
         ],
       ),
     );

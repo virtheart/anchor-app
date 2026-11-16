@@ -1,0 +1,132 @@
+import 'package:flutter/material.dart';
+
+import 'package:anchor_app/core/app_strings.dart';
+import 'package:anchor_app/core/task_api.dart';
+import 'package:anchor_app/features/capture/task_detail_data.dart';
+import 'package:anchor_app/features/today/today_task.dart';
+
+/// TaskData ↔ TaskDetail / TodayTask 的映射。
+///
+/// Today 与 Calendar 共用同一套详情页，两边都需要把后端任务翻译成
+/// [TaskDetail]、再把保存结果翻译回 PATCH，所以放在这里而不是某一页里。
+
+TaskPriority priorityFromValue(int value) =>
+    TaskPriority.values[(value - 1).clamp(0, 3)];
+
+ReminderOption reminderFromWire(String? wire) => switch (wire) {
+  'at_time' => ReminderOption.atTime,
+  'one_hour_before' => ReminderOption.oneHourBefore,
+  _ => ReminderOption.tenMinutesBefore,
+};
+
+String reminderToWire(ReminderOption reminder) => switch (reminder) {
+  ReminderOption.atTime => 'at_time',
+  ReminderOption.tenMinutesBefore => 'ten_minutes_before',
+  ReminderOption.oneHourBefore => 'one_hour_before',
+};
+
+RepeatSetting repeatFromData(TaskData data) => RepeatSetting(
+  kind: switch (data.repeatKind) {
+    'daily' => RepeatKind.daily,
+    'weekdays' => RepeatKind.weekdays,
+    'weekly' => RepeatKind.weekly,
+    'monthly' => RepeatKind.monthly,
+    'custom' => RepeatKind.custom,
+    _ => RepeatKind.never,
+  },
+  weekdays: data.repeatWeekdays.isEmpty
+      ? const <int>{1, 2, 3, 4, 5}
+      : data.repeatWeekdays.toSet(),
+  end: switch (data.repeatEnd) {
+    'on_date' => RepeatEnd.onDate,
+    'after_count' => RepeatEnd.afterCount,
+    _ => RepeatEnd.never,
+  },
+  endOn: data.repeatEndOn,
+  count: data.repeatCount ?? 10,
+);
+
+TaskDetail detailFromData(TaskData data, {TimeOfDay? fallbackTime}) =>
+    TaskDetail(
+      id: data.id,
+      titleKey: data.title,
+      descriptionKey: data.description,
+      date: data.scheduledOn,
+      time: data.scheduledAt ?? fallbackTime,
+      durationMinutes: data.durationMinutes ?? 60,
+      reminder: reminderFromWire(data.reminder),
+      remindAtPlace: data.remindAtPlace,
+      priority: priorityFromValue(data.priority),
+      labels: data.labels,
+      subtasks: <TaskSubtask>[
+        for (final SubtaskData subtask in data.subtasks)
+          TaskSubtask(id: subtask.id, key: subtask.title, done: subtask.done),
+      ],
+      repeat: repeatFromData(data),
+      done: data.done,
+    );
+
+/// 保存时回写的完整 PATCH；[fallbackDate] 是重复任务结束日期的兜底。
+Map<String, dynamic> detailPatch(
+  TaskDetail detail, {
+  required DateTime fallbackDate,
+  required AppStrings strings,
+}) {
+  final String? date = detail.date == null ? null : formatApiDate(detail.date!);
+  return <String, dynamic>{
+    'scheduled_on': date,
+    'scheduled_time': date == null || detail.time == null
+        ? null
+        : formatApiTime(detail.time!),
+    'duration_minutes': detail.durationMinutes,
+    'reminder': reminderToWire(detail.reminder),
+    'remind_at_place': detail.remindAtPlace,
+    'priority': detail.priority.index + 1,
+    'labels': detail.labels,
+    'repeat_kind': detail.repeat.kind.name,
+    'repeat_weekdays': detail.repeat.apiWeekdays,
+    'repeat_end': detail.repeat.apiEnd,
+    'repeat_end_on': detail.repeat.end == RepeatEnd.onDate
+        ? formatApiDate(
+            detail.repeat.endOn ??
+                (detail.date ?? fallbackDate).add(const Duration(days: 30)),
+          )
+        : null,
+    'repeat_count': detail.repeat.apiCount,
+    'done': detail.done,
+    'subtasks': <Map<String, dynamic>>[
+      for (final TaskSubtask subtask in detail.subtasks)
+        <String, dynamic>{
+          'id': ?subtask.id,
+          'title': strings.taskDetailText(subtask.key),
+          'done': subtask.done,
+        },
+    ],
+  };
+}
+
+/// 日历里没有 Today 的分组概念，统一落到 later；项目色点交给任务数据。
+TodayTask todayTaskFromData(
+  TaskData data, {
+  TodayGroup group = TodayGroup.later,
+}) {
+  final int subtaskTotal = data.subtasks.length;
+  return TodayTask(
+    id: data.id,
+    titleKey: data.title,
+    group: group,
+    project: TodayProject.inbox,
+    projectName: data.projectName,
+    projectColor: data.projectColor,
+    time: data.scheduledAt,
+    priority: data.priority == 1 ? TodayPriority.p1 : TodayPriority.p2,
+    done: data.done,
+    highlighted: data.isHighlighted,
+    metaKind: subtaskTotal > 0
+        ? TodayMetaKind.subtasks
+        : (data.repeatKind == 'never' ? null : TodayMetaKind.repeat),
+    metaValue: subtaskTotal > 0
+        ? '${data.subtaskDoneCount}/$subtaskTotal'
+        : null,
+  );
+}
