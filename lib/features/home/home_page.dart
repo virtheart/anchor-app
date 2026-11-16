@@ -143,13 +143,11 @@ class _HomePageState extends State<HomePage> {
     );
 
     // 设计稿 402 × 874：胶囊底边 834 = 底部 34 的 Home Indicator 区 + 6 留白。
-    // 没有系统安全区（部分 Android）时也保留这 34，避免胶囊贴到屏幕底。
+    // 没有系统安全区（Android 手势条常常不上报）时按 20 落位，免得胶囊贴到屏幕底。
     final double systemBottom = MediaQuery.viewPaddingOf(context).bottom;
-    final double bottomInset =
-        (systemBottom > AppSplashMetrics.homeIndicatorHeight
-            ? systemBottom
-            : AppSplashMetrics.homeIndicatorHeight) +
-        AppTabBarMetrics.bottomInset;
+    final double bottomInset = systemBottom > 0
+        ? systemBottom + AppTabBarMetrics.bottomInset
+        : AppTabBarMetrics.bottomInsetNoSafeArea;
 
     // Splash 是固定深色画面（浅色状态栏图标），进入主页面后必须按当前主题
     // 重新声明，否则浅色 bg/canvas 上会留下一排看不清的白色状态栏图标。

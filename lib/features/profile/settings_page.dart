@@ -2,11 +2,21 @@ import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
+import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/auth_repository.dart';
+import 'package:anchor_app/core/auth_scope.dart';
+import 'package:anchor_app/features/profile/about_page.dart';
 import 'package:anchor_app/features/profile/appearance_page.dart';
+import 'package:anchor_app/features/profile/feedback_page.dart';
 import 'package:anchor_app/features/profile/integrations_page.dart';
+import 'package:anchor_app/features/profile/legal_page.dart';
 import 'package:anchor_app/features/profile/notifications_page.dart';
+import 'package:anchor_app/features/profile/privacy_settings_page.dart';
+import 'package:anchor_app/features/profile/security_center_page.dart';
 import 'package:anchor_app/features/profile/widgets/settings_kit.dart';
 import 'package:anchor_app/features/setup/widgets/time_picker_sheet.dart';
+import 'package:anchor_app/features/splash/splash_page.dart';
+import 'package:anchor_app/widgets/anchor_dialog.dart';
 
 /// L02 Settings（node 2031:6642 / 2044:14345）。
 ///
@@ -21,6 +31,13 @@ class SettingsPage extends StatelessWidget {
   static const Key notificationsRowKey = Key('settings_notifications_row');
   static const Key integrationsRowKey = Key('settings_integrations_row');
   static const Key languageRowKey = Key('settings_language_row');
+  static const Key signOutKey = Key('settings_sign_out');
+  static const Key securityCenterRowKey = Key('settings_security_center_row');
+  static const Key privacySettingsRowKey = Key('settings_privacy_row');
+  static const Key feedbackRowKey = Key('settings_feedback_row');
+  static const Key aboutRowKey = Key('settings_about_row');
+  static const Key privacyPolicyRowKey = Key('settings_privacy_policy_row');
+  static const Key termsRowKey = Key('settings_terms_row');
 
   Future<void> _pick(
     BuildContext context, {
@@ -80,6 +97,29 @@ class SettingsPage extends StatelessWidget {
   Future<void> _open(BuildContext context, Widget page) =>
       Navigator.of(context)
           .push<void>(MaterialPageRoute<void>(builder: (_) => page));
+
+  /// 退出登录是破坏性动作，先走 M02 规格的二次确认；确认后清掉 token，
+  /// 回到 A01 Splash —— 它会读到未登录状态并落到 Welcome。
+  Future<void> _signOut(BuildContext context) async {
+    final AppStrings s = AppStrings.of(context);
+    final AuthRepository auth = AuthScope.of(context);
+    final bool confirmed = await AnchorDialog.show(
+      context,
+      title: s.signOutConfirmTitle,
+      description: s.signOutConfirmDescription,
+      primaryLabel: s.signOutConfirmPrimary,
+      secondaryLabel: s.cancelLabel,
+      icon: Icons.logout,
+      destructive: true,
+    );
+    if (!confirmed || !context.mounted) return;
+    await auth.signOut();
+    if (!context.mounted) return;
+    await Navigator.of(context).pushAndRemoveUntil<void>(
+      MaterialPageRoute<void>(builder: (_) => SplashPage(auth: auth)),
+      (Route<void> route) => false,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -222,6 +262,85 @@ class SettingsPage extends StatelessWidget {
               onTap: () => _open(context, const IntegrationsPage()),
             ),
           ],
+        ),
+        const SizedBox(height: 10),
+        SettingsSection(
+          label: s.settingsAccount,
+          rows: <Widget>[
+            SettingsRow(
+              key: securityCenterRowKey,
+              icon: Icons.shield_outlined,
+              title: s.securityCenter,
+              subtitle: s.securityCenterSub,
+              height: 62,
+              showChevron: true,
+              onTap: () => _open(context, const SecurityCenterPage()),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        SettingsSection(
+          label: s.settingsAbout,
+          rows: <Widget>[
+            SettingsRow(
+              key: privacySettingsRowKey,
+              icon: Icons.privacy_tip_outlined,
+              title: s.privacySettings,
+              showChevron: true,
+              onTap: () => _open(context, const PrivacySettingsPage()),
+            ),
+            SettingsRow(
+              key: feedbackRowKey,
+              icon: Icons.chat_bubble_outline,
+              title: s.feedbackLabel,
+              showChevron: true,
+              onTap: () => _open(context, const FeedbackPage()),
+            ),
+            SettingsRow(
+              key: aboutRowKey,
+              icon: Icons.info_outline,
+              title: s.aboutAnchor,
+              value: '1.0.0',
+              showChevron: true,
+              onTap: () => _open(context, const AboutPage()),
+            ),
+            SettingsRow(
+              key: privacyPolicyRowKey,
+              icon: Icons.description_outlined,
+              title: s.privacyPolicyLabel,
+              showChevron: true,
+              onTap: () => _open(context, const LegalPage.privacy()),
+            ),
+            SettingsRow(
+              key: termsRowKey,
+              icon: Icons.article_outlined,
+              title: s.termsLabel,
+              showChevron: true,
+              onTap: () => _open(context, const LegalPage.terms()),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Semantics(
+          button: true,
+          label: s.signOutLabel,
+          excludeSemantics: true,
+          child: GestureDetector(
+            key: signOutKey,
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _signOut(context),
+            child: SizedBox(
+              height: 44,
+              child: Center(
+                child: Text(
+                  s.signOutLabel,
+                  style: AppTextStyles.bodyMediumMedium.copyWith(
+                    color: AppSemanticColors.of(context).textDanger,
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       ],
     );

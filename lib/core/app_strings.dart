@@ -99,8 +99,8 @@ class AppStrings {
       _zh ? '$title页面占位' : '$title page placeholder';
 
   // ── A05 / A07：邮箱认证（同一个页面，Email ↔ Verify 靠事件切换） ────────────
-  // 产品逻辑：邮箱不存在会自动注册，所以 A05 Sign up 同时也是登录页，
-  // 不额外做 A06 Log in / 密码流程。
+  // 产品逻辑：邮箱不存在会自动注册，所以 A05 Sign up 同时也是登录页；
+  // A06 Log in（邮箱 / 手机号 + 密码）从 A05 的入口进入。
 
   String get flowCreateAccount => _zh ? '创建\n账号' : 'Create your\naccount';
 
@@ -139,6 +139,9 @@ class AppStrings {
 
   String get emailSubmitLabel => _zh ? '提交邮箱' : 'Submit email';
 
+  /// A05 输入框下方的切换入口：进 A06 用密码登录（老用户）。
+  String get usePasswordInstead => _zh ? '改用密码登录' : 'Use password instead';
+
   String get verifyTitle => _zh ? '验证码' : 'Verify code';
 
   String get verifyDescription =>
@@ -149,6 +152,53 @@ class AppStrings {
   String get verifyInvalid => _zh ? '验证码不正确，请重试' : 'Incorrect code. Try again.';
 
   String get codeInputLabel => _zh ? '6 位验证码' : '6-digit code';
+
+  // ── A06 Log in：邮箱 / 手机号 + 密码（从 A05 的入口进入） ────────────────────
+
+  String get loginFlowLabel => _zh ? '欢迎\n回来' : 'Welcome\nback';
+
+  String get loginTitle => _zh ? '登录' : 'Log in';
+
+  String get loginDescription =>
+      _zh ? '用注册时的邮箱或手机号登录。' : 'Use the email or phone you signed up with.';
+
+  String get identifierHint => _zh ? '邮箱或手机号' : 'Email or phone';
+
+  String get identifierRequired =>
+      _zh ? '请输入邮箱或手机号' : 'Enter your email or phone';
+
+  String get identifierInvalid =>
+      _zh ? '请输入有效的邮箱或手机号' : 'Enter a valid email or phone number';
+
+  String get passwordHint => _zh ? '密码' : 'Password';
+
+  String get passwordRequired => _zh ? '请输入密码' : 'Enter your password';
+
+  String get passwordTooShort =>
+      _zh ? '密码至少 6 位' : 'Password must be 6+ characters';
+
+  String get loginSubmitLabel => _zh ? '登录' : 'Log in';
+
+  String get showPassword => _zh ? '显示密码' : 'Show password';
+
+  String get hidePassword => _zh ? '隐藏密码' : 'Hide password';
+
+  String get forgotPassword => _zh ? '忘记密码？' : 'Forgot password?';
+
+  /// 设计稿 A06 底部是 Use Face ID；本机没有生物识别，改成回验证码登录的入口。
+  String get useCodeInstead =>
+      _zh ? '改用验证码登录' : 'Use verification code instead';
+
+  String get resetPasswordTitle => _zh ? '重置密码' : 'Reset password';
+
+  String get resetPasswordDescription => _zh
+      ? '输入注册时的邮箱或手机号，我们会发送重置验证码。'
+      : 'Enter the email or phone you signed up with and we will send a reset code.';
+
+  String get resetPasswordSend => _zh ? '发送验证码' : 'Send code';
+
+  String resetPasswordSent(String identifier) =>
+      _zh ? '重置验证码已发送到 $identifier' : 'Reset code sent to $identifier';
 
   // ── A08 Focus ──────────────────────────────────────────────────────────────
 
@@ -577,6 +627,7 @@ class AppStrings {
   String get avatarLabel => _zh ? '个人资料' : 'Profile';
   String get profileName => 'Riley Carter';
   String get profileEmail => 'riley.carter@gmail.com · Portland, OR';
+  String get profileEmailAddress => 'riley.carter@gmail.com';
   String get profileTasksDone => _zh ? '完成任务' : 'Tasks done';
   String get profileDayStreak => _zh ? '连续天数' : 'Day streak';
   String get profileFocus => _zh ? '专注' : 'Focus';
@@ -609,6 +660,102 @@ class AppStrings {
   String get settingAppearance => _zh ? '外观' : 'Appearance';
   String get settingNotifications => notificationsLabel;
   String get settingIntegrations => _zh ? '集成' : 'Integrations';
+
+  /// L02 最下面的退出登录：确认后清掉本地 token，回到 A01 → A02。
+  String get signOutLabel => _zh ? '退出登录' : 'Log out';
+  String get signOutConfirmTitle => _zh ? '要退出登录吗？' : 'Log out?';
+  String get signOutConfirmDescription => _zh
+      ? '退出后需要用邮箱验证码或密码重新登录。'
+      : 'You\'ll need to log in again with a code or password.';
+  String get signOutConfirmPrimary => signOutLabel;
+
+  // ── 安全中心 ───────────────────────────────────────────────────────────────
+  String get settingsAccount => _zh ? '账号与安全' : 'ACCOUNT & SECURITY';
+  String get securityCenter => _zh ? '安全中心' : 'Security center';
+  String get securityCenterSub =>
+      _zh ? '个人信息、密保手机与账号注销' : 'Personal info, recovery phone and deletion';
+  String get personalInfo => _zh ? '个人信息' : 'Personal info';
+  String get personalInfoSub =>
+      _zh ? '昵称、邮箱与注册时间' : 'Name, email and sign-up date';
+  String get securityPhone => _zh ? '密保手机' : 'Recovery phone';
+  String get securityPhoneSub =>
+      _zh ? '用于登录验证与找回账号' : 'Used for verification and account recovery';
+  String get securityPhoneCurrent => _zh ? '当前绑定' : 'Current number';
+  String get securityPhoneChange => _zh ? '更换手机号' : 'Change number';
+  String get securityPhoneSheetTitle =>
+      _zh ? '更换密保手机' : 'Change recovery phone';
+  String get securityPhoneHint => _zh ? '11 位手机号' : '11-digit phone number';
+  String get securityPhoneInvalid =>
+      _zh ? '请输入 11 位手机号' : 'Enter an 11-digit phone number';
+  String get securityPhoneSaved => _zh ? '密保手机已更新' : 'Recovery phone updated';
+  String get securityPhoneUnbound => _zh ? '未绑定' : 'Not set';
+  String get securityPhoneNote => _zh
+      ? '密保手机用于登录验证和找回账号，请保持号码可用。'
+      : 'Your recovery phone is used for verification and account recovery.';
+  String get personalName => _zh ? '昵称' : 'Name';
+  String get personalEmail => _zh ? '邮箱' : 'Email';
+  String get personalSignUp => _zh ? '注册时间' : 'Signed up';
+  String get personalSignUpValue => _zh ? '2026 年 3 月' : 'March 2026';
+  String get personalInfoNote => _zh
+      ? '当前为演示账号，接入账号服务后可编辑资料。'
+      : 'Demo account. Details become editable once the account service is connected.';
+
+  /// 注销账号：不可恢复的破坏性操作，和退出登录分开放在安全中心。
+  String get deleteAccount => _zh ? '注销账号' : 'Delete account';
+  String get deleteAccountConfirmTitle =>
+      _zh ? '确定注销账号？' : 'Delete your account?';
+  String get deleteAccountConfirmDescription => _zh
+      ? '注销后账号数据将无法恢复。当前版本只清除本机的登录状态。'
+      : 'This can\'t be undone. This version only clears the local session.';
+  String get deleteAccountPrimary => _zh ? '注销账号' : 'Delete';
+
+  // ── 关于与支持 ─────────────────────────────────────────────────────────────
+  String get appName => _zh ? 'Anchor 待办' : 'Anchor';
+  String get settingsAbout => _zh ? '关于与支持' : 'ABOUT & SUPPORT';
+  String get privacySettings => _zh ? '隐私设置' : 'Privacy settings';
+  String get feedbackLabel => _zh ? '意见反馈' : 'Send feedback';
+  String get aboutAnchor => _zh ? '关于 Anchor 待办' : 'About Anchor';
+  String get aboutAnchorSub => _zh ? '版本 1.0.0' : 'Version 1.0.0';
+  String get aboutTagline => _zh ? '更少计划，更多完成。' : 'Plan less. Finish more.';
+  String get aboutVersionLabel => _zh ? '版本' : 'Version';
+  String get aboutCopyright =>
+      _zh ? '© 2026 Anchor Labs' : '© 2026 Anchor Labs';
+  String get privacyPolicyLabel => _zh ? '隐私政策' : 'Privacy policy';
+  String get termsLabel => _zh ? '用户协议' : 'Terms of service';
+
+  String get privacyPersonalized => _zh ? '个性化推荐' : 'Personalised suggestions';
+  String get privacyPersonalizedSub => _zh
+      ? '根据使用习惯推荐任务与洞察'
+      : 'Task and insight suggestions based on your usage';
+  String get privacyAnalytics => _zh ? '使用数据改善体验' : 'Usage analytics';
+  String get privacyAnalyticsSub => _zh
+      ? '发送匿名使用统计，不包含任务内容'
+      : 'Anonymous usage statistics, never your task content';
+  String get privacyLocation => _zh ? '位置信息' : 'Location';
+  String get privacyLocationSub =>
+      _zh ? '仅用于时间与地点相关的提醒' : 'Only for time-and-place reminders';
+  String get privacyNote => _zh
+      ? '关闭后不影响记录、日程与专注等基础功能。'
+      : 'Turning these off won\'t affect tasks, calendar or focus.';
+
+  String get feedbackHint =>
+      _zh ? '告诉我们哪里可以做得更好…' : 'Tell us what could be better…';
+  String get feedbackContactHint => _zh ? '联系方式（可选）' : 'Contact (optional)';
+  String get feedbackSubmit => _zh ? '提交反馈' : 'Send feedback';
+  String get feedbackRequired =>
+      _zh ? '请先写点内容' : 'Please write something first';
+  String get feedbackSent =>
+      _zh ? '感谢反馈，我们会尽快处理' : 'Thanks — we\'ve received your feedback';
+
+  String get legalUpdated =>
+      _zh ? '更新日期：2026 年 11 月 16 日' : 'Last updated: November 16, 2026';
+
+  /// 138****8000：页面上不显示完整密保手机。
+  String maskPhone(String phone) {
+    final String digits = phone.replaceAll(RegExp(r'\D'), '');
+    if (digits.length < 7) return phone;
+    return '${digits.substring(0, 3)}****${digits.substring(digits.length - 4)}';
+  }
 
   /// L02 的「语言」行 + 底部抽屉（iOS 风格：第一项是自动跟随系统）。
   String get settingLanguage => _zh ? '语言' : 'Language';

@@ -713,6 +713,15 @@ abstract class AppOnboardingMetrics {
 
   static const double contentTop = 350;
 
+  /// A06 Log in 没有 ribbon 和进度文案，图标 / 标题 / 说明整体上移：
+  /// 图标 150、标题 192、说明 238（与 [StepHeader] 的 14 / 8 间距正好对齐）。
+  static const double loginIconTop = 150;
+
+  /// A06 第一个输入框（邮箱或手机号）在 286，第二个（密码）在 358，
+  /// 间距 16；忘记密码在 430。
+  static const double loginContentTop = 286;
+  static const double loginFieldGap = 16;
+
   /// 内容区底部与下方动作按钮之间留的空隙。
   static const double contentBottomGap = 20;
 
@@ -840,6 +849,10 @@ abstract class AppTabBarMetrics {
 
   /// 距离屏幕底部：Home Indicator 安全区之上再留 6（设计稿 874 画布里栏底在 834）。
   static const double bottomInset = 6;
+
+  /// 设备不上报底部安全区（常见于 Android 手势条）时距屏幕底部的距离。
+  /// 设计稿的 34 是 iOS Home Indicator 区，没有这个区还留 34 会让胶囊悬得太高。
+  static const double bottomInsetNoSafeArea = 20;
 
   /// 两层投影：近处 (0,2) 6 模糊 @5%，远处 (0,16) 40 模糊 负扩散 @9%。
   static const List<BoxShadow> shadows = <BoxShadow>[

@@ -9,7 +9,9 @@ import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/auth_repository.dart';
+import 'package:anchor_app/core/auth_scope.dart';
 import 'package:anchor_app/core/email_validator.dart';
+import 'package:anchor_app/core/login_identifier.dart';
 import 'package:anchor_app/core/login_provider.dart';
 import 'package:anchor_app/features/assistant/assistant_breakdown_page.dart';
 import 'package:anchor_app/features/assistant/assistant_brain_dump_page.dart';
@@ -18,7 +20,9 @@ import 'package:anchor_app/features/assistant/assistant_home_page.dart';
 import 'package:anchor_app/features/assistant/assistant_plan_flow_page.dart';
 import 'package:anchor_app/features/assistant/assistant_rebalance_page.dart';
 import 'package:anchor_app/features/auth/email_auth_page.dart';
+import 'package:anchor_app/features/auth/password_login_page.dart';
 import 'package:anchor_app/features/auth/widgets/email_step.dart';
+import 'package:anchor_app/features/auth/widgets/forgot_password_sheet.dart';
 import 'package:anchor_app/features/auth/widgets/verify_step.dart';
 import 'package:anchor_app/features/calendar/calendar_page.dart';
 import 'package:anchor_app/features/capture/capture_parser.dart';
@@ -46,13 +50,20 @@ import 'package:anchor_app/features/insights/completed_log_page.dart';
 import 'package:anchor_app/features/insights/trends_page.dart';
 import 'package:anchor_app/features/insights/weekly_insights_page.dart';
 import 'package:anchor_app/features/login/login_page.dart';
+import 'package:anchor_app/features/profile/about_page.dart';
 import 'package:anchor_app/features/profile/appearance_page.dart';
+import 'package:anchor_app/features/profile/feedback_page.dart';
 import 'package:anchor_app/features/profile/integrations_page.dart';
+import 'package:anchor_app/features/profile/legal_page.dart';
 import 'package:anchor_app/features/profile/manage_plan_page.dart';
 import 'package:anchor_app/features/profile/notifications_page.dart';
+import 'package:anchor_app/features/profile/personal_info_page.dart';
+import 'package:anchor_app/features/profile/privacy_settings_page.dart';
 import 'package:anchor_app/features/profile/pro_paywall_page.dart';
 import 'package:anchor_app/features/profile/pro_welcome_page.dart';
 import 'package:anchor_app/features/profile/profile_page.dart';
+import 'package:anchor_app/features/profile/security_center_page.dart';
+import 'package:anchor_app/features/profile/security_phone_page.dart';
 import 'package:anchor_app/features/profile/settings_page.dart';
 import 'package:anchor_app/features/profile/widgets/settings_kit.dart';
 import 'package:anchor_app/features/setup/setup_page.dart';
@@ -104,6 +115,9 @@ Widget _app(
   // L 分区用例传入一份独立的 AppSettings：挂 AppSettingsScope + ListenableBuilder，
   // 这样 L03 切主题时 MaterialApp 会像真机一样重建。不传时环境完全不变。
   AppSettings? settings,
+  // 需要退出登录 / 注销账号的用例传入 auth：和 app.dart 一样挂在 MaterialApp 之上，
+  // 这样 push 出来的新路由也能读到 AuthScope。
+  AuthRepository? auth,
 }) {
   // MaterialApp 必须每次在 builder 里重建，themeMode 才会跟着 settings 刷新；
   // 捕获一个已经建好的实例是无效的（与 app.dart 的写法保持一致）。
@@ -132,14 +146,17 @@ Widget _app(
         : (settings != null ? settings.themeMode : ThemeMode.light),
     home: home,
   );
-  if (settings == null) return buildApp();
-  return AppSettingsScope(
+  if (settings == null) {
+    return auth == null ? buildApp() : AuthScope(auth: auth, child: buildApp());
+  }
+  final Widget scoped = AppSettingsScope(
     settings: settings,
     child: ListenableBuilder(
       listenable: settings,
       builder: (BuildContext context, Widget? child) => buildApp(),
     ),
   );
+  return auth == null ? scoped : AuthScope(auth: auth, child: scoped);
 }
 
 /// 按设计稿 402 × 874 渲染：x / y 缩放是 1:1，可以直接比对设计稿坐标。
@@ -152,6 +169,7 @@ Future<void> _pumpDesign(
   bool disableAnimations = false,
   Brightness brightness = Brightness.light,
   AppSettings? settings,
+  AuthRepository? auth,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -165,6 +183,7 @@ Future<void> _pumpDesign(
       disableAnimations: disableAnimations,
       brightness: brightness,
       settings: settings,
+      auth: auth,
     ),
   );
   await tester.pumpAndSettle();
@@ -657,6 +676,8 @@ void main() {
   testWidgets('胶囊按设计稿 402×874：64 高、水平居中、底边 834，Capture 48×48', (
     WidgetTester tester,
   ) async {
+    // 设计稿画布底部有 34 的 Home Indicator 安全区，先把它补上。
+    tester.view.viewPadding = const FakeViewPadding(bottom: 34);
     await _pumpDesign(tester, const HomePage());
 
     final Rect bar = tester.getRect(find.byType(AnchorTabBar));
@@ -669,6 +690,16 @@ void main() {
     final Rect capture = tester.getRect(find.byKey(AnchorTabBar.captureKey));
     expect(capture.width, closeTo(48, 0.5));
     expect(capture.height, closeTo(48, 0.5));
+  });
+
+  testWidgets('没有底部安全区的设备上胶囊按 20 落位', (WidgetTester tester) async {
+    await _pumpDesign(tester, const HomePage());
+
+    final Rect bar = tester.getRect(find.byType(AnchorTabBar));
+    expect(
+      bar.bottom,
+      closeTo(874 - AppTabBarMetrics.bottomInsetNoSafeArea, 0.5),
+    );
   });
 
   testWidgets('四个 Tab 可切换：只有激活项展开文字与实心图标，页面状态常驻', (WidgetTester tester) async {
@@ -762,6 +793,9 @@ void main() {
 
     // 记录卡关闭，任务进 Inbox（标题是用户原文，日期进「本周」）。
     expect(find.byKey(CaptureCard.cardKey), findsNothing);
+    // 等「已添加」提示条消失，否则它盖住底部导航，点击会打到提示条上。
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(AnchorTabItem.keyFor(1)));
     await tester.pumpAndSettle();
     expect(find.text('Call Maya about the venue'), findsOneWidget);
@@ -1280,6 +1314,205 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SetupPage), findsOneWidget);
     expect(find.text('Focus areas'), findsOneWidget);
+  });
+
+  // ── A06 密码登录（邮箱 / 手机号 + 密码） ───────────────────────────────────
+
+  test('登录标识校验：邮箱与手机号都接受', () {
+    const List<String> valid = <String>[
+      'riley.carter@gmail.com',
+      '13800138000',
+      '+86 138 0013 8000',
+      '(415) 555-0132',
+      '  riley@example.com  ',
+    ];
+    for (final String value in valid) {
+      expect(
+        LoginIdentifier.check(value),
+        IdentifierProblem.none,
+        reason: '"$value" 应该通过',
+      );
+    }
+
+    expect(LoginIdentifier.check(''), IdentifierProblem.empty);
+    expect(LoginIdentifier.check('   '), IdentifierProblem.empty);
+
+    const List<String> invalid = <String>[
+      'riley', // 既没有 @ 也不是手机号
+      '123', // 位数不够
+      '1234567890123456', // 超过 E.164 的 15 位
+      'a@b', // 含 @ 就走邮箱规则，缺顶级域
+      '+', // 只有国家码
+    ];
+    for (final String value in invalid) {
+      expect(
+        LoginIdentifier.check(value),
+        IdentifierProblem.invalid,
+        reason: '"$value" 应该被拦下',
+      );
+    }
+  });
+
+  testWidgets('A06 布局按设计稿：输入框 / 眼睛 / 提交 / 忘记密码', (WidgetTester tester) async {
+    await _pumpDesign(tester, PasswordLoginPage(auth: await _auth()));
+
+    expect(find.text('Welcome\nback'), findsOneWidget);
+    expect(tester.getRect(find.text('Log in')).top, closeTo(192, 1));
+
+    // 两个 362×56 胶囊输入框，间距 16；忘记密码紧接其后。
+    expect(
+      tester.getRect(find.byKey(PasswordLoginPage.identifierBoxKey)),
+      const Rect.fromLTWH(20, 286, 362, 56),
+    );
+    expect(
+      tester.getRect(find.byKey(PasswordLoginPage.passwordBoxKey)),
+      const Rect.fromLTWH(20, 358, 362, 56),
+    );
+    expect(
+      tester.getRect(find.byKey(PasswordLoginPage.submitKey)),
+      const Rect.fromLTWH(330, 366, 40, 40),
+    );
+    expect(
+      tester.getRect(find.byKey(PasswordLoginPage.passwordToggleKey)).center.dx,
+      closeTo(306, 0.5),
+    );
+    expect(
+      tester.getRect(find.byKey(PasswordLoginPage.forgotKey)).top,
+      closeTo(430, 0.5),
+    );
+    expect(
+      tester.getRect(find.byKey(PasswordLoginPage.backToCodeKey)),
+      const Rect.fromLTWH(20, 772, 362, 56),
+    );
+  });
+
+  // 之前邮箱/手机号框只有 Padding 包着 TextField，isDense 会把文字顶到
+  // 56 高盒子的上边缘（真机上看就是输入框内容往上跑）；密码框有 Row 居中
+  // 所以正常。两个框的文字中心都要和盒子中心对齐。
+  testWidgets('A06 输入框文字垂直居中', (WidgetTester tester) async {
+    await _pumpDesign(tester, PasswordLoginPage(auth: await _auth()));
+
+    for (final (Key box, String hint) in <(Key, String)>[
+      (PasswordLoginPage.identifierBoxKey, 'Email or phone'),
+      (PasswordLoginPage.passwordBoxKey, 'Password'),
+    ]) {
+      final Rect boxRect = tester.getRect(find.byKey(box));
+      final Rect textRect = tester.getRect(find.text(hint));
+      expect(
+        textRect.center.dy,
+        closeTo(boxRect.center.dy, 1),
+        reason: '$hint 没有在输入框里垂直居中',
+      );
+    }
+  });
+
+  testWidgets('A05 的密码入口带着邮箱进 A06，也能返回验证码流程', (WidgetTester tester) async {
+    await _pumpDesign(tester, EmailAuthPage(auth: await _auth()));
+
+    expect(find.text('Use password instead'), findsOneWidget);
+    expect(
+      tester.getRect(find.byKey(EmailStep.usePasswordKey)).left,
+      closeTo(20, 0.5),
+    );
+
+    await tester.enterText(
+      find.byKey(const Key('auth_email_input')),
+      'riley.carter@gmail.com',
+    );
+    await tester.tap(find.byKey(EmailStep.usePasswordKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PasswordLoginPage), findsOneWidget);
+    final TextField identifier = tester.widget<TextField>(
+      find.byKey(PasswordLoginPage.identifierInputKey),
+    );
+    expect(identifier.controller?.text, 'riley.carter@gmail.com');
+
+    await tester.tap(find.byKey(PasswordLoginPage.backToCodeKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(PasswordLoginPage), findsNothing);
+    expect(find.byType(EmailAuthPage), findsOneWidget);
+  });
+
+  testWidgets('A06 空值 / 格式错误分别提示，手机号 + 密码可以登录', (WidgetTester tester) async {
+    final AuthRepository auth = await _auth();
+    await _pumpDesign(tester, PasswordLoginPage(auth: auth));
+
+    await tester.tap(find.byKey(PasswordLoginPage.submitKey));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter your email or phone'), findsOneWidget);
+    expect(find.text('Enter your password'), findsOneWidget);
+    expect(find.byType(HomePage), findsNothing);
+
+    await tester.enterText(
+      find.byKey(PasswordLoginPage.identifierInputKey),
+      'nope',
+    );
+    await tester.enterText(
+      find.byKey(PasswordLoginPage.passwordInputKey),
+      '123',
+    );
+    await tester.tap(find.byKey(PasswordLoginPage.submitKey));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a valid email or phone number'), findsOneWidget);
+    expect(find.text('Password must be 6+ characters'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(PasswordLoginPage.identifierInputKey),
+      '138 0013 8000',
+    );
+    await tester.enterText(
+      find.byKey(PasswordLoginPage.passwordInputKey),
+      'secret1',
+    );
+    await tester.tap(find.byKey(PasswordLoginPage.submitKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HomePage), findsOneWidget);
+    expect(auth.isSignedIn, isTrue);
+  });
+
+  testWidgets('A06 密码可切换明文；忘记密码弹层校验后发送', (WidgetTester tester) async {
+    await _pumpDesign(
+      tester,
+      PasswordLoginPage(
+        auth: await _auth(),
+        initialIdentifier: 'riley.carter@gmail.com',
+      ),
+    );
+
+    TextField passwordField() => tester.widget<TextField>(
+      find.byKey(PasswordLoginPage.passwordInputKey),
+    );
+    expect(passwordField().obscureText, isTrue);
+    await tester.tap(find.byKey(PasswordLoginPage.passwordToggleKey));
+    await tester.pumpAndSettle();
+    expect(passwordField().obscureText, isFalse);
+
+    await tester.tap(find.byKey(PasswordLoginPage.forgotKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(ForgotPasswordSheet), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(ForgotPasswordSheet.inputKey))
+          .controller
+          ?.text,
+      'riley.carter@gmail.com',
+    );
+
+    await tester.enterText(find.byKey(ForgotPasswordSheet.inputKey), 'nope');
+    await tester.tap(find.byKey(ForgotPasswordSheet.sendKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ForgotPasswordSheet.errorKey), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(ForgotPasswordSheet.inputKey),
+      '13800138000',
+    );
+    await tester.tap(find.byKey(ForgotPasswordSheet.sendKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(ForgotPasswordSheet), findsNothing);
+    expect(find.text('Reset code sent to 13800138000'), findsOneWidget);
   });
 
   // ── A08–A11 四 Tab 引导（同一个页面） ──────────────────────────────────────
@@ -2339,6 +2572,180 @@ void main() {
     expect(find.text('Settings'), findsOneWidget);
   });
 
+  // 退出登录是破坏性操作：取消不动 token；确认后清 token 并回到 A01，
+  // Splash 读到未登录状态后落到 Welcome。
+  testWidgets('L02 退出登录二次确认，确认后回到 Welcome', (tester) async {
+    final AuthRepository auth = await _auth();
+    await auth.signIn();
+    await _pumpDesign(
+      tester,
+      const SettingsPage(),
+      settings: AppSettings(),
+      auth: auth,
+    );
+
+    await tester.ensureVisible(find.byKey(SettingsPage.signOutKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(SettingsPage.signOutKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(AnchorDialog.dialogKey), findsOneWidget);
+
+    await tester.tap(find.byKey(AnchorDialog.secondaryKey));
+    await tester.pumpAndSettle();
+    expect(auth.isSignedIn, isTrue);
+    expect(find.byType(SettingsPage), findsOneWidget);
+
+    await tester.tap(find.byKey(SettingsPage.signOutKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(AnchorDialog.primaryKey));
+    await tester.pumpAndSettle();
+    expect(auth.isSignedIn, isFalse);
+
+    await tester.pump(const Duration(milliseconds: 1500));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(WelcomePage), findsOneWidget);
+  });
+
+  // 安全中心：个人信息 / 密保手机可查看，注销账号和退出登录分开，
+  // 确认后清 token 回到 Welcome。
+  testWidgets('安全中心入口齐全，注销账号清会话', (tester) async {
+    final AuthRepository auth = await _auth();
+    await auth.signIn();
+    await _pumpDesign(
+      tester,
+      const SettingsPage(),
+      settings: AppSettings(),
+      auth: auth,
+    );
+
+    await tester.ensureVisible(find.byKey(SettingsPage.securityCenterRowKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(SettingsPage.securityCenterRowKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(SecurityCenterPage), findsOneWidget);
+    expect(find.text('Personal info'), findsOneWidget);
+    expect(find.text('Recovery phone'), findsOneWidget);
+    expect(find.text('138****8000'), findsOneWidget);
+    expect(find.byKey(SecurityCenterPage.deleteAccountKey), findsOneWidget);
+
+    await tester.tap(find.byKey(SecurityCenterPage.personalInfoRowKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(PersonalInfoPage), findsOneWidget);
+    expect(find.text('riley.carter@gmail.com'), findsOneWidget);
+    expect(find.text('March 2026'), findsOneWidget);
+    await tester.tap(find.byKey(SettingsPageScaffold.leadingKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(SecurityCenterPage), findsOneWidget);
+
+    await tester.tap(find.byKey(SecurityCenterPage.deleteAccountKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(AnchorDialog.dialogKey), findsOneWidget);
+    await tester.tap(find.byKey(AnchorDialog.secondaryKey));
+    await tester.pumpAndSettle();
+    expect(auth.isSignedIn, isTrue);
+
+    await tester.tap(find.byKey(SecurityCenterPage.deleteAccountKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(AnchorDialog.primaryKey));
+    await tester.pumpAndSettle();
+    expect(auth.isSignedIn, isFalse);
+
+    await tester.pump(const Duration(milliseconds: 1500));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(WelcomePage), findsOneWidget);
+  });
+
+  // 密保手机换号：校验 11 位手机号，保存后列表与设置都更新。
+  testWidgets('密保手机可以换号，非法号码给提示', (tester) async {
+    final AppSettings settings = AppSettings();
+    await _pumpDesign(tester, const SecurityPhonePage(), settings: settings);
+
+    await tester.tap(find.byKey(SecurityPhonePage.changeRowKey));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(SecurityPhoneSheet.inputKey), '12345');
+    await tester.ensureVisible(find.byKey(SecurityPhoneSheet.saveKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(SecurityPhoneSheet.saveKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(SecurityPhoneSheet.errorKey), findsOneWidget);
+    expect(settings.securityPhone, '13800138000');
+
+    await tester.enterText(
+      find.byKey(SecurityPhoneSheet.inputKey),
+      '13900139000',
+    );
+    await tester.ensureVisible(find.byKey(SecurityPhoneSheet.saveKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(SecurityPhoneSheet.saveKey));
+    await tester.pumpAndSettle();
+    expect(settings.securityPhone, '13900139000');
+    expect(find.text('139****9000'), findsOneWidget);
+    expect(find.text('Recovery phone updated'), findsOneWidget);
+  });
+
+  // 关于与支持：隐私设置开关写回 AppSettings，意见反馈校验后提示，
+  // 关于页与两份合规文档都能打开。
+  testWidgets('L02 隐私设置 / 意见反馈 / 关于 / 隐私政策 / 用户协议', (tester) async {
+    final AppSettings settings = AppSettings();
+    await _pumpDesign(
+      tester,
+      const SettingsPage(),
+      settings: settings,
+      auth: await _auth(),
+    );
+
+    await tester.ensureVisible(find.byKey(SettingsPage.privacySettingsRowKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(SettingsPage.privacySettingsRowKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(PrivacySettingsPage), findsOneWidget);
+    expect(find.byType(AnchorSwitch), findsNWidgets(3));
+    await tester.tap(find.byType(AnchorSwitch).at(1));
+    await tester.pumpAndSettle();
+    expect(settings.usageAnalytics, isFalse);
+    await tester.tap(find.byKey(SettingsPageScaffold.leadingKey));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(SettingsPage.feedbackRowKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(SettingsPage.feedbackRowKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(FeedbackPage), findsOneWidget);
+    await tester.tap(find.byKey(FeedbackPage.submitKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(FeedbackPage.errorKey), findsOneWidget);
+    await tester.enterText(
+      find.byKey(FeedbackPage.messageKey),
+      'Calendar sync is slow',
+    );
+    await tester.tap(find.byKey(FeedbackPage.submitKey));
+    await tester.pumpAndSettle();
+    expect(find.text('Thanks — we\'ve received your feedback'), findsOneWidget);
+    await tester.tap(find.byKey(SettingsPageScaffold.leadingKey));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(SettingsPage.aboutRowKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(SettingsPage.aboutRowKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(AboutPage), findsOneWidget);
+    expect(find.text('1.0.0'), findsOneWidget);
+    await tester.tap(find.byKey(AboutPage.termsRowKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(LegalPage), findsOneWidget);
+    expect(find.text('The service'), findsOneWidget);
+    await tester.tap(find.byKey(SettingsPageScaffold.leadingKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(SettingsPageScaffold.leadingKey));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(SettingsPage.privacyPolicyRowKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(SettingsPage.privacyPolicyRowKey));
+    await tester.pumpAndSettle();
+    expect(find.text('Information we collect'), findsOneWidget);
+  });
+
   // 传的是「标准时间偏移」（不含夏令时），由 1 月 / 7 月两个月反推：
   // 夏令时永远 +1，两季取小就是标准时间，波特兰夏天 -7 不会被认成山地。
   test('时区默认取系统标准时间偏移，且保存过的手动选择优先', () {
@@ -3172,6 +3579,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('5 tasks added to Inbox'), findsOneWidget);
 
+      // 等提示条消失，否则它盖住底部导航，点击会打到提示条上。
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(AnchorTabItem.keyFor(1)));
       await tester.pumpAndSettle();
       // Inbox 示例数据里本来就有一条同名任务，dump 再加一条 → 两条。

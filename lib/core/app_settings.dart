@@ -81,6 +81,12 @@ class AppSettings extends ChangeNotifier {
   bool _proTrial = false;
   bool _annualPlan = true;
 
+  // ── 安全中心 / 隐私设置（原型数据，本地保存） ───────────────────────────────
+  String _securityPhone = '13800138000';
+  bool _personalizedContent = true;
+  bool _usageAnalytics = true;
+  bool _locationReminders = false;
+
   // ── getters ───────────────────────────────────────────────────────────────
   AppThemePreference get theme => _theme;
   ThemeMode get themeMode => switch (_theme) {
@@ -117,6 +123,11 @@ class AppSettings extends ChangeNotifier {
   int get connectedCount => _integrations.length;
   bool get proTrial => _proTrial;
   bool get annualPlan => _annualPlan;
+
+  String get securityPhone => _securityPhone;
+  bool get personalizedContent => _personalizedContent;
+  bool get usageAnalytics => _usageAnalytics;
+  bool get locationReminders => _locationReminders;
 
   // ── setters ───────────────────────────────────────────────────────────────
   void _update(void Function() mutate) {
@@ -171,6 +182,13 @@ class AppSettings extends ChangeNotifier {
   void cancelTrial() => _update(() => _proTrial = false);
   void setAnnualPlan(bool value) => _update(() => _annualPlan = value);
 
+  void setSecurityPhone(String value) => _update(() => _securityPhone = value);
+  void setPersonalizedContent(bool value) =>
+      _update(() => _personalizedContent = value);
+  void setUsageAnalytics(bool value) => _update(() => _usageAnalytics = value);
+  void setLocationReminders(bool value) =>
+      _update(() => _locationReminders = value);
+
   // ── 本地持久化 ────────────────────────────────────────────────────────────
   void _load() {
     final SharedPreferences? p = prefs;
@@ -219,6 +237,11 @@ class AppSettings extends ChangeNotifier {
             .toSet();
     _proTrial = p.getBool('${_prefix}pro_trial') ?? false;
     _annualPlan = p.getBool('${_prefix}annual_plan') ?? true;
+
+    _securityPhone = p.getString('${_prefix}security_phone') ?? '13800138000';
+    _personalizedContent = p.getBool('${_prefix}personalized_content') ?? true;
+    _usageAnalytics = p.getBool('${_prefix}usage_analytics') ?? true;
+    _locationReminders = p.getBool('${_prefix}location_reminders') ?? false;
   }
 
   /// 写盘串行化：每次 `_update` 都会排一次写入，如果并发跑（拨开关、切主题
@@ -264,6 +287,10 @@ class AppSettings extends ChangeNotifier {
     );
     await p.setBool('${_prefix}pro_trial', _proTrial);
     await p.setBool('${_prefix}annual_plan', _annualPlan);
+    await p.setString('${_prefix}security_phone', _securityPhone);
+    await p.setBool('${_prefix}personalized_content', _personalizedContent);
+    await p.setBool('${_prefix}usage_analytics', _usageAnalytics);
+    await p.setBool('${_prefix}location_reminders', _locationReminders);
   }
 
   static TimeOfDay _minutesToTime(int minutes) =>

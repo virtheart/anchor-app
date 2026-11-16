@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/auth_repository.dart';
+import 'package:anchor_app/features/auth/password_login_page.dart';
+import 'package:anchor_app/features/auth/widgets/auth_close_button.dart';
 import 'package:anchor_app/features/auth/widgets/email_step.dart';
 import 'package:anchor_app/features/auth/widgets/verify_step.dart';
 import 'package:anchor_app/features/setup/setup_page.dart';
@@ -14,7 +16,8 @@ import 'package:anchor_app/widgets/step_header.dart';
 
 /// A05 Sign up / A07 Verify code —— 设计稿是两张图，产品上是**同一个页面**。
 ///
-/// 邮箱不存在会自动注册，所以 A05 同时承担登录，不做 A06 的密码流程。
+/// 邮箱不存在会自动注册，所以 A05 同时承担登录，不做 A06 的密码流程；
+/// 老用户从输入框下方的「改用密码登录」进 [PasswordLoginPage]。
 /// Email → Verify 用 setState 事件切换（不跳新路由），ribbon 上也能回退；
 /// Verify 通过后进入 SetupPage（A08–A11）。
 ///
@@ -56,6 +59,19 @@ class _EmailAuthPageState extends State<EmailAuthPage> {
     );
   }
 
+  /// A06：把 A05 输入框里的内容带过去，省得老用户再敲一遍邮箱。
+  Future<void> _openPasswordLogin(String identifier) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => PasswordLoginPage(
+          auth: widget.auth,
+          initialIdentifier: identifier.isEmpty ? null : identifier,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
@@ -85,7 +101,7 @@ class _EmailAuthPageState extends State<EmailAuthPage> {
                   height: y(AppOnboardingMetrics.topBarHeight),
                   child: FlowTopBar(
                     label: s.flowCreateAccount,
-                    trailing: _CloseButton(label: s.closeLabel),
+                    trailing: AuthCloseButton(label: s.closeLabel),
                   ),
                 ),
                 Positioned(
@@ -136,44 +152,17 @@ class _EmailAuthPageState extends State<EmailAuthPage> {
                     ),
                   ),
                   child: emailStep
-                      ? EmailStep(strings: s, onSubmit: _onEmailSubmitted)
+                      ? EmailStep(
+                          strings: s,
+                          onSubmit: _onEmailSubmitted,
+                          onUsePassword: _openPasswordLogin,
+                        )
                       : VerifyStep(strings: s, onVerified: _onVerified),
                 ),
                 HomeIndicator(color: AppWelcomeColors.homeIndicatorOf(context)),
               ],
             );
           },
-        ),
-      ),
-    );
-  }
-}
-
-class _CloseButton extends StatelessWidget {
-  const _CloseButton({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppSemanticColors c = AppSemanticColors.of(context);
-
-    return Semantics(
-      button: true,
-      label: label,
-      child: Material(
-        key: const Key('auth_close'),
-        color: c.bgSubtle,
-        borderRadius: BorderRadius.circular(AppOnboardingMetrics.closeRadius),
-        child: InkWell(
-          borderRadius:
-              BorderRadius.circular(AppOnboardingMetrics.closeRadius),
-          onTap: () => Navigator.of(context).maybePop(),
-          child: SizedBox(
-            width: AppOnboardingMetrics.closeSize,
-            height: AppOnboardingMetrics.closeSize,
-            child: Icon(Icons.close, size: 18, color: c.textSecondary),
-          ),
         ),
       ),
     );

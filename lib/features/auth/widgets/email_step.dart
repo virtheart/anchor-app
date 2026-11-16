@@ -4,22 +4,29 @@ import 'package:flutter/services.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/email_validator.dart';
+import 'package:anchor_app/features/auth/widgets/auth_submit_button.dart';
 
 /// A05 Sign up 的输入态：362×56 胶囊输入框 + 右端 40×40 深色提交箭头。
 ///
 /// 产品逻辑：不存在的邮箱会自动注册，所以这里既是注册也是登录，没有密码流程。
 /// 提交成功后由页面把同一页切到 Verify 态，不跳新路由。
+/// 输入框下方还有 A06 的入口（邮箱 / 手机号 + 密码登录），把当前输入带过去。
 class EmailStep extends StatefulWidget {
   const EmailStep({
     super.key,
     required this.strings,
     required this.onSubmit,
+    required this.onUsePassword,
   });
 
   static const Key submitKey = Key('auth_email_submit');
+  static const Key usePasswordKey = Key('auth_use_password');
 
   final AppStrings strings;
   final ValueChanged<String> onSubmit;
+
+  /// 点了「改用密码登录」：把当前输入框里的内容带过去预填。
+  final ValueChanged<String> onUsePassword;
 
   @override
   State<EmailStep> createState() => _EmailStepState();
@@ -114,7 +121,8 @@ class _EmailStepState extends State<EmailStep> {
                 ),
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
-                  child: _SubmitButton(
+                  child: AuthSubmitButton(
+                    key: EmailStep.submitKey,
                     label: widget.strings.emailSubmitLabel,
                     onTap: _submit,
                   ),
@@ -133,39 +141,24 @@ class _EmailStepState extends State<EmailStep> {
                   .copyWith(color: c.textDanger),
             ),
           ),
-      ],
-    );
-  }
-}
-
-class _SubmitButton extends StatelessWidget {
-  const _SubmitButton({required this.label, required this.onTap});
-
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppSemanticColors c = AppSemanticColors.of(context);
-
-    return Semantics(
-      button: true,
-      label: label,
-      child: Material(
-        key: EmailStep.submitKey,
-        color: c.bgPrimary,
-        borderRadius: BorderRadius.circular(AppOnboardingMetrics.submitRadius),
-        child: InkWell(
-          borderRadius:
-              BorderRadius.circular(AppOnboardingMetrics.submitRadius),
-          onTap: onTap,
-          child: SizedBox(
-            width: AppOnboardingMetrics.submitSize,
-            height: AppOnboardingMetrics.submitSize,
-            child: Icon(Icons.arrow_forward, size: 20, color: c.textOnPrimary),
+        const SizedBox(height: 8),
+        Semantics(
+          button: true,
+          child: GestureDetector(
+            key: EmailStep.usePasswordKey,
+            behavior: HitTestBehavior.opaque,
+            onTap: () => widget.onUsePassword(_controller.text.trim()),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                widget.strings.usePasswordInstead,
+                style: AppTextStyles.bodyMediumMedium
+                    .copyWith(color: c.textPrimary),
+              ),
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
 }

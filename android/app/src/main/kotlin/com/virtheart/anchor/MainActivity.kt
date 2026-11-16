@@ -1,4 +1,4 @@
-package com.virtheart.anchor.anchor_app
+package com.virtheart.anchor
 
 import android.app.Activity
 import android.content.Intent
