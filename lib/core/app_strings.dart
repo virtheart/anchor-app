@@ -925,6 +925,10 @@ class AppStrings {
   String get notifComments => _zh ? '我任务的评论' : 'Comments on my tasks';
   String get notifQuietHours => _zh ? '免打扰时段' : 'Quiet hours';
   String get notifQuietHoursRange => _zh ? '22:00 - 7:00' : '10 PM - 7 AM';
+  String get notifLocalReminderBody => _zh ? '该做这件事了' : 'Time for this task';
+  String get notifPermissionDenied => _zh
+      ? '通知权限未开启，请到系统设置里允许 Anchor 待办发送通知'
+      : 'Notifications are off. Allow them in system settings to get reminders.';
 
   // ── L05 Integrations（只做 UI，不接 OAuth / 日历） ──────────────────────────
   String get integrationsTitle => settingIntegrations;
@@ -1663,6 +1667,7 @@ class AppStrings {
 
   String get notificationsTitle => _zh ? '通知' : 'Notifications';
   String get notificationsAll => _zh ? '全部' : 'All';
+  String notificationsReminderCount(int n) => _zh ? '提醒 $n' : 'Reminders $n';
   String notificationsMentions(int n) => _zh ? '提到我 $n' : 'Mentions $n';
   String get notificationsAssigned => _zh ? '分配' : 'Assigned';
   String get notificationsToday => _zh ? '今天' : 'Today';
@@ -1679,7 +1684,22 @@ class AppStrings {
     _ => raw,
   };
 
+  /// 真实通知的时间戳：今天显示时刻、昨天显示「昨天」，更早显示日期。
+  String notificationMoment(DateTime moment) {
+    final DateTime local = moment.toLocal();
+    final DateTime now = DateTime.now();
+    final int days = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).difference(DateTime(local.year, local.month, local.day)).inDays;
+    if (days == 0) return time(TimeOfDay.fromDateTime(local));
+    if (days == 1) return notificationTime('Yesterday');
+    return calendarDateNumeric(local);
+  }
+
   String notificationTitle(String key) => switch (key) {
+    'task_reminder_title' => _zh ? '任务提醒' : 'Task reminder',
     'mention_title' => _zh ? 'Jonah 提到了你' : 'Jonah mentioned you',
     'assign_title' =>
       _zh ? 'Maya 给你分配了主视觉图方案' : 'Maya assigned you Hero image options',

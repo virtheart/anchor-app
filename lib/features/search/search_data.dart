@@ -1,6 +1,13 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
+import 'package:anchor_app/core/auth_api.dart';
+import 'package:anchor_app/core/notification_api.dart';
 
 /// K · Search & Notifications 的数据层。
 ///
@@ -41,15 +48,18 @@ class SearchResults {
 /// 通知种类决定图标与筛选归属（Mentions / Assigned）。
 enum NotificationKind { mention, assignment, brief, reminder, streak }
 
-enum NotificationFilter { all, mentions, assigned }
+enum NotificationFilter { all, reminders, mentions, assigned }
 
 class AppNotification {
   const AppNotification({
     required this.id,
     required this.kind,
-    required this.titleKey,
-    required this.bodyKey,
-    required this.timeLabel,
+    this.titleKey,
+    this.bodyKey,
+    this.title,
+    this.body,
+    this.timeLabel,
+    this.createdAt,
     required this.group,
     this.unread = false,
     this.taskId,
@@ -57,12 +67,18 @@ class AppNotification {
 
   final String id;
   final NotificationKind kind;
-  final String titleKey;
-  final String bodyKey;
 
-  /// `9:12 AM` / `Yesterday`：设计稿里时间戳已经是最终展示形态，
-  /// 不参与语言切换（英文缩写中英文都用）。
-  final String timeLabel;
+  /// 设计稿示例数据的本地化 key；真实通知直接用服务端文案。
+  final String? titleKey;
+  final String? bodyKey;
+  final String? title;
+  final String? body;
+
+  /// 示例数据里已经是最终展示形态的 `9:12 AM` / `Yesterday`。
+  final String? timeLabel;
+
+  /// 真实通知的创建时间，用于按 `Today / Earlier` 分组和显示时间。
+  final DateTime? createdAt;
 
   /// 分组的 key：`today` / `earlier`。
   final String group;
@@ -71,32 +87,112 @@ class AppNotification {
   /// 点通知跳到哪条任务（暂只用于高亮，未接跳转时忽略）。
   final String? taskId;
 
+  String displayTitle(AppStrings s) => title?.isNotEmpty == true
+      ? title!
+      : (titleKey == null ? '' : s.notificationTitle(titleKey!));
+
+  String displayBody(AppStrings s) => body?.isNotEmpty == true
+      ? body!
+      : (bodyKey == null ? '' : s.notificationBody(bodyKey!));
+
+  String displayTime(AppStrings s) {
+    final String? label = timeLabel;
+    if (label != null) return s.notificationTime(label);
+    final DateTime? moment = createdAt;
+    return moment == null ? '' : s.notificationMoment(moment);
+  }
+
   AppNotification copyWith({bool? unread}) => AppNotification(
     id: id,
     kind: kind,
     titleKey: titleKey,
     bodyKey: bodyKey,
+    title: title,
+    body: body,
     timeLabel: timeLabel,
+    createdAt: createdAt,
     group: group,
     unread: unread ?? this.unread,
     taskId: taskId,
   );
+
+  factory AppNotification.fromServer(NotificationData data, DateTime now) {
+    final DateTime created = data.createdAt.toLocal();
+    final bool isToday =
+        created.year == now.year &&
+        created.month == now.month &&
+        created.day == now.day;
+    // 服务端提醒标题是固定中文，按 App 当前语言在本地重译；正文是任务标题。
+    final bool reminder = data.kind == 'task_reminder';
+    return AppNotification(
+      id: data.id,
+      kind: switch (data.kind) {
+        'mention' => NotificationKind.mention,
+        'assignment' => NotificationKind.assignment,
+        'brief' => NotificationKind.brief,
+        'streak' => NotificationKind.streak,
+        _ => NotificationKind.reminder,
+      },
+      titleKey: reminder ? 'task_reminder_title' : null,
+      title: reminder ? null : data.title,
+      body: data.body,
+      createdAt: created,
+      group: isToday ? 'today' : 'earlier',
+      unread: data.unread,
+      taskId: data.taskId,
+    );
+  }
 }
 
+/// 通知中心的数据源。
+///
+/// 不注入 API 时（设计稿单页测试）继续用示例数据；主 App 注入
+/// [NotificationApi] + [NotificationSocketClient]：REST 回放历史、
+/// WebSocket 推送新通知，断线自动重连。
 class NotificationsStore extends ChangeNotifier {
-  NotificationsStore({List<AppNotification>? items})
-    : _items = items ?? notificationsSample();
+  NotificationsStore({
+    NotificationApi? api,
+    NotificationSocketClient? socket,
+    List<AppNotification>? items,
+    DateTime Function()? clock,
+  }) : _api = api,
+       _socket = socket,
+       _clock = clock ?? DateTime.now,
+       _items =
+           items ??
+           (api == null && socket == null
+               ? notificationsSample()
+               : const <AppNotification>[]);
+
+  static const int _maxItems = 200;
+
+  final NotificationApi? _api;
+  final NotificationSocketClient? _socket;
+  final DateTime Function() _clock;
 
   List<AppNotification> _items;
   NotificationFilter _filter = NotificationFilter.all;
+  int _serverUnread = 0;
+  bool _loading = false;
+  String? _error;
+
+  bool get isRemote => _api != null || _socket != null;
+  bool get loading => _loading;
+  String? get error => _error;
 
   List<AppNotification> get items => List<AppNotification>.unmodifiable(_items);
   NotificationFilter get filter => _filter;
 
-  int get unreadCount => _items.where((AppNotification n) => n.unread).length;
+  int get unreadCount => isRemote
+      ? _serverUnread
+      : _items.where((AppNotification n) => n.unread).length;
 
   int countOf(NotificationFilter filter) => switch (filter) {
     NotificationFilter.all => _items.length,
+    NotificationFilter.reminders =>
+      _items
+          .where((AppNotification n) => n.kind == NotificationKind.reminder)
+          .length,
     NotificationFilter.mentions =>
       _items
           .where((AppNotification n) => n.kind == NotificationKind.mention)
@@ -120,6 +216,7 @@ class NotificationsStore extends ChangeNotifier {
   static bool _matches(AppNotification n, NotificationFilter filter) =>
       switch (filter) {
         NotificationFilter.all => true,
+        NotificationFilter.reminders => n.kind == NotificationKind.reminder,
         NotificationFilter.mentions => n.kind == NotificationKind.mention,
         NotificationFilter.assigned => n.kind == NotificationKind.assignment,
       };
@@ -130,13 +227,49 @@ class NotificationsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> load() async {
+    final NotificationApi? api = _api;
+    if (api == null) return;
+    _loading = true;
+    _error = null;
+    notifyListeners();
+    try {
+      final NotificationFeed feed = await api.list();
+      final DateTime now = _clock();
+      _items = feed.items
+          .map((NotificationData item) => AppNotification.fromServer(item, now))
+          .toList(growable: false);
+      _serverUnread = feed.unreadCount;
+    } on ApiException catch (error) {
+      _error = error.detail ?? '通知加载失败';
+    } catch (error) {
+      debugPrint('NotificationsStore.load failed: $error');
+      _error = '通知加载失败';
+    } finally {
+      _loading = false;
+      notifyListeners();
+    }
+  }
+
   void markRead(String id) {
-    if (!_items.any((AppNotification n) => n.id == id && n.unread)) return;
+    final int index = _items.indexWhere(
+      (AppNotification n) => n.id == id && n.unread,
+    );
+    if (index < 0) return;
     _items = <AppNotification>[
       for (final AppNotification n in _items)
         if (n.id == id) n.copyWith(unread: false) else n,
     ];
+    if (isRemote) _serverUnread = _serverUnread > 0 ? _serverUnread - 1 : 0;
     notifyListeners();
+    final NotificationApi? api = _api;
+    if (api != null) {
+      unawaited(
+        api.markRead(id).catchError((Object error) {
+          debugPrint('markRead failed: $error');
+        }),
+      );
+    }
   }
 
   void markAllRead() {
@@ -144,14 +277,168 @@ class NotificationsStore extends ChangeNotifier {
     _items = <AppNotification>[
       for (final AppNotification n in _items) n.copyWith(unread: false),
     ];
+    _serverUnread = 0;
     notifyListeners();
+    final NotificationApi? api = _api;
+    if (api != null) {
+      unawaited(
+        api.markAllRead().catchError((Object error) {
+          debugPrint('markAllRead failed: $error');
+        }),
+      );
+    }
   }
 
   /// K04 空状态预览用：清空后界面应自动落到 `Nothing new`。
   void clear() {
-    if (_items.isEmpty) return;
+    if (_items.isEmpty && unreadCount == 0) return;
     _items = <AppNotification>[];
+    _serverUnread = 0;
     notifyListeners();
+    final NotificationApi? api = _api;
+    if (api != null) {
+      unawaited(
+        api.clear().catchError((Object error) {
+          debugPrint('clear notifications failed: $error');
+        }),
+      );
+    }
+  }
+
+  // ── 实时通道 ──────────────────────────────────────────────────────────────
+
+  bool _detached = true;
+  bool _connecting = false;
+  int _generation = 0;
+  int _reconnectAttempt = 0;
+  WebSocketChannel? _channel;
+  StreamSubscription<dynamic>? _subscription;
+  Timer? _reconnectTimer;
+
+  /// 登录完成后调用：拉一次历史并建立 WebSocket。
+  void attach() {
+    if (!isRemote) return;
+    _detached = false;
+    _generation += 1;
+    _reconnectAttempt = 0;
+    unawaited(load());
+    unawaited(_openSocket(_generation));
+  }
+
+  /// 退出登录 / 切换账号：断线并清掉上一个账号的通知。
+  void detach() {
+    if (_detached && _items.isEmpty && unreadCount == 0) return;
+    _detached = true;
+    _generation += 1;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    unawaited(_closeSocket());
+    _items = <AppNotification>[];
+    _serverUnread = 0;
+    _loading = false;
+    _error = null;
+    notifyListeners();
+  }
+
+  Future<void> _closeSocket() async {
+    final StreamSubscription<dynamic>? subscription = _subscription;
+    _subscription = null;
+    await subscription?.cancel();
+    final WebSocketChannel? channel = _channel;
+    _channel = null;
+    await channel?.sink.close();
+  }
+
+  Future<void> _openSocket(int generation) async {
+    final NotificationSocketClient? socket = _socket;
+    if (socket == null ||
+        _detached ||
+        generation != _generation ||
+        _connecting) {
+      return;
+    }
+    _connecting = true;
+    try {
+      final WebSocketChannel channel = await socket.connect();
+      if (_detached || generation != _generation) {
+        await channel.sink.close();
+        return;
+      }
+      _channel = channel;
+      _reconnectAttempt = 0;
+      _subscription = channel.stream.listen(
+        (dynamic raw) => _onSocketMessage(raw, generation),
+        onDone: () => _onSocketClosed(generation),
+        onError: (Object error) => _onSocketClosed(generation),
+        cancelOnError: true,
+      );
+    } catch (error) {
+      debugPrint('notification socket connect failed: $error');
+      _scheduleReconnect(generation);
+    } finally {
+      _connecting = false;
+    }
+  }
+
+  void _onSocketClosed(int generation) {
+    if (_detached || generation != _generation) return;
+    final int? closeCode = _channel?.closeCode;
+    unawaited(_closeSocket());
+    final NotificationSocketClient? socket = _socket;
+    if (closeCode == 4401 && socket != null) {
+      unawaited(
+        socket.refreshAccessToken().whenComplete(() {
+          _scheduleReconnect(generation, immediate: true);
+        }),
+      );
+      return;
+    }
+    _scheduleReconnect(generation);
+  }
+
+  void _scheduleReconnect(int generation, {bool immediate = false}) {
+    if (_detached || generation != _generation) return;
+    final int seconds = immediate
+        ? 1
+        : (1 << _reconnectAttempt.clamp(0, 4)).clamp(2, 30);
+    _reconnectAttempt += 1;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(
+      Duration(seconds: seconds),
+      () => unawaited(_openSocket(generation)),
+    );
+  }
+
+  void _onSocketMessage(dynamic raw, int generation) {
+    if (_detached || generation != _generation) return;
+    final dynamic decoded = raw is String ? jsonDecode(raw) : raw;
+    if (decoded is! Map<String, dynamic>) return;
+    final String type = decoded['type'] as String? ?? '';
+    if (type == 'ready' || type == 'unread') {
+      _serverUnread = (decoded['unread_count'] as num?)?.toInt() ?? 0;
+      notifyListeners();
+      return;
+    }
+    if (type == 'notification') {
+      final dynamic payload = decoded['notification'];
+      if (payload is! Map<String, dynamic>) return;
+      final NotificationData data = NotificationData.fromJson(payload);
+      if (_items.any((AppNotification n) => n.id == data.id)) return;
+      _items = <AppNotification>[
+        AppNotification.fromServer(data, _clock()),
+        ..._items,
+      ].take(_maxItems).toList(growable: false);
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _detached = true;
+    _generation += 1;
+    _reconnectTimer?.cancel();
+    unawaited(_closeSocket());
+    super.dispose();
   }
 }
 

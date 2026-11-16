@@ -89,9 +89,8 @@ class RepeatSetting {
     RepeatEnd.never => 'never',
   };
 
-  List<int> get apiWeekdays => kind == RepeatKind.custom
-      ? (weekdays.toList()..sort())
-      : const <int>[];
+  List<int> get apiWeekdays =>
+      kind == RepeatKind.custom ? (weekdays.toList()..sort()) : const <int>[];
 
   DateTime? get apiEndOn => end == RepeatEnd.onDate ? endOn : null;
 

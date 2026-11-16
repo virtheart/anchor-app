@@ -11,6 +11,9 @@ class TodayHeader extends StatelessWidget {
   /// 头像入口（L01 Profile）的 key，便于测试定位。
   static const Key avatarKey = Key('today_header_avatar');
 
+  /// 铃铛入口（K03 Notifications）的 key，便于测试定位。
+  static const Key notificationsKey = Key('today_header_notifications');
+
   const TodayHeader({
     super.key,
     required this.strings,
@@ -115,6 +118,7 @@ class TodayHeader extends StatelessWidget {
           Semantics(
             label: strings.notificationsLabel,
             child: GestureDetector(
+              key: notificationsKey,
               onTap: onNotifications,
               child: SizedBox(
                 width: 40,

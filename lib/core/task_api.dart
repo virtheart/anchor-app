@@ -123,6 +123,7 @@ class TaskData {
     this.durationMinutes,
     required this.reminder,
     required this.remindAtPlace,
+    this.remindAt,
     required this.repeatKind,
     required this.repeatWeekdays,
     required this.repeatEnd,
@@ -160,6 +161,9 @@ class TaskData {
   final int? durationMinutes;
   final String reminder;
   final bool remindAtPlace;
+
+  /// 服务端算好的绝对提醒时刻（UTC），本地系统通知按它排期。
+  final DateTime? remindAt;
   final String repeatKind;
   final List<int> repeatWeekdays;
   final String repeatEnd;
@@ -208,6 +212,7 @@ class TaskData {
     int? durationMinutes,
     String? reminder,
     bool? remindAtPlace,
+    DateTime? remindAt,
     String? repeatKind,
     List<int>? repeatWeekdays,
     String? repeatEnd,
@@ -243,6 +248,7 @@ class TaskData {
     durationMinutes: durationMinutes ?? this.durationMinutes,
     reminder: reminder ?? this.reminder,
     remindAtPlace: remindAtPlace ?? this.remindAtPlace,
+    remindAt: remindAt ?? this.remindAt,
     repeatKind: repeatKind ?? this.repeatKind,
     repeatWeekdays: repeatWeekdays ?? this.repeatWeekdays,
     repeatEnd: repeatEnd ?? this.repeatEnd,
@@ -281,6 +287,7 @@ class TaskData {
     durationMinutes: json['duration_minutes'] as int?,
     reminder: json['reminder'] as String? ?? 'ten_minutes_before',
     remindAtPlace: json['remind_at_place'] as bool? ?? false,
+    remindAt: DateTime.tryParse(json['remind_at'] as String? ?? ''),
     repeatKind: json['repeat_kind'] as String? ?? 'never',
     repeatWeekdays: (json['repeat_weekdays'] as List<dynamic>? ?? const [])
         .whereType<int>()

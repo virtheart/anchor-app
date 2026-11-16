@@ -419,7 +419,8 @@ void main() {
         expect(
           (t.goal - t.unit.minGoal) % t.unit.step,
           0,
-          reason: '${t.key} 的 ${t.goal} 不是 ${t.unit.key} 步长 ${t.unit.step} 的整数倍',
+          reason:
+              '${t.key} 的 ${t.goal} 不是 ${t.unit.key} 步长 ${t.unit.step} 的整数倍',
         );
       }
       // 三种网格形态与四种步长都要有模板覆盖，否则「适配」只是纸面功夫。
@@ -509,9 +510,7 @@ void main() {
       expect(store.habits.last.goal, HabitUnit.steps.maxGoal);
     });
 
-    testWidgets('目标数字可直接输入 9878（滑块拖不到的数也能填）', (
-      WidgetTester tester,
-    ) async {
+    testWidgets('目标数字可直接输入 9878（滑块拖不到的数也能填）', (WidgetTester tester) async {
       final HabitsStore store = HabitsStore();
       await _pump(tester, NewHabitPage(store: store));
 

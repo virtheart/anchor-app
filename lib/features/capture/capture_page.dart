@@ -116,9 +116,9 @@ class _CapturePageState extends State<CapturePage> {
 
   void _send() {
     if (_draft.isEmpty) return;
-    Navigator.of(context).pop(
-      CaptureResult(draft: _draft, projectId: _projectId, repeat: _repeat),
-    );
+    Navigator.of(
+      context,
+    ).pop(CaptureResult(draft: _draft, projectId: _projectId, repeat: _repeat));
   }
 
   Future<void> _openVoice() async {

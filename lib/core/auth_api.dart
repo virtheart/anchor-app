@@ -108,6 +108,7 @@ class AppProfile {
     required this.energyPeak,
     required this.timezone,
     required this.notificationsOptIn,
+    this.taskRemindersEnabled = true,
   });
 
   final int age;
@@ -118,6 +119,19 @@ class AppProfile {
   final String energyPeak;
   final String timezone;
   final bool notificationsOptIn;
+  final bool taskRemindersEnabled;
+
+  AppProfile copyWith({bool? taskRemindersEnabled}) => AppProfile(
+    age: age,
+    gender: gender,
+    focusAreas: focusAreas,
+    workStart: workStart,
+    workEnd: workEnd,
+    energyPeak: energyPeak,
+    timezone: timezone,
+    notificationsOptIn: notificationsOptIn,
+    taskRemindersEnabled: taskRemindersEnabled ?? this.taskRemindersEnabled,
+  );
 
   factory AppProfile.fromJson(Map<String, dynamic> json) => AppProfile(
     age: json['age'] as int,
@@ -128,6 +142,7 @@ class AppProfile {
     energyPeak: json['energy_peak'] as String,
     timezone: json['timezone'] as String,
     notificationsOptIn: json['notifications_opt_in'] as bool,
+    taskRemindersEnabled: json['task_reminders_enabled'] as bool? ?? true,
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -139,6 +154,7 @@ class AppProfile {
     'energy_peak': energyPeak,
     'timezone': timezone,
     'notifications_opt_in': notificationsOptIn,
+    'task_reminders_enabled': taskRemindersEnabled,
   };
 }
 
@@ -252,6 +268,11 @@ abstract interface class AuthApi {
     String accessToken,
     OnboardingPayload payload,
   );
+
+  Future<MeData> updateNotificationSettings(
+    String accessToken, {
+    required bool taskRemindersEnabled,
+  });
 
   Future<CodeDelivery> sendResetCode({
     required String identifier,
@@ -415,6 +436,21 @@ class DioAuthApi implements AuthApi {
       _dio.put<dynamic>(
         '/app/onboarding',
         data: payload.toJson(),
+        options: _auth(accessToken),
+      ),
+    );
+    return MeData.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<MeData> updateNotificationSettings(
+    String accessToken, {
+    required bool taskRemindersEnabled,
+  }) async {
+    final Response<dynamic> response = await _guard(
+      _dio.patch<dynamic>(
+        '/app/profile/notifications',
+        data: <String, dynamic>{'task_reminders_enabled': taskRemindersEnabled},
         options: _auth(accessToken),
       ),
     );

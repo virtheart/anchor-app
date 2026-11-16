@@ -160,6 +160,18 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
     }
   }
 
+  /// L04 的任务提醒开关：服务端据此决定调度器是否继续生成通知。
+  Future<void> setTaskRemindersEnabled(bool enabled) async {
+    final MeData me = await _withAuth(
+      (String token) =>
+          _api.updateNotificationSettings(token, taskRemindersEnabled: enabled),
+    );
+    _applyMe(me);
+  }
+
+  /// WebSocket 收到 4401 时强制换新 token 再重连。
+  Future<String?> refreshAccessToken() => _refreshAccessToken();
+
   Future<void> signOut() async {
     final String? token = _accessToken;
     if (token != null) {

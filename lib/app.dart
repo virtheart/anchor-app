@@ -1,13 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'package:anchor_app/core/app_settings.dart';
+import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
+import 'package:anchor_app/core/local_notifications.dart';
+import 'package:anchor_app/core/notification_api.dart';
+import 'package:anchor_app/core/notification_scope.dart';
 import 'package:anchor_app/core/task_api.dart';
 import 'package:anchor_app/core/task_scope.dart';
 import 'package:anchor_app/core/task_store.dart';
+import 'package:anchor_app/features/search/search_data.dart';
 import 'package:anchor_app/features/splash/splash_page.dart';
 
 class AnchorTodoApp extends StatefulWidget {
@@ -23,35 +30,123 @@ class AnchorTodoApp extends StatefulWidget {
   State<AnchorTodoApp> createState() => _AnchorTodoAppState();
 }
 
-class _AnchorTodoAppState extends State<AnchorTodoApp> {
+class _AnchorTodoAppState extends State<AnchorTodoApp>
+    with WidgetsBindingObserver {
   late TaskStore _tasks;
+  late NotificationsStore _notifications;
+  final LocalNotificationService _localNotifications =
+      LocalNotificationService();
+  String? _notificationUserId;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _tasks = TaskStore(DioTaskApi(widget.auth));
-    widget.auth.addListener(_syncTaskUser);
-    _syncTaskUser();
+    _notifications = _createNotifications(widget.auth);
+    widget.auth.addListener(_syncSession);
+    _syncSession();
+    // 冷启动时撤销上一次后台留下的待发提醒：用户已经在前台，提醒改由
+    // WebSocket 推送，系统通知不应该再弹一次。
+    unawaited(_localNotifications.cancelAll());
   }
+
+  NotificationsStore _createNotifications(AuthRepository auth) =>
+      NotificationsStore(
+        api: DioNotificationApi(auth),
+        socket: NotificationSocketClient(
+          tokens: auth,
+          refreshToken: auth.refreshAccessToken,
+        ),
+      );
 
   @override
   void didUpdateWidget(covariant AnchorTodoApp oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.auth != widget.auth) {
-      oldWidget.auth.removeListener(_syncTaskUser);
+      oldWidget.auth.removeListener(_syncSession);
       _tasks.dispose();
+      _notifications.dispose();
       _tasks = TaskStore(DioTaskApi(widget.auth));
-      widget.auth.addListener(_syncTaskUser);
-      _syncTaskUser();
+      _notifications = _createNotifications(widget.auth);
+      _notificationUserId = null;
+      widget.auth.addListener(_syncSession);
+      _syncSession();
     }
   }
 
-  void _syncTaskUser() => _tasks.bindUser(widget.auth.user?.id);
+  void _syncSession() {
+    _tasks.bindUser(widget.auth.user?.id);
+    final bool ready =
+        widget.auth.state == AuthSessionState.ready && widget.auth.user != null;
+    final String? userId = ready ? widget.auth.user!.id : null;
+    if (userId == _notificationUserId) return;
+    _notificationUserId = userId;
+    if (userId == null) {
+      _notifications.detach();
+      unawaited(_localNotifications.cancelAll());
+    } else {
+      _notifications.attach();
+      // 服务端关闭了任务提醒时，本地也不要再排系统通知。
+      if (widget.auth.profile?.taskRemindersEnabled == false &&
+          widget.settings.taskReminders) {
+        widget.settings.setTaskReminders(false);
+      }
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.resumed:
+        _tasks.refreshToday();
+        if (_notificationUserId != null) {
+          _notifications.load();
+        }
+        unawaited(_localNotifications.cancelAll());
+      case AppLifecycleState.inactive:
+        break;
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        unawaited(_scheduleLocalReminders());
+    }
+  }
+
+  /// App 退到后台 / 被杀死后，系统通知是唯一还能送达的通道。排期数据来自
+  /// 服务端已经算好的 remind_at，这里只负责按免打扰和权限开关取舍。
+  Future<void> _scheduleLocalReminders() async {
+    if (!_tasks.loaded) return;
+    final bool enabled =
+        widget.settings.taskReminders &&
+        widget.auth.state == AuthSessionState.ready &&
+        widget.auth.user != null &&
+        widget.auth.profile?.taskRemindersEnabled != false;
+    final AppStrings strings = _strings();
+    await _localNotifications.sync(
+      tasks: _tasks.tasks,
+      enabled: enabled,
+      quietHours: widget.settings.quietHours,
+      now: DateTime.now(),
+      body: (TaskData _) => strings.notifLocalReminderBody,
+    );
+  }
+
+  /// 生命周期回调在 MaterialApp 之上，拿不到 Localizations，按设置里的语言
+  /// 或系统语言自己拼一份文案。
+  AppStrings _strings() {
+    final String code =
+        widget.settings.locale?.languageCode ??
+        WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+    return AppStrings(Locale(code == 'zh' ? 'zh' : 'en'));
+  }
 
   @override
   void dispose() {
-    widget.auth.removeListener(_syncTaskUser);
+    WidgetsBinding.instance.removeObserver(this);
+    widget.auth.removeListener(_syncSession);
     _tasks.dispose();
+    _notifications.dispose();
     super.dispose();
   }
 
@@ -61,26 +156,29 @@ class _AnchorTodoAppState extends State<AnchorTodoApp> {
       auth: widget.auth,
       child: TaskStoreScope(
         store: _tasks,
-        child: AppSettingsScope(
-          settings: widget.settings,
-          child: ListenableBuilder(
-            listenable: widget.settings,
-            builder: (BuildContext context, Widget? _) => MaterialApp(
-              title: 'Anchor 待办',
-              debugShowCheckedModeBanner: false,
-              theme: AppTheme.light,
-              darkTheme: AppTheme.dark,
-              themeMode: widget.settings.themeMode,
-              // L02 的语言：null = 跟随系统；指定时强制该语言。
-              locale: widget.settings.locale,
-              // 只支持英文与中文；en 放首位，系统为其他语言时兜底到英文。
-              supportedLocales: const <Locale>[Locale('en'), Locale('zh')],
-              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
-                GlobalMaterialLocalizations.delegate,
-                GlobalWidgetsLocalizations.delegate,
-                GlobalCupertinoLocalizations.delegate,
-              ],
-              home: SplashPage(auth: widget.auth),
+        child: NotificationsScope(
+          store: _notifications,
+          child: AppSettingsScope(
+            settings: widget.settings,
+            child: ListenableBuilder(
+              listenable: widget.settings,
+              builder: (BuildContext context, Widget? _) => MaterialApp(
+                title: 'Anchor 待办',
+                debugShowCheckedModeBanner: false,
+                theme: AppTheme.light,
+                darkTheme: AppTheme.dark,
+                themeMode: widget.settings.themeMode,
+                // L02 的语言：null = 跟随系统；指定时强制该语言。
+                locale: widget.settings.locale,
+                // 只支持英文与中文；en 放首位，系统为其他语言时兜底到英文。
+                supportedLocales: const <Locale>[Locale('en'), Locale('zh')],
+                localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                  GlobalMaterialLocalizations.delegate,
+                  GlobalWidgetsLocalizations.delegate,
+                  GlobalCupertinoLocalizations.delegate,
+                ],
+                home: SplashPage(auth: widget.auth),
+              ),
             ),
           ),
         ),

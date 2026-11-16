@@ -1,0 +1,119 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:anchor_app/core/local_notifications.dart';
+import 'package:anchor_app/core/task_api.dart';
+
+TaskData _task(
+  String id, {
+  DateTime? remindAt,
+  bool done = false,
+  bool skipped = false,
+}) => TaskData(
+  id: id,
+  title: 'Task $id',
+  description: '',
+  priority: 3,
+  done: done,
+  skipped: skipped,
+  triaged: true,
+  todayGroup: 'later',
+  isHighlighted: false,
+  reminder: 'ten_minutes_before',
+  remindAtPlace: false,
+  remindAt: remindAt,
+  repeatKind: 'never',
+  repeatWeekdays: const <int>[],
+  repeatEnd: 'never',
+  labels: const <String>[],
+  position: 0,
+  subtasks: const <SubtaskData>[],
+);
+
+void main() {
+  final DateTime now = DateTime(2026, 11, 17, 9, 0);
+  String body(TaskData task) => 'body ${task.id}';
+
+  test('关闭提醒时不排任何系统通知', () {
+    final List<LocalReminder> planned = planLocalReminders(
+      <TaskData>[_task('a', remindAt: DateTime(2026, 11, 17, 10))],
+      now: now,
+      enabled: false,
+      quietHours: false,
+      body: body,
+    );
+    expect(planned, isEmpty);
+  });
+
+  test('跳过已完成、已跳过、没有提醒时刻和已经过期的任务', () {
+    final List<LocalReminder> planned = planLocalReminders(
+      <TaskData>[
+        _task('done', remindAt: DateTime(2026, 11, 17, 10), done: true),
+        _task('skipped', remindAt: DateTime(2026, 11, 17, 11), skipped: true),
+        _task('none'),
+        _task('past', remindAt: DateTime(2026, 11, 17, 8, 59)),
+        _task('later', remindAt: DateTime(2026, 11, 17, 12)),
+        _task('sooner', remindAt: DateTime(2026, 11, 17, 10)),
+      ],
+      now: now,
+      enabled: true,
+      quietHours: false,
+      body: body,
+    );
+
+    expect(planned.map((LocalReminder item) => item.taskId).toList(), <String>[
+      'sooner',
+      'later',
+    ]);
+    expect(planned.first.body, 'body sooner');
+  });
+
+  test('免打扰时段顺延到 7:00', () {
+    expect(
+      quietAdjusted(DateTime(2026, 11, 17, 23, 15)),
+      DateTime(2026, 11, 18, 7),
+    );
+    expect(
+      quietAdjusted(DateTime(2026, 11, 17, 6, 30)),
+      DateTime(2026, 11, 17, 7),
+    );
+    expect(
+      quietAdjusted(DateTime(2026, 11, 17, 7, 0)),
+      DateTime(2026, 11, 17, 7, 0),
+    );
+    expect(
+      quietAdjusted(DateTime(2026, 11, 17, 12, 30)),
+      DateTime(2026, 11, 17, 12, 30),
+    );
+  });
+
+  test('免打扰关闭时保留原提醒时刻', () {
+    final List<LocalReminder> planned = planLocalReminders(
+      <TaskData>[_task('late', remindAt: DateTime(2026, 11, 17, 23))],
+      now: now,
+      enabled: true,
+      quietHours: false,
+      body: body,
+    );
+    expect(planned.single.when, DateTime(2026, 11, 17, 23));
+  });
+
+  test('最多只排最近 50 条，且同一任务 id 稳定可复现', () {
+    final List<TaskData> tasks = <TaskData>[
+      for (int i = 0; i < 80; i++)
+        _task('task-$i', remindAt: now.add(Duration(minutes: i + 1))),
+    ];
+    final List<LocalReminder> planned = planLocalReminders(
+      tasks,
+      now: now,
+      enabled: true,
+      quietHours: false,
+      body: body,
+    );
+
+    expect(planned.length, localReminderLimit);
+    expect(planned.first.taskId, 'task-0');
+    expect(planned.last.taskId, 'task-49');
+    expect(planned.map((LocalReminder item) => item.id).toSet().length, 50);
+    expect(localReminderId('task-7'), localReminderId('task-7'));
+  });
+}

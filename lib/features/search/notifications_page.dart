@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/notification_scope.dart';
 import 'package:anchor_app/features/profile/notifications_page.dart';
 import 'package:anchor_app/features/search/search_data.dart';
 import 'package:anchor_app/widgets/anchor_controls.dart';
@@ -22,7 +25,32 @@ class NotificationsCenterPage extends StatefulWidget {
 }
 
 class _NotificationsCenterPageState extends State<NotificationsCenterPage> {
-  late final NotificationsStore _store = widget.store ?? NotificationsStore();
+  NotificationsStore? _fallback;
+  bool _loadedRemote = false;
+
+  NotificationsStore get _store =>
+      widget.store ??
+      NotificationsScope.maybeOf(context) ??
+      (_fallback ??= NotificationsStore());
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_loadedRemote) return;
+    _loadedRemote = true;
+    if (_store.isRemote) {
+      // didChangeDependencies 在 build 期间执行，load() 的 notifyListeners
+      // 会让 InheritedNotifier 在构建中标脏；推迟到当前帧之后。
+      final NotificationsStore store = _store;
+      scheduleMicrotask(store.load);
+    }
+  }
+
+  @override
+  void dispose() {
+    _fallback?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -75,6 +103,17 @@ class _NotificationsCenterPageState extends State<NotificationsCenterPage> {
                           selected: _store.filter == NotificationFilter.all,
                           height: 32,
                           onTap: () => _store.setFilter(NotificationFilter.all),
+                        ),
+                        const SizedBox(width: 8),
+                        AnchorChip(
+                          label: s.notificationsReminderCount(
+                            _store.countOf(NotificationFilter.reminders),
+                          ),
+                          selected:
+                              _store.filter == NotificationFilter.reminders,
+                          height: 32,
+                          onTap: () =>
+                              _store.setFilter(NotificationFilter.reminders),
                         ),
                         const SizedBox(width: 8),
                         AnchorChip(
@@ -170,8 +209,8 @@ class _NotificationTile extends StatelessWidget {
     return Semantics(
       button: true,
       label: <String>[
-        strings.notificationTitle(notification.titleKey),
-        strings.notificationBody(notification.bodyKey),
+        notification.displayTitle(strings),
+        notification.displayBody(strings),
         if (unread) strings.notificationsToday,
       ].join(', '),
       excludeSemantics: true,
@@ -195,7 +234,7 @@ class _NotificationTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      strings.notificationTitle(notification.titleKey),
+                      notification.displayTitle(strings),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.bodyMediumMedium.copyWith(
@@ -204,7 +243,7 @@ class _NotificationTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      strings.notificationBody(notification.bodyKey),
+                      notification.displayBody(strings),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.captionRegular.copyWith(
@@ -213,7 +252,7 @@ class _NotificationTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      strings.notificationTime(notification.timeLabel),
+                      notification.displayTime(strings),
                       style: AppTextStyles.numberXSmall.copyWith(
                         color: c.textTertiary,
                       ),

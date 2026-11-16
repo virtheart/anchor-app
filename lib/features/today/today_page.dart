@@ -7,6 +7,7 @@ import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
+import 'package:anchor_app/core/notification_scope.dart';
 import 'package:anchor_app/core/task_api.dart';
 import 'package:anchor_app/core/task_scope.dart';
 import 'package:anchor_app/core/task_store.dart';
@@ -388,6 +389,8 @@ class _TodayPageState extends State<TodayPage> {
     }
 
     final AuthRepository? auth = AuthScope.maybeOf(context);
+    final int unreadNotifications =
+        NotificationsScope.maybeOf(context)?.unreadCount ?? 0;
     final DateTime now = DateTime.now();
     final String dateLabel = auth == null
         ? s.todayDate
@@ -451,6 +454,7 @@ class _TodayPageState extends State<TodayPage> {
               strings: s,
               date: dateLabel,
               greeting: greetingLabel,
+              showNotificationDot: unreadNotifications > 0,
               onAvatar: () => _openProfile(context),
               onAsk: () => _openAssistant(s),
               onNotifications: () => Navigator.of(context).push<void>(

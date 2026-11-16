@@ -306,6 +306,12 @@ class _FakeAuthApi implements AuthApi {
   }
 
   @override
+  Future<MeData> updateNotificationSettings(
+    String accessToken, {
+    required bool taskRemindersEnabled,
+  }) async => meData;
+
+  @override
   Future<CodeDelivery> sendResetCode({
     required String identifier,
     required ResetChannel channel,
@@ -339,7 +345,10 @@ class _FakeAuthApi implements AuthApi {
     String? currentPassword,
   }) async {
     if (hasPassword && (currentPassword == null || currentPassword.isEmpty)) {
-      throw const ApiException(statusCode: 400, detail: 'Current password required');
+      throw const ApiException(
+        statusCode: 400,
+        detail: 'Current password required',
+      );
     }
     hasPassword = true;
   }
@@ -639,9 +648,7 @@ void main() {
     expect(find.text('小米登录'), findsNothing);
   });
 
-  testWidgets('Welcome 两个登录按钮左右并排，第三方登录暂不进入主页面', (
-    WidgetTester tester,
-  ) async {
+  testWidgets('Welcome 两个登录按钮左右并排，第三方登录暂不进入主页面', (WidgetTester tester) async {
     await _pumpDesign(
       tester,
       WelcomePage(
@@ -1409,9 +1416,7 @@ void main() {
     expect(EmailValidator.check(longTotal), EmailProblem.invalid);
   });
 
-  testWidgets('A05 空输入提示「请输入邮箱或手机号」，重新输入后提示消失', (
-    WidgetTester tester,
-  ) async {
+  testWidgets('A05 空输入提示「请输入邮箱或手机号」，重新输入后提示消失', (WidgetTester tester) async {
     await _pumpDesign(tester, EmailAuthPage(auth: await _auth()));
 
     // 什么都不填直接提交。
@@ -1435,10 +1440,7 @@ void main() {
   testWidgets('A05 输入框会过滤空白字符', (WidgetTester tester) async {
     await _pumpDesign(tester, EmailAuthPage(auth: await _auth()));
 
-    await tester.enterText(
-      find.byKey(EmailStep.inputKey),
-      'a b c@example.com',
-    );
+    await tester.enterText(find.byKey(EmailStep.inputKey), 'a b c@example.com');
     await tester.pumpAndSettle();
     final TextField field = tester.widget<TextField>(
       find.byKey(EmailStep.inputKey),
@@ -1686,10 +1688,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ForgotPasswordSheet), findsNothing);
     expect(find.byType(ResetPasswordPage), findsOneWidget);
-    expect(
-      find.text('Code sent to riley.carter@gmail.com'),
-      findsOneWidget,
-    );
+    expect(find.text('Code sent to riley.carter@gmail.com'), findsOneWidget);
   });
 
   // ── 引导：身份 + A08–A11 四个 Tab（同一个页面） ─────────────────────────────
@@ -4282,7 +4281,11 @@ void main() {
     testWidgets('I01 入口与跳转：Profile → I01 → I03 / I02', (
       WidgetTester tester,
     ) async {
-      await _pumpDesign(tester, const ProfilePage(), auth: await _signedInAuth());
+      await _pumpDesign(
+        tester,
+        const ProfilePage(),
+        auth: await _signedInAuth(),
+      );
 
       await tester.tap(find.text('Insights'));
       await tester.pumpAndSettle();
