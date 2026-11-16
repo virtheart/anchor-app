@@ -1216,4 +1216,354 @@ class AppStrings {
     'streak_body' => _zh ? '晨跑正连着' : 'Morning run is on a roll',
     _ => key,
   };
+
+  // ── E · Calendar ──────────────────────────────────────────────────────────
+  //
+  // 日期一律由格式化函数生成：英文走 12 小时制（`9:00 AM`），中文走 24 小时制
+  // （`09:00`）；月份、星期、日期范围都不写死，跨月 / 跨年自动换文案。
+
+  static const List<String> _monthsEn = <String>[
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+
+  static const List<String> _monthsEnShort = <String>[
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  static String _two(int v) => v.toString().padLeft(2, '0');
+
+  /// 12 小时制的小时数：0 点与 12 点都显示 12。
+  static int _hour12(int hour) => hour % 12 == 0 ? 12 : hour % 12;
+
+  String get calendarToday => _zh ? '今天' : 'Today';
+  String get calendarSearch => _zh ? '搜索日历' : 'Search calendar';
+
+  /// 视图切换的三个名字（`day` / `week` / `month`）。
+  String calendarViewName(String key) => switch (key) {
+    'day' => _zh ? '日' : 'Day',
+    'week' => _zh ? '周' : 'Week',
+    'month' => _zh ? '月' : 'Month',
+    _ => key,
+  };
+
+  /// 月份标题旁的下拉菜单。
+  String get calendarMenuTitle => _zh ? '切换视图' : 'Switch view';
+  String get calendarJumpToday => _zh ? '回到今天' : 'Jump to today';
+  String get calendarPlanMenu => _zh ? '规划这一周' : 'Plan the week';
+
+  /// `November` / `11月`；不是今年时带上年份，避免跨年翻页看不出年份。
+  String calendarMonthTitle(DateTime date, DateTime today) {
+    final bool sameYear = date.year == today.year;
+    if (_zh) {
+      final String month = '${date.month} 月';
+      return sameYear ? month : '${date.year} 年 $month';
+    }
+    final String name = _monthsEn[date.month - 1];
+    return sameYear ? name : '$name ${date.year}';
+  }
+
+  /// `Nov 10 - 16` / `11月10 - 16日`，跨月时两边都写月份。
+  String calendarWeekRange(DateTime start) {
+    final DateTime end = DateTime(start.year, start.month, start.day + 6);
+    if (_zh) {
+      final String left = '${start.month} 月 ${start.day}';
+      final String right = end.month == start.month
+          ? '${end.day} 日'
+          : '${end.month} 月 ${end.day} 日';
+      return start.year == end.year
+          ? '$left - $right'
+          : '${start.year} 年 $left - ${end.year} 年 $right';
+    }
+    final String left = '${_monthsEnShort[start.month - 1]} ${start.day}';
+    final String right = end.month == start.month
+        ? '${end.day}'
+        : '${_monthsEnShort[end.month - 1]} ${end.day}';
+    return start.year == end.year
+        ? '$left - $right'
+        : '$left, ${start.year} - $right, ${end.year}';
+  }
+
+  /// `Wednesday, Nov 12` / `11月12日 周三`。
+  String calendarDayTitle(DateTime date) => _zh
+      ? '${date.month} 月 ${date.day} 日 ${weekdayShort(date)}'
+      : '${_weekdayLongEn(date.weekday)}, ${_monthsEnShort[date.month - 1]} ${date.day}';
+
+  /// `Wed, Nov 12` / `11月12日 周三`（E04 的日期行前半段）。
+  String calendarDateShort(DateTime date) => _zh
+      ? '${date.month} 月 ${date.day} 日 ${weekdayShort(date)}'
+      : '${weekdayShort(date)}, ${_monthsEnShort[date.month - 1]} ${date.day}';
+
+  /// `Nov 12` / `11月12日`。
+  String calendarDateNumeric(DateTime date) => _zh
+      ? '${date.month} 月 ${date.day} 日'
+      : '${_monthsEnShort[date.month - 1]} ${date.day}';
+
+  /// 标题右侧的一周范围：`Nov 17 - 21` / `11/17 - 11/21`。
+  ///
+  /// 英文同月只写一次月份（设计稿 `Nov 17 - 21`）；中文用 `11/17` 这种短写法，
+  /// 否则「11 月 17 日 - 11 月 21 日」在标题栏里放不下会被截断。
+  String calendarDateRangeShort(DateTime start, DateTime end) {
+    if (_zh) {
+      return '${start.month}/${start.day} - ${end.month}/${end.day}';
+    }
+    final String head = '${_monthsEnShort[start.month - 1]} ${start.day}';
+    final String tail = start.month == end.month
+        ? '${end.day}'
+        : '${_monthsEnShort[end.month - 1]} ${end.day}';
+    return '$head - $tail';
+  }
+
+  static const List<String> _weekdaysEn = <String>[
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ];
+
+  String _weekdayLongEn(int weekday) => _weekdaysEn[(weekday - 1) % 7];
+
+  /// 负载洞察里用到的「周四 / Thursday」。
+  String calendarWeekdayName(DateTime date) => _zh
+      ? const <String>['周一', '周二', '周三', '周四', '周五', '周六', '周日'][date.weekday -
+            1]
+      : _weekdayLongEn(date.weekday);
+
+  /// `9:00 AM` / `09:00`。
+  String calendarTime(DateTime time) {
+    if (_zh) return '${_two(time.hour)}:${_two(time.minute)}';
+    return '${_hour12(time.hour)}:${_two(time.minute)} '
+        '${time.hour < 12 ? 'AM' : 'PM'}';
+  }
+
+  /// `9:00 - 9:30 AM`（同一半天只写一次 AM/PM）/ `09:00 - 09:30`。
+  String calendarTimeRange(DateTime start, int minutes) {
+    final DateTime end = start.add(Duration(minutes: minutes));
+    if (_zh) return '${calendarTime(start)} - ${calendarTime(end)}';
+    final bool sameHalf = (start.hour < 12) == (end.hour < 12);
+    if (sameHalf) {
+      final String suffix = start.hour < 12 ? 'AM' : 'PM';
+      return '${_hour12(start.hour)}:${_two(start.minute)} - '
+          '${_hour12(end.hour)}:${_two(end.minute)} $suffix';
+    }
+    return '${calendarTime(start)} - ${calendarTime(end)}';
+  }
+
+  /// 时间轴左侧的小时刻度：`8 AM` / `08:00`。
+  String calendarHourLabel(int hour) => _zh
+      ? '${_two(hour % 24)}:00'
+      : '${_hour12(hour % 24)} ${hour % 24 < 12 ? 'AM' : 'PM'}';
+
+  /// 周视图那种更窄的刻度：`8a` / `8p` / `08`。
+  String calendarHourShort(int hour) {
+    final int h = hour % 24;
+    if (_zh) return _two(h);
+    return '$h${h < 12 ? 'a' : 'p'}';
+  }
+
+  /// `90 min` / `90 分钟`。
+  String calendarDuration(int minutes) {
+    if (_zh) return '$minutes 分钟';
+    if (minutes < 60) return '$minutes min';
+    final int h = minutes ~/ 60;
+    final int m = minutes % 60;
+    return m == 0 ? '${h}h' : '${h}h ${m}m';
+  }
+
+  /// 待安排卡片上的时长：`10m` / `10 分`。
+  String calendarDurationShort(int minutes) => _zh ? '$minutes 分' : '${minutes}m';
+
+  /// 小时数（E06 的柱顶与总计）：`6.5h` / `6.5 小时`。
+  String calendarHours(int minutes) {
+    final double hours = minutes / 60;
+    final String value = hours == hours.roundToDouble()
+        ? hours.toStringAsFixed(0)
+        : hours.toStringAsFixed(1);
+    return _zh ? '$value 小时' : '${value}h';
+  }
+
+  /// `4 events · 9 tasks` / `4 个日程 · 9 个任务`。
+  String calendarCounts(int events, int tasks) => _zh
+      ? '$events 个日程 · $tasks 个任务'
+      : '$events events · $tasks tasks';
+
+  // 块标题
+  String calendarEntryTitle(String key) => switch (key) {
+    'standup' => _zh ? '站会' : 'Standup',
+    'deep_work' => _zh ? '深度工作：Q4 发布简报' : 'Deep work: Q4 launch brief',
+    'lunch_sam' => _zh ? '和 Sam 午餐' : 'Lunch with Sam',
+    'review_copy' => _zh ? '审阅首页文案' : 'Review homepage copy',
+    'weekly_planning' => _zh ? '每周规划' : 'Weekly planning',
+    'send_invoice' => _zh ? '给 Northwind 寄发票' : 'Send invoice to Northwind',
+    'wiki_sync' => _zh ? 'Wiki 同步' : 'Wiki sync',
+    'one_on_one' => _zh ? '和 Maya 一对一' : '1:1 with Maya',
+    'focus_copy' => _zh ? '专注：首页文案' : 'Focus: homepage copy',
+    'retro' => _zh ? '复盘会' : 'Retro',
+    'client_call' => _zh ? '客户通话' : 'Client call',
+    'focus_brief' => _zh ? '专注：发布简报' : 'Focus: launch brief',
+    'team_lunch' => _zh ? '团队午餐' : 'Team lunch',
+    'design_review' => _zh ? '设计评审' : 'Design review',
+    'client_workshop' => _zh ? '客户工作坊' : 'Client workshop',
+    'prep_brief' => _zh ? '准备发布简报' : 'Prep launch brief',
+    'sync_jonah' => _zh ? '和 Jonah 对齐' : 'Sync with Jonah',
+    'one_on_one_riley' => _zh ? '和 Riley 一对一' : '1:1 with Riley',
+    'weekly_review' => _zh ? '周回顾' : 'Weekly review',
+    'focus_admin' => _zh ? '专注：杂事清理' : 'Focus: admin',
+    'call_landlord' => _zh ? '联系房东' : 'Call landlord',
+    'book_vet' => _zh ? '预约兽医' : 'Book vet',
+    'buy_filters' => _zh ? '买滤芯' : 'Buy filters',
+    'finish_expense' => _zh ? '填完报销单' : 'Finish expense report',
+    'ship_brief' => _zh ? '把 Q4 发布简报交给管理层' : 'Ship Q4 launch brief to leadership',
+    'finish_copy' => _zh ? '写完首页文案' : 'Finish homepage copy',
+    'run_three' => _zh ? '跑三次' : 'Run 3 times',
+    _ => key,
+  };
+
+  /// 地点 / 平台。
+  String calendarPlace(String key) => switch (key) {
+    'zoom' => _zh ? 'Zoom 会议' : 'Zoom',
+    'zoom_people' => _zh ? 'Zoom · 5 人' : 'Zoom · 5 people',
+    'tusk' => _zh ? 'Tusk，SE Belmont' : 'Tusk, SE Belmont',
+    'office' => _zh ? '办公室' : 'Office',
+    'cafe' => _zh ? '街角咖啡' : 'Corner cafe',
+    _ => key,
+  };
+
+  /// 关联项目（任务块副标题里 `Studio · P2` 的前半段）。
+  String calendarProject(String key) => switch (key) {
+    'studio' => _zh ? '工作室' : 'Studio',
+    'launch' => _zh ? 'Q4 发布' : 'Q4 Launch',
+    _ => key,
+  };
+
+  /// 日程来源（E04 顶部的胶囊）。
+  String calendarSource(String key) => switch (key) {
+    'google_work' => _zh ? 'Google 日历 · 工作' : 'Google Calendar · Work',
+    'outlook_work' => _zh ? 'Outlook · 工作' : 'Outlook · Work',
+    _ => key,
+  };
+
+  /// 视频会议卡的标题。
+  String get calendarVideoCall => _zh ? 'Zoom 会议' : 'Zoom meeting';
+
+  /// 会前任务的名字。
+  String calendarPrepName(String key) => switch (key) {
+    'review_copy' => _zh ? '审阅首页文案' : 'Review homepage copy',
+    'send_slide' => _zh ? '把时间轴那页发给 Maya' : 'Send timeline slide to Maya',
+    _ => key,
+  };
+
+  /// 专注块的副标题：`Focus · 90 min` / `专注 · 90 分钟`。
+  String calendarFocusMeta(int minutes) =>
+      _zh ? '专注 · ${calendarDuration(minutes)}' : 'Focus · ${calendarDuration(minutes)}';
+
+  /// 参与者。
+  String calendarGuestName(String key) => switch (key) {
+    'maya' => 'Maya Lin',
+    'riley' => 'Riley Carter',
+    'jonah' => 'Jonah Price',
+    'diego' => 'Diego Ruiz',
+    'ana' => 'Ana Costa',
+    _ => key,
+  };
+
+  /// 回执标签。`yes` 不给文字（设计稿里已接受的人只留一个对勾，不写 Going）。
+  String calendarRsvp(String key) => switch (key) {
+    'organizer' => _zh ? '组织者' : 'Organizer',
+    'you' => _zh ? '你' : 'You',
+    'maybe' => _zh ? '待定' : 'Maybe',
+    'no' => _zh ? '不参加' : 'No',
+    _ => '',
+  };
+
+  /// `5 guests` / `5 位参与者`。
+  String calendarGuestCount(int count) =>
+      _zh ? '$count 位参与者' : '$count guests';
+
+  /// `3 yes · 2 maybe` / `3 人参加 · 2 人待定`。
+  String calendarGuestSummary(int yes, int maybe) => _zh
+      ? '$yes 人参加 · $maybe 人待定'
+      : '$yes yes · $maybe maybe';
+
+  String get calendarPrepTasks => _zh ? '会前任务' : 'Prep tasks';
+  String get calendarPrepReview => _zh ? '审阅首页文案' : 'Review homepage copy';
+  String get calendarPrepSlide => _zh ? '把时间轴那页发给 Maya' : 'Send timeline slide to Maya';
+
+  // 事件详情
+  String get calendarJoinZoom => _zh ? '加入 Zoom 会议' : 'Join with Zoom';
+  String get calendarJoining => _zh ? '正在打开 Zoom…' : 'Opening Zoom…';
+  String get calendarCopyLink => _zh ? '复制会议链接' : 'Copy meeting link';
+  String get calendarLinkCopied => _zh ? '会议链接已复制' : 'Meeting link copied';
+  String get calendarReminderOn => _zh ? '已开启提醒' : 'Reminder on';
+  String get calendarReminderOff => _zh ? '已关闭提醒' : 'Reminder off';
+  String get calendarEditEvent => _zh ? '编辑事件' : 'Edit event';
+  String get calendarEventTitleLabel => _zh ? '标题' : 'Title';
+  String get calendarEventDuration => _zh ? '时长' : 'Duration';
+  String get calendarDeleteEvent => _zh ? '删除事件' : 'Delete event';
+  String get calendarDeleteEventTitle => _zh ? '删除这个事件？' : 'Delete this event?';
+  String get calendarDeleteEventBody => _zh
+      ? '删除后无法恢复，会前任务与参与者也会一并移除。'
+      : 'This cannot be undone. Prep tasks and guests will be removed too.';
+  String get calendarEventDeleted => _zh ? '事件已删除' : 'Event deleted';
+  String get calendarEventSaved => _zh ? '事件已更新' : 'Event updated';
+  String get calendarNothingScheduled => _zh ? '这天还没有安排' : 'Nothing scheduled';
+
+  // 待安排（E05）
+  String get calendarUnscheduled => _zh ? '待安排' : 'Unscheduled';
+  String get calendarDragHint => _zh ? '拖到空闲时段' : 'Drag onto a free slot';
+  String get calendarDropHere => _zh ? '放这里' : 'Drop here';
+  String get calendarSlotTaken => _zh ? '这个时段已被占用' : 'That slot is taken';
+  String calendarScheduledAt(String time) =>
+      _zh ? '已排到 $time' : 'Scheduled at $time';
+
+  /// `2 quick tasks from yesterday` / `昨天遗留的 2 个快任务`。
+  String calendarQuickTasks(int count) => _zh
+      ? '昨天遗留的 $count 个快任务'
+      : '$count quick tasks from yesterday';
+
+  // 规划这一周（E06）
+  String get calendarPlanTitle => _zh ? '规划下周' : 'Plan next week';
+  String get calendarPlanThisWeek => _zh ? '规划这一周' : 'Plan this week';
+  String get calendarWeekGlance => _zh ? '这一周的负载' : 'Your week at a glance';
+  String calendarHoursPlanned(int minutes) => _zh
+      ? '计划 ${calendarHours(minutes)}'
+      : '${calendarHours(minutes)} planned';
+  String calendarUsualPerDay(int minutes) => _zh
+      ? '你通常每天 ${calendarHours(minutes)}'
+      : '${calendarHours(minutes)} a day is your usual';
+  String calendarHeavyInsight(DateTime day, int count, DateTime target) => _zh
+      ? '${calendarWeekdayName(day)}偏重，把 $count 项任务挪到${calendarWeekdayName(target)}？'
+      : '${calendarWeekdayName(day)} is heavy. Move $count tasks to '
+            '${calendarWeekdayName(target)}?';
+  String get calendarFix => _zh ? '调整' : 'Fix';
+  String get calendarTopThree => _zh ? '本周前三' : 'Top 3 of the week';
+  String get calendarLockIn => _zh ? '确定这周安排' : 'Lock in the week';
+  String get calendarWeekLocked => _zh ? '本周安排已锁定' : 'Week locked in';
+  String calendarTasksMoved(int count) =>
+      _zh ? '已挪走 $count 项任务' : 'Moved $count tasks';
+  String get calendarBalanced => _zh ? '这周的负载已经很均衡' : 'This week is already balanced';
 }

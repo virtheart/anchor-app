@@ -14,6 +14,7 @@ import 'package:anchor_app/core/login_provider.dart';
 import 'package:anchor_app/features/auth/email_auth_page.dart';
 import 'package:anchor_app/features/auth/widgets/email_step.dart';
 import 'package:anchor_app/features/auth/widgets/verify_step.dart';
+import 'package:anchor_app/features/calendar/calendar_page.dart';
 import 'package:anchor_app/features/home/home_destinations.dart';
 import 'package:anchor_app/features/habits/habits_page.dart';
 import 'package:anchor_app/features/home/home_page.dart';
@@ -584,8 +585,8 @@ void main() {
     expect(find.text('今天页面占位'), findsNothing);
     expect(
       find.byType(PagePlaceholder, skipOffstage: false),
-      findsNWidgets(1),
-      reason: '只剩 Calendar 还是占位页（B / D / G 已落地）',
+      findsNothing,
+      reason: '四个 Tab 都已是真实页面（B / D / E / G 全部落地）',
     );
 
     await tester.pumpWidget(_app(const Locale('zh'), const LoginPage()));
@@ -594,7 +595,7 @@ void main() {
     await tester.pumpWidget(_app(const Locale('en'), const HomePage()));
     expect(find.text('Today page placeholder'), findsNothing);
     expect(find.text('Your day'), findsOneWidget);
-    expect(find.byType(PagePlaceholder, skipOffstage: false), findsNWidgets(1));
+    expect(find.byType(PagePlaceholder, skipOffstage: false), findsNothing);
 
     await tester.pumpWidget(_app(const Locale('en'), const LoginPage()));
     expect(find.text('Login page placeholder'), findsOneWidget);
@@ -676,10 +677,10 @@ void main() {
           expect(find.byType(TodayPage), findsOneWidget);
         case 1:
           expect(find.byType(InboxPage), findsOneWidget);
+        case 2:
+          expect(find.byType(CalendarPage), findsOneWidget);
         case 3:
           expect(find.byType(HabitsPage), findsOneWidget);
-        default:
-          expect(find.text('${titles[i]} page placeholder'), findsOneWidget);
       }
     }
     expect(find.text('Today page placeholder'), findsNothing);
