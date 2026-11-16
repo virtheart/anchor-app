@@ -42,8 +42,8 @@ class SetupRibbon extends StatelessWidget {
                   state: i == activeIndex
                       ? SetupSegmentState.active
                       : i < activeIndex
-                          ? SetupSegmentState.done
-                          : SetupSegmentState.pending,
+                      ? SetupSegmentState.done
+                      : SetupSegmentState.pending,
                   onTap: onTap == null ? null : () => onTap!(i),
                 ),
               ),
@@ -68,14 +68,14 @@ class _Segment extends StatelessWidget {
     final Color bg = state == SetupSegmentState.done
         ? c.bgPrimary
         : state == SetupSegmentState.active
-            ? c.highlightMarker
-            : c.bgSubtle;
+        ? c.highlightMarker
+        : c.bgSubtle;
     final Color fg = state == SetupSegmentState.done
         ? c.textOnPrimary
         : state == SetupSegmentState.active
-            // 黄色块上的文字两态都是 ink，不能跟着 text/primary 翻白。
-            ? c.highlightOnMarker
-            : c.textSecondary;
+        // 黄色块上的文字两态都是 ink，不能跟着 text/primary 翻白。
+        ? c.highlightOnMarker
+        : c.textSecondary;
 
     return Material(
       color: bg,

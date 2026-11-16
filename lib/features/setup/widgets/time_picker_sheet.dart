@@ -56,12 +56,15 @@ class TimePickerSheet extends StatefulWidget {
 class _TimePickerSheetState extends State<TimePickerSheet> {
   late TimeOfDay _value = widget.value;
 
-  late final FixedExtentScrollController _hour =
-      FixedExtentScrollController(initialItem: _hourIndex);
-  late final FixedExtentScrollController _minute =
-      FixedExtentScrollController(initialItem: _value.minute);
-  late final FixedExtentScrollController _period =
-      FixedExtentScrollController(initialItem: _periodIndex);
+  late final FixedExtentScrollController _hour = FixedExtentScrollController(
+    initialItem: _hourIndex,
+  );
+  late final FixedExtentScrollController _minute = FixedExtentScrollController(
+    initialItem: _value.minute,
+  );
+  late final FixedExtentScrollController _period = FixedExtentScrollController(
+    initialItem: _periodIndex,
+  );
 
   bool get _use24h => widget.strings.uses24Hour;
 
@@ -146,13 +149,17 @@ class _TimePickerSheetState extends State<TimePickerSheet> {
                     widget.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.headingH5.copyWith(color: c.textPrimary),
+                    style: AppTextStyles.headingH5.copyWith(
+                      color: c.textPrimary,
+                    ),
                   ),
                 ),
                 // 右侧胶囊实时显示滚动结果，和系统时间选择器一致。
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: c.bgSubtle,
                     borderRadius: BorderRadius.circular(AppRadius.full),
@@ -160,8 +167,9 @@ class _TimePickerSheetState extends State<TimePickerSheet> {
                   child: Text(
                     widget.strings.time(_value),
                     key: TimePickerSheet.valueKey,
-                    style: AppTextStyles.labelMediumSemiBold
-                        .copyWith(color: c.textPrimary),
+                    style: AppTextStyles.labelMediumSemiBold.copyWith(
+                      color: c.textPrimary,
+                    ),
                   ),
                 ),
               ],
@@ -246,8 +254,9 @@ class _TimePickerSheetState extends State<TimePickerSheet> {
                   child: Center(
                     child: Text(
                       widget.strings.done,
-                      style: AppTextStyles.labelLarge
-                          .copyWith(color: c.textOnPrimary),
+                      style: AppTextStyles.labelLarge.copyWith(
+                        color: c.textOnPrimary,
+                      ),
                     ),
                   ),
                 ),

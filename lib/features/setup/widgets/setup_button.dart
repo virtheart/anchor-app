@@ -21,10 +21,9 @@ class SetupButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppSemanticColors c = AppSemanticColors.of(context);
-    final TextStyle style = (filled
-            ? AppTextStyles.headingH5
-            : AppTextStyles.bodyMediumMedium)
-        .copyWith(color: filled ? c.textOnPrimary : c.textPrimary);
+    final TextStyle style =
+        (filled ? AppTextStyles.headingH5 : AppTextStyles.bodyMediumMedium)
+            .copyWith(color: filled ? c.textOnPrimary : c.textPrimary);
 
     return Material(
       color: filled ? c.bgPrimary : Colors.transparent,

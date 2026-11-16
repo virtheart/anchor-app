@@ -8,10 +8,12 @@ class AuthSubmitButton extends StatelessWidget {
     super.key,
     required this.label,
     required this.onTap,
+    this.loading = false,
   });
 
   final String label;
   final VoidCallback onTap;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -24,13 +26,22 @@ class AuthSubmitButton extends StatelessWidget {
         color: c.bgPrimary,
         borderRadius: BorderRadius.circular(AppOnboardingMetrics.submitRadius),
         child: InkWell(
-          borderRadius:
-              BorderRadius.circular(AppOnboardingMetrics.submitRadius),
-          onTap: onTap,
+          borderRadius: BorderRadius.circular(
+            AppOnboardingMetrics.submitRadius,
+          ),
+          onTap: loading ? null : onTap,
           child: SizedBox(
             width: AppOnboardingMetrics.submitSize,
             height: AppOnboardingMetrics.submitSize,
-            child: Icon(Icons.arrow_forward, size: 20, color: c.textOnPrimary),
+            child: loading
+                ? Padding(
+                    padding: const EdgeInsets.all(11),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: c.textOnPrimary,
+                    ),
+                  )
+                : Icon(Icons.arrow_forward, size: 20, color: c.textOnPrimary),
           ),
         ),
       ),

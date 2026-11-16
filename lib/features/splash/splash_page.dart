@@ -5,6 +5,7 @@ import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/login_provider.dart';
 import 'package:anchor_app/features/home/home_page.dart';
+import 'package:anchor_app/features/setup/setup_page.dart';
 import 'package:anchor_app/features/splash/widgets/splash_logo.dart';
 import 'package:anchor_app/features/welcome/welcome_page.dart';
 import 'package:anchor_app/widgets/home_indicator.dart';
@@ -39,22 +40,30 @@ class _SplashPageState extends State<SplashPage> {
   }
 
   Future<void> _checkSession() async {
-    // 机型判断和最短展示时间并行跑：Welcome 首帧就能拿到正确的登录入口，
-    // 不会先闪一下兜底按钮再切换。
+    // 会话恢复与机型判断并行跑，但至少完整展示 1500ms 的入场动画。
+    final Future<AuthSessionState> session = widget.auth.restoreSession();
     final Future<List<LoginProvider>> logins = LoginProviders.resolve();
     await Future<void>.delayed(_minSplash);
     final List<LoginProvider> resolved = await logins;
 
-    final bool signedIn = widget.auth.isSignedIn;
+    AuthSessionState state;
+    try {
+      state = await session;
+    } on Exception {
+      state = AuthSessionState.signedOut;
+    }
     if (!mounted) return;
 
-    // 已登录直达主页面；未登录进入 Welcome 引导，不自动落到登录页。
-    await Navigator.of(context).pushReplacement<void, void>(
-      MaterialPageRoute<void>(
-        builder: (_) => signedIn
-            ? const HomePage()
-            : WelcomePage(auth: widget.auth, logins: resolved),
+    final Widget target = switch (state) {
+      AuthSessionState.signedOut => WelcomePage(
+        auth: widget.auth,
+        logins: resolved,
       ),
+      AuthSessionState.needsOnboarding => SetupPage(auth: widget.auth),
+      AuthSessionState.ready => const HomePage(),
+    };
+    await Navigator.of(context).pushReplacement<void, void>(
+      MaterialPageRoute<void>(builder: (_) => target),
     );
   }
 

@@ -1,21 +1,25 @@
 import 'package:flutter/material.dart';
 
-import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/auth_api.dart';
+import 'package:anchor_app/core/auth_repository.dart';
+import 'package:anchor_app/core/auth_scope.dart';
 import 'package:anchor_app/features/profile/widgets/settings_kit.dart';
 
-/// 个人信息：演示账号的只读资料。
+/// 个人信息：当前账号的只读资料。
 ///
-/// 头像 / 昵称沿用 L01 的演示数据，等接入账号服务后再开放编辑。
+/// 昵称在引导流程中采集；头像暂用品牌占位图，编辑能力后续再开放。
 class PersonalInfoPage extends StatelessWidget {
   const PersonalInfoPage({super.key});
 
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
-    final AppSettings settings = AppSettingsScope.of(context);
     final AppSemanticColors c = AppSemanticColors.of(context);
+    final AuthRepository auth = AuthScope.of(context);
+    final AppUser? user = auth.user;
+    final DateTime? createdAt = user?.createdAt;
 
     return SettingsPageScaffold(
       title: s.personalInfo,
@@ -34,7 +38,7 @@ class PersonalInfoPage extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               Text(
-                s.profileName,
+                auth.displayName,
                 style: AppTextStyles.headingH5.copyWith(color: c.textPrimary),
               ),
             ],
@@ -47,22 +51,26 @@ class PersonalInfoPage extends StatelessWidget {
             SettingsRow(
               icon: Icons.badge_outlined,
               title: s.personalName,
-              value: s.profileName,
+              value: auth.displayName,
             ),
             SettingsRow(
               icon: Icons.alternate_email,
               title: s.personalEmail,
-              value: s.profileEmailAddress,
+              value: auth.email ?? s.accountNotBound,
             ),
             SettingsRow(
               icon: Icons.phone_iphone,
               title: s.securityPhone,
-              value: s.maskPhone(settings.securityPhone),
+              value: auth.phone == null
+                  ? s.accountNotBound
+                  : s.maskPhone(auth.phone!),
             ),
             SettingsRow(
               icon: Icons.event_outlined,
               title: s.personalSignUp,
-              value: s.personalSignUpValue,
+              value: createdAt == null
+                  ? s.accountNotBound
+                  : s.signedUpDate(createdAt),
             ),
           ],
         ),

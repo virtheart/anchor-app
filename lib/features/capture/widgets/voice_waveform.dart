@@ -80,7 +80,8 @@ class _VoiceWaveformState extends State<VoiceWaveform>
                         (0.72 + 0.28 * math.sin(t + i * 0.55)),
                   ),
                   decoration: BoxDecoration(
-                    color: i >= VoiceWaveform.darkFrom && i <= VoiceWaveform.darkTo
+                    color:
+                        i >= VoiceWaveform.darkFrom && i <= VoiceWaveform.darkTo
                         ? c.textPrimary
                         : c.borderStrong,
                     borderRadius: BorderRadius.circular(3),

@@ -52,7 +52,12 @@ class _WeekTimelineState extends State<WeekTimeline> {
     _didAutoScroll = true;
     final CalendarStore store = widget.store;
     final DateTime day = store.focusDate;
-    final DateTime origin = DateTime(day.year, day.month, day.day, store.firstHour);
+    final DateTime origin = DateTime(
+      day.year,
+      day.month,
+      day.day,
+      store.firstHour,
+    );
     final double target = minutesToY(minutesBetween(origin, store.now)) - 140;
     _scroll.jumpTo(target.clamp(0, _scroll.position.maxScrollExtent));
   }
@@ -134,8 +139,9 @@ class _WeekTimelineState extends State<WeekTimeline> {
                         ),
                       ],
                       for (int d = 0; d < days.length; d++)
-                        for (final CalendarEntry entry
-                            in store.entriesOn(days[d]))
+                        for (final CalendarEntry entry in store.entriesOn(
+                          days[d],
+                        ))
                           Positioned(
                             left: kLabelWidth + d * colWidth + 1,
                             width: math.max(18, colWidth - 2),
@@ -260,11 +266,7 @@ class _WeekBlock extends StatelessWidget {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: Container(
-        decoration: blockDecoration(
-          entry.kind,
-          colors,
-          radius: AppRadius.sm,
-        ),
+        decoration: blockDecoration(entry.kind, colors, radius: AppRadius.sm),
         padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
         child: Text(
           strings.calendarEntryTitle(entry.titleKey),

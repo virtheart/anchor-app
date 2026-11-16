@@ -212,7 +212,9 @@ class _Segment extends StatelessWidget {
             label,
             maxLines: 1,
             style: selected
-                ? AppTextStyles.labelSmallSemiBold.copyWith(color: c.textPrimary)
+                ? AppTextStyles.labelSmallSemiBold.copyWith(
+                    color: c.textPrimary,
+                  )
                 : AppTextStyles.labelSmall.copyWith(color: c.textSecondary),
           ),
         ),

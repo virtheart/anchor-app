@@ -30,9 +30,8 @@ class EventDetailPage extends StatelessWidget {
   Future<void> _copyLink(BuildContext context, AppStrings s, String url) async {
     await Clipboard.setData(ClipboardData(text: 'https://$url'));
     if (!context.mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(s.calendarLinkCopied)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(s.calendarLinkCopied)));
   }
 
   Future<void> _delete(BuildContext context, AppStrings s) async {
@@ -51,9 +50,7 @@ class EventDetailPage extends StatelessWidget {
     // 提示要落在下面那层日历页的 Scaffold 上。
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pop();
-    messenger.showSnackBar(
-      SnackBar(content: Text(s.calendarEventDeleted)),
-    );
+    messenger.showSnackBar(SnackBar(content: Text(s.calendarEventDeleted)));
   }
 
   Future<void> _edit(BuildContext context, AppStrings s, CalendarEntry entry) =>
@@ -62,11 +59,7 @@ class EventDetailPage extends StatelessWidget {
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
         barrierColor: Colors.black.withValues(alpha: 0.4),
-        builder: (_) => _EventEditSheet(
-          store: store,
-          entry: entry,
-          strings: s,
-        ),
+        builder: (_) => _EventEditSheet(store: store, entry: entry, strings: s),
       );
 
   @override
@@ -100,9 +93,8 @@ class EventDetailPage extends StatelessWidget {
                     children: <Widget>[
                       AnchorRoundIconButton(
                         icon: Icons.arrow_back,
-                        label: MaterialLocalizations.of(
-                          context,
-                        ).backButtonTooltip,
+                        label: MaterialLocalizations.of(context)
+                            .backButtonTooltip,
                         onTap: () => Navigator.of(context).maybePop(),
                       ),
                       const Spacer(),
@@ -263,9 +255,7 @@ class _GoogleTile extends StatelessWidget {
               height: 8,
               decoration: const BoxDecoration(
                 color: Color(0xFF4280EF),
-                borderRadius: BorderRadius.only(
-                  topLeft: Radius.circular(3),
-                ),
+                borderRadius: BorderRadius.only(topLeft: Radius.circular(3)),
               ),
             ),
           ),
@@ -289,9 +279,7 @@ class _GoogleTile extends StatelessWidget {
               height: 8,
               decoration: const BoxDecoration(
                 color: Color(0xFFF6B704),
-                borderRadius: BorderRadius.only(
-                  bottomLeft: Radius.circular(3),
-                ),
+                borderRadius: BorderRadius.only(bottomLeft: Radius.circular(3)),
               ),
             ),
           ),
@@ -572,10 +560,7 @@ class _Avatar extends StatelessWidget {
       width: 32,
       height: 32,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: colors.bgSubtle,
-        shape: BoxShape.circle,
-      ),
+      decoration: BoxDecoration(color: colors.bgSubtle, shape: BoxShape.circle),
       child: Text(
         initial.toUpperCase(),
         style: AppTextStyles.labelSmallSemiBold.copyWith(
@@ -614,11 +599,7 @@ class _PrepCard extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Icon(
-                Icons.link_rounded,
-                size: 16,
-                color: colors.textTertiary,
-              ),
+              Icon(Icons.link_rounded, size: 16, color: colors.textTertiary),
               const SizedBox(width: 6),
               Text(
                 strings.calendarPrepTasks,
@@ -736,7 +717,9 @@ class _ActionBar extends StatelessWidget {
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
-                        join ? strings.calendarJoinZoom : strings.calendarEditEvent,
+                        join
+                            ? strings.calendarJoinZoom
+                            : strings.calendarEditEvent,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.labelLarge.copyWith(
@@ -835,9 +818,7 @@ class _EventEditSheetState extends State<_EventEditSheet> {
     final AppStrings s = widget.strings;
     final AppSemanticColors c = AppSemanticColors.of(context);
     return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Container(
         decoration: BoxDecoration(
           color: c.bgSurface,

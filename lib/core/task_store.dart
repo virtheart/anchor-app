@@ -1,0 +1,299 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import 'package:anchor_app/core/auth_api.dart';
+import 'package:anchor_app/core/task_api.dart';
+
+DateTime _dateOnly(DateTime value) =>
+    DateTime(value.year, value.month, value.day);
+
+/// 全部任务与项目的内存快照。页面只读这里，写操作回服务端后替换对应项。
+class TaskStore extends ChangeNotifier {
+  TaskStore(this._api, {DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
+
+  final TaskApi _api;
+  final DateTime Function() _clock;
+
+  List<TaskData> _tasks = const <TaskData>[];
+  List<ProjectData> _projects = const <ProjectData>[];
+  DateTime _today = _dateOnly(DateTime.now());
+  bool _loading = false;
+  bool _loaded = false;
+  String? _error;
+  String? _userId;
+  Future<void>? _loadOperation;
+  int _requestSequence = 0;
+  bool _disposed = false;
+
+  List<TaskData> get tasks => List<TaskData>.unmodifiable(_tasks);
+  List<ProjectData> get projects => List<ProjectData>.unmodifiable(_projects);
+  DateTime get today => _today;
+  bool get loading => _loading;
+  bool get loaded => _loaded;
+  String? get error => _error;
+
+  List<TaskData> get openTasks =>
+      _tasks.where((TaskData task) => !task.done).toList(growable: false);
+
+  List<TaskData> get todayTasks => _tasks
+      .where((TaskData task) => task.isScheduledOn(_today))
+      .toList(growable: false);
+
+  List<TaskData> get todayTop3 => todayTasks
+      .where((TaskData task) => task.todayGroup == 'top3')
+      .toList(growable: false);
+
+  List<TaskData> get todayLater => todayTasks
+      .where((TaskData task) => task.todayGroup != 'top3')
+      .toList(growable: false);
+
+  List<TaskData> get inboxTasks =>
+      _tasks.where((TaskData task) => !task.done).toList(growable: false);
+
+  ProjectData? projectById(String? projectId) {
+    if (projectId == null) return null;
+    for (final ProjectData project in _projects) {
+      if (project.id == projectId) return project;
+    }
+    return null;
+  }
+
+  TaskData? taskById(String? taskId) {
+    if (taskId == null) return null;
+    for (final TaskData task in _tasks) {
+      if (task.id == taskId) return task;
+    }
+    return null;
+  }
+
+  void bindUser(String? userId) {
+    if (_userId == userId) return;
+    _userId = userId;
+    _tasks = const <TaskData>[];
+    _projects = const <ProjectData>[];
+    _loaded = false;
+    _loading = false;
+    _error = null;
+    _loadOperation = null;
+    _today = _dateOnly(_clock());
+    notifyListeners();
+  }
+
+  void refreshToday() {
+    final DateTime next = _dateOnly(_clock());
+    if (next == _today) return;
+    _today = next;
+    notifyListeners();
+  }
+
+  Future<void> load({bool force = false}) {
+    final Future<void>? running = _loadOperation;
+    if (running != null) return running;
+    if (_loaded && !force) return Future<void>.value();
+
+    final Future<void> operation = _performLoad();
+    _loadOperation = operation;
+    return operation.whenComplete(() {
+      if (identical(_loadOperation, operation)) {
+        _loadOperation = null;
+      }
+    });
+  }
+
+  Future<void> _performLoad() async {
+    _loading = true;
+    _error = null;
+    _today = _dateOnly(_clock());
+    // load() 常从 didChangeDependencies 触发；此时同步通知会让
+    // TaskStoreScope 在子树构建期间标脏，推迟到当前帧之后再发。
+    scheduleMicrotask(() {
+      if (!_disposed) notifyListeners();
+    });
+    try {
+      final List<ProjectData> projects = await _api.listProjects();
+      final List<TaskData> tasks = await _api.listTasks();
+      _projects = projects;
+      _tasks = tasks;
+      _loaded = true;
+    } on ApiException catch (error) {
+      debugPrint('TaskStore.load failed: $error');
+      _error = error.detail ?? '任务加载失败，请检查网络后重试';
+    } catch (error) {
+      debugPrint('TaskStore.load failed: $error');
+      _error = '任务加载失败，请检查网络后重试';
+    } finally {
+      _loading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<TaskData> createTask({
+    required String title,
+    String description = '',
+    String? projectId,
+    String? sectionId,
+    int priority = 4,
+    DateTime? scheduledOn,
+    String? scheduledTime,
+    int? durationMinutes,
+    String todayGroup = 'later',
+    bool? isHighlighted,
+    bool isTriaged = false,
+    String reminder = 'ten_minutes_before',
+    bool remindAtPlace = false,
+    String repeatKind = 'never',
+    List<int> repeatWeekdays = const <int>[],
+    String repeatEnd = 'never',
+    DateTime? repeatEndOn,
+    int? repeatCount,
+    List<String> labels = const <String>[],
+    String? clientRequestId,
+  }) async {
+    final String? scheduledDate = scheduledOn == null
+        ? null
+        : formatApiDate(scheduledOn);
+    final String? repeatEndDate = repeatEndOn == null
+        ? null
+        : formatApiDate(repeatEndOn);
+    final TaskData task = await _api.createTask(<String, dynamic>{
+      'title': title,
+      'description': description,
+      'project_id': ?projectId,
+      'section_id': ?sectionId,
+      'priority': priority,
+      'scheduled_on': ?scheduledDate,
+      'scheduled_time': ?scheduledTime,
+      'duration_minutes': ?durationMinutes,
+      'today_group': todayGroup,
+      'is_highlighted': ?isHighlighted,
+      'triaged': isTriaged,
+      'reminder': reminder,
+      'remind_at_place': remindAtPlace,
+      'repeat_kind': repeatKind,
+      'repeat_weekdays': repeatWeekdays,
+      'repeat_end': repeatEnd,
+      'repeat_end_on': ?repeatEndDate,
+      'repeat_count': ?repeatCount,
+      'labels': labels,
+      'client_request_id': clientRequestId ?? _newRequestId(),
+    });
+    _tasks = <TaskData>[task, ..._tasks];
+    notifyListeners();
+    _reloadProjectsQuietly();
+    return task;
+  }
+
+  Future<TaskData> updateTask(String taskId, Map<String, dynamic> patch) async {
+    final TaskData updated = await _api.updateTask(taskId, patch);
+    if (patch['is_highlighted'] == true) {
+      final DateTime? day = updated.scheduledOn;
+      if (day != null) {
+        _tasks = _tasks
+            .map((TaskData task) {
+              if (task.id == updated.id) return updated;
+              if (task.isHighlighted && task.isScheduledOn(day)) {
+                return task.copyWith(isHighlighted: false);
+              }
+              return task;
+            })
+            .toList(growable: false);
+      } else {
+        _replaceTask(updated);
+      }
+    } else {
+      _replaceTask(updated);
+    }
+    notifyListeners();
+    _reloadProjectsQuietly();
+    return updated;
+  }
+
+  Future<TaskData> setDone(String taskId, bool done) =>
+      updateTask(taskId, <String, dynamic>{'done': done});
+
+  Future<TaskData> setTriaged(String taskId, bool triaged) =>
+      updateTask(taskId, <String, dynamic>{'triaged': triaged});
+
+  Future<void> deleteTask(String taskId) async {
+    await _api.deleteTask(taskId);
+    _tasks = _tasks
+        .where((TaskData task) => task.id != taskId)
+        .toList(growable: false);
+    notifyListeners();
+    _reloadProjectsQuietly();
+  }
+
+  Future<ProjectData> createProject({
+    required String name,
+    String icon = 'hash',
+    String color = 'blue',
+    String defaultView = 'list',
+    DateTime? dueOn,
+  }) async {
+    final ProjectData project = await _api.createProject(
+      name: name,
+      icon: icon,
+      color: color,
+      defaultView: defaultView,
+      dueOn: dueOn,
+    );
+    _projects = <ProjectData>[..._projects, project];
+    notifyListeners();
+    return project;
+  }
+
+  Future<ProjectData> updateProject(
+    String projectId,
+    Map<String, dynamic> patch,
+  ) async {
+    final ProjectData updated = await _api.updateProject(projectId, patch);
+    _projects = _projects
+        .map((ProjectData item) => item.id == updated.id ? updated : item)
+        .toList(growable: false);
+    notifyListeners();
+    return updated;
+  }
+
+  Future<void> deleteProject(String projectId) async {
+    await _api.deleteProject(projectId);
+    _projects = _projects
+        .where((ProjectData project) => project.id != projectId)
+        .toList(growable: false);
+    _tasks = _tasks
+        .where((TaskData task) => task.projectId != projectId)
+        .toList(growable: false);
+    notifyListeners();
+  }
+
+  void _replaceTask(TaskData updated) {
+    _tasks = _tasks
+        .map((TaskData task) => task.id == updated.id ? updated : task)
+        .toList(growable: false);
+  }
+
+  void _reloadProjectsQuietly() {
+    Future<void>(() async {
+      try {
+        final List<ProjectData> projects = await _api.listProjects();
+        if (_disposed) return;
+        _projects = projects;
+        notifyListeners();
+      } on ApiException {
+        // 任务写入已成功；项目计数稍后随下一次加载刷新。
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  String _newRequestId() {
+    _requestSequence += 1;
+    return 'app-${_clock().microsecondsSinceEpoch}-$_requestSequence';
+  }
+}

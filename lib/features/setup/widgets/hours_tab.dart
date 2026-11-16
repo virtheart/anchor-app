@@ -5,44 +5,51 @@ import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/features/setup/widgets/time_picker_sheet.dart';
 
 /// A09 Work hours & energy：工作时间卡片 + 三个单选的精力时段。
-/// 设计稿默认选中 Morning（9:00 AM – 6:00 PM）。
-class HoursTab extends StatefulWidget {
-  const HoursTab({super.key, required this.strings});
+class HoursTab extends StatelessWidget {
+  const HoursTab({
+    super.key,
+    required this.strings,
+    required this.workStart,
+    required this.workEnd,
+    required this.energyIndex,
+    required this.onStartChanged,
+    required this.onEndChanged,
+    required this.onEnergyChanged,
+  });
+
+  static const List<String> energyCodes = <String>[
+    'morning',
+    'afternoon',
+    'evening',
+  ];
 
   final AppStrings strings;
+  final TimeOfDay workStart;
+  final TimeOfDay workEnd;
+  final int energyIndex;
+  final ValueChanged<TimeOfDay> onStartChanged;
+  final ValueChanged<TimeOfDay> onEndChanged;
+  final ValueChanged<int> onEnergyChanged;
 
-  @override
-  State<HoursTab> createState() => _HoursTabState();
-}
-
-class _HoursTabState extends State<HoursTab> {
   static const List<IconData> _icons = <IconData>[
     Icons.wb_twilight,
     Icons.wb_sunny_outlined,
     Icons.nightlight_outlined,
   ];
 
-  int _period = 0;
-
-  /// 工作时段默认取设计稿的 9:00 AM – 6:00 PM，点击后由底部抽屉改写。
-  TimeOfDay _start = const TimeOfDay(hour: 9, minute: 0);
-  TimeOfDay _end = const TimeOfDay(hour: 18, minute: 0);
-
-  Future<void> _pick({required bool start}) async {
+  Future<void> _pick(BuildContext context, {required bool start}) async {
     final TimeOfDay? picked = await TimePickerSheet.show(
       context,
-      title: start ? widget.strings.startLabel : widget.strings.endLabel,
-      value: start ? _start : _end,
-      strings: widget.strings,
+      title: start ? strings.startLabel : strings.endLabel,
+      value: start ? workStart : workEnd,
+      strings: strings,
     );
-    if (picked == null || !mounted) return;
-    setState(() {
-      if (start) {
-        _start = picked;
-      } else {
-        _end = picked;
-      }
-    });
+    if (picked == null || !context.mounted) return;
+    if (start) {
+      onStartChanged(picked);
+    } else {
+      onEndChanged(picked);
+    }
   }
 
   @override
@@ -53,7 +60,6 @@ class _HoursTabState extends State<HoursTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          // 工作时段卡片：Start 9:00 AM / End 6:00 PM。
           Container(
             height: 102,
             padding: const EdgeInsets.all(16),
@@ -63,18 +69,18 @@ class _HoursTabState extends State<HoursTab> {
                 Expanded(
                   child: _TimeBlock(
                     blockKey: const Key('setup_time_start'),
-                    label: widget.strings.startLabel,
-                    value: widget.strings.time(_start),
-                    onTap: () => _pick(start: true),
+                    label: strings.startLabel,
+                    value: strings.time(workStart),
+                    onTap: () => _pick(context, start: true),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: _TimeBlock(
                     blockKey: const Key('setup_time_end'),
-                    label: widget.strings.endLabel,
-                    value: widget.strings.time(_end),
-                    onTap: () => _pick(start: false),
+                    label: strings.endLabel,
+                    value: strings.time(workEnd),
+                    onTap: () => _pick(context, start: false),
                   ),
                 ),
               ],
@@ -82,13 +88,15 @@ class _HoursTabState extends State<HoursTab> {
           ),
           const SizedBox(height: 16),
           Text(
-            widget.strings.focusBestLabel,
-            style: AppTextStyles.bodyMediumMedium.copyWith(color: c.textPrimary),
+            strings.focusBestLabel,
+            style: AppTextStyles.bodyMediumMedium.copyWith(
+              color: c.textPrimary,
+            ),
           ),
           const SizedBox(height: 16),
           for (int i = 0; i < 3; i++) ...<Widget>[
             if (i > 0) const SizedBox(height: 8),
-            _periodRow(i),
+            _periodRow(context, i),
           ],
         ],
       ),
@@ -96,14 +104,14 @@ class _HoursTabState extends State<HoursTab> {
   }
 
   BoxDecoration _card(AppSemanticColors c) => BoxDecoration(
-        color: c.bgSurface,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-        border: Border.all(color: c.borderSubtle),
-      );
+    color: c.bgSurface,
+    borderRadius: BorderRadius.circular(AppRadius.xl),
+    border: Border.all(color: c.borderSubtle),
+  );
 
-  Widget _periodRow(int i) {
+  Widget _periodRow(BuildContext context, int i) {
     final AppSemanticColors c = AppSemanticColors.of(context);
-    final bool selected = _period == i;
+    final bool selected = energyIndex == i;
 
     return Material(
       color: selected ? c.bgSubtle : Colors.transparent,
@@ -111,7 +119,7 @@ class _HoursTabState extends State<HoursTab> {
       child: InkWell(
         key: Key('setup_period_$i'),
         borderRadius: BorderRadius.circular(AppRadius.lg + 2),
-        onTap: () => setState(() => _period = i),
+        onTap: () => onEnergyChanged(i),
         child: Container(
           height: 66,
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -141,14 +149,16 @@ class _HoursTabState extends State<HoursTab> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      widget.strings.energyPeriods[i],
-                      style: AppTextStyles.headingH5
-                          .copyWith(color: c.textPrimary),
+                      strings.energyPeriods[i],
+                      style: AppTextStyles.headingH5.copyWith(
+                        color: c.textPrimary,
+                      ),
                     ),
                     Text(
-                      widget.strings.energyRanges[i],
-                      style: AppTextStyles.captionRegular
-                          .copyWith(color: c.textSecondary),
+                      strings.energyRanges[i],
+                      style: AppTextStyles.captionRegular.copyWith(
+                        color: c.textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -197,7 +207,9 @@ class _TimeBlock extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.labelSmall.copyWith(color: c.textSecondary),
+                style: AppTextStyles.labelSmall.copyWith(
+                  color: c.textSecondary,
+                ),
               ),
               Text(
                 value,

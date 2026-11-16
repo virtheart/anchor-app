@@ -79,7 +79,7 @@ class InboxTaskTile extends StatelessWidget {
   }
 
   int get _metaCount => <Object?>[
-    task.dueKey,
+    task.dueKey ?? task.scheduledOn,
     task.projectId,
     task.sourceKey,
     task.subtaskProgress,
@@ -194,16 +194,21 @@ class _Meta extends StatelessWidget {
       color: colors.textSecondary,
     );
 
+    final DateTime? scheduledOn = task.scheduledOn;
+    final String? dueText = scheduledOn != null
+        ? _formatScheduled(context, scheduledOn, task.scheduledTime)
+        : (task.dueKey == null ? null : strings.inboxDue(task.dueKey!));
+
     return Row(
       children: <Widget>[
-        if (task.dueKey != null) ...<Widget>[
+        if (dueText != null) ...<Widget>[
           Icon(Icons.schedule, size: 14, color: colors.textTertiary),
           const SizedBox(width: 4),
           // 日期可能很长（C01 记录的是 `Wed, Nov 12 · 4:00 PM` 这种带时间的
           // 完整写法），不给弹性就会把这一行撑爆，后面的项目名被挤出卡片。
           Flexible(
             child: Text(
-              strings.inboxDue(task.dueKey!),
+              dueText,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: style,
@@ -211,7 +216,7 @@ class _Meta extends StatelessWidget {
           ),
         ],
         if (task.projectId != null) ...<Widget>[
-          if (task.dueKey != null) const SizedBox(width: 8),
+          if (dueText != null) const SizedBox(width: 8),
           Container(
             width: 8,
             height: 8,
@@ -231,7 +236,7 @@ class _Meta extends StatelessWidget {
           ),
         ],
         if (task.sourceKey != null) ...<Widget>[
-          if (task.dueKey != null || task.projectId != null)
+          if (dueText != null || task.projectId != null)
             const SizedBox(width: 8),
           Icon(Icons.inbox_outlined, size: 14, color: colors.textTertiary),
           const SizedBox(width: 4),
@@ -264,9 +269,9 @@ class _Meta extends StatelessWidget {
     );
   }
 
-  /// 项目色点：任务只存 projectId，项目色在 store 里，这里按 id 查表，
-  /// 避免每个任务再冗余一份颜色字段。
   String _projectName() {
+    final String? realName = task.projectName;
+    if (realName != null) return realName;
     const Map<String, String> names = <String, String>{
       'q4': 'Q4 Launch',
       'studio': 'Studio',
@@ -279,6 +284,9 @@ class _Meta extends StatelessWidget {
 
   Color _projectColor(BuildContext context) {
     final AppSemanticColors c = AppSemanticColors.of(context);
+    for (final InboxProjectColor color in InboxProjectColor.values) {
+      if (color.name == task.projectColor) return color.colorOf(c);
+    }
     return switch (task.projectId) {
       'q4' => c.accentSky,
       'studio' => c.accentPurple,
@@ -287,6 +295,19 @@ class _Meta extends StatelessWidget {
       'health' => c.accentPink,
       _ => c.textTertiary,
     };
+  }
+
+  static String _formatScheduled(
+    BuildContext context,
+    DateTime date,
+    TimeOfDay? time,
+  ) {
+    final MaterialLocalizations localizations = MaterialLocalizations.of(
+      context,
+    );
+    final String day = localizations.formatMediumDate(date);
+    if (time == null) return day;
+    return '$day · ${time.format(context)}';
   }
 }
 

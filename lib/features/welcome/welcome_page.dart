@@ -8,7 +8,6 @@ import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/login_provider.dart';
 import 'package:anchor_app/features/auth/email_auth_page.dart';
-import 'package:anchor_app/features/home/home_page.dart';
 import 'package:anchor_app/features/welcome/widgets/welcome_background.dart';
 import 'package:anchor_app/features/welcome/widgets/welcome_content.dart';
 import 'package:anchor_app/features/welcome/widgets/word_stack.dart';
@@ -86,21 +85,21 @@ class _WelcomePageState extends State<WelcomePage>
     super.dispose();
   }
 
-  /// 第三方登录：没有真实 SDK，统一写入模拟 token 后直接进主页面。
+  /// 第三方登录尚未接入真实 SDK：保持无登录动作，只提示可用方式。
   Future<void> _login() async {
-    await widget.auth.signIn();
-    if (!mounted) return;
-    await Navigator.of(context).pushReplacement<void, void>(
-      MaterialPageRoute<void>(builder: (_) => const HomePage()),
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(AppStrings.of(context).loginComingSoon),
+        duration: const Duration(seconds: 3),
+        behavior: SnackBarBehavior.floating,
+      ),
     );
   }
 
   /// 邮箱登录：进入 A05/A07 邮箱认证页 → A08–A11 引导 → 主页面。
   Future<void> _continueWithEmail() async {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => EmailAuthPage(auth: widget.auth),
-      ),
+      MaterialPageRoute<void>(builder: (_) => EmailAuthPage(auth: widget.auth)),
     );
   }
 
@@ -140,7 +139,8 @@ class _WelcomePageState extends State<WelcomePage>
                       switchInCurve: Curves.easeOutCubic,
                       switchOutCurve: Curves.easeInCubic,
                       transitionBuilder: (Widget child, Animation<double> a) {
-                        final bool entering = child.key == ValueKey<int>(_index);
+                        final bool entering =
+                            child.key == ValueKey<int>(_index);
                         return FadeTransition(
                           opacity: a,
                           child: SlideTransition(

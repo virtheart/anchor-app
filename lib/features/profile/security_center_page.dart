@@ -1,53 +1,32 @@
 import 'package:flutter/material.dart';
 
-import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
+import 'package:anchor_app/features/profile/change_password_page.dart';
 import 'package:anchor_app/features/profile/personal_info_page.dart';
 import 'package:anchor_app/features/profile/security_phone_page.dart';
 import 'package:anchor_app/features/profile/widgets/settings_kit.dart';
-import 'package:anchor_app/features/splash/splash_page.dart';
-import 'package:anchor_app/widgets/anchor_dialog.dart';
 
-/// 安全中心：个人信息 / 密保手机 / 注销账号。
+/// 安全中心：个人信息 / 密保手机 / 登录密码。
 ///
-/// 国内上架要求账号可注销，注销入口必须能在 App 内触达，所以单独成一页，
-/// 不和退出登录混在一起 —— 前者只是清会话，后者是不可恢复的破坏性操作。
+/// 密保手机来自账号绑定，App 内暂不支持换号；账号注销等功能后续再补。
 class SecurityCenterPage extends StatelessWidget {
   const SecurityCenterPage({super.key});
 
   static const Key personalInfoRowKey = Key('security_personal_info');
   static const Key securityPhoneRowKey = Key('security_phone');
-  static const Key deleteAccountKey = Key('security_delete_account');
-
-  Future<void> _deleteAccount(BuildContext context) async {
-    final AppStrings s = AppStrings.of(context);
-    final AuthRepository auth = AuthScope.of(context);
-    final bool confirmed = await AnchorDialog.show(
-      context,
-      title: s.deleteAccountConfirmTitle,
-      description: s.deleteAccountConfirmDescription,
-      primaryLabel: s.deleteAccountPrimary,
-      secondaryLabel: s.cancelLabel,
-      icon: Icons.person_remove_outlined,
-      destructive: true,
-    );
-    if (!confirmed || !context.mounted) return;
-    await auth.signOut();
-    if (!context.mounted) return;
-    await Navigator.of(context).pushAndRemoveUntil<void>(
-      MaterialPageRoute<void>(builder: (_) => SplashPage(auth: auth)),
-      (Route<void> route) => false,
-    );
-  }
+  static const Key passwordRowKey = Key('security_password');
 
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
-    final AppSettings settings = AppSettingsScope.of(context);
     final AppSemanticColors c = AppSemanticColors.of(context);
+    final AuthRepository auth = AuthScope.of(context);
+    final String phone = auth.phone == null
+        ? s.accountNotBound
+        : s.maskPhone(auth.phone!);
 
     return SettingsPageScaffold(
       title: s.securityCenter,
@@ -73,7 +52,7 @@ class SecurityCenterPage extends StatelessWidget {
               icon: Icons.phone_iphone,
               title: s.securityPhone,
               subtitle: s.securityPhoneSub,
-              value: s.maskPhone(settings.securityPhone),
+              value: phone,
               height: 62,
               showChevron: true,
               onTap: () => Navigator.of(context).push<void>(
@@ -82,27 +61,29 @@ class SecurityCenterPage extends StatelessWidget {
                 ),
               ),
             ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Semantics(
-          button: true,
-          label: s.deleteAccount,
-          excludeSemantics: true,
-          child: GestureDetector(
-            key: deleteAccountKey,
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _deleteAccount(context),
-            child: SizedBox(
-              height: 44,
-              child: Center(
-                child: Text(
-                  s.deleteAccount,
-                  style: AppTextStyles.bodyMediumMedium.copyWith(
-                    color: c.textDanger,
-                  ),
+            SettingsRow(
+              key: passwordRowKey,
+              icon: Icons.lock_outline,
+              title: auth.hasPassword ? s.changePassword : s.setPassword,
+              subtitle: s.securityPasswordSub,
+              value: auth.hasPassword ? s.passwordSet : s.passwordNotSet,
+              height: 62,
+              showChevron: true,
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => ChangePasswordPage(auth: auth),
                 ),
               ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(
+            s.securityPhoneNote,
+            style: AppTextStyles.bodySmallRegular.copyWith(
+              color: c.textTertiary,
             ),
           ),
         ),

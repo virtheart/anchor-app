@@ -37,7 +37,9 @@ abstract final class EmailValidator {
 
     final String local = value.substring(0, at);
     if (local.length > maxLocalLength) return EmailProblem.invalid;
-    if (local.startsWith('.') || local.endsWith('.')) return EmailProblem.invalid;
+    if (local.startsWith('.') || local.endsWith('.')) {
+      return EmailProblem.invalid;
+    }
 
     if (!_shape.hasMatch(value)) return EmailProblem.invalid;
 

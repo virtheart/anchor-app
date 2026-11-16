@@ -166,14 +166,14 @@ class _Meta extends StatelessWidget {
           width: 8,
           height: 8,
           decoration: BoxDecoration(
-            color: task.project.colorOf(context),
+            color: task.projectColorOf(context),
             shape: BoxShape.circle,
           ),
         ),
         const SizedBox(width: 6),
         Flexible(
           child: Text(
-            strings.projectName(task.project.key),
+            strings.projectName(task.projectLabel),
             style: style,
             overflow: TextOverflow.ellipsis,
           ),

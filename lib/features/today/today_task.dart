@@ -48,6 +48,8 @@ class TodayTask {
     required this.titleKey,
     required this.group,
     required this.project,
+    this.projectName,
+    this.projectColor,
     this.time,
     this.priority = TodayPriority.p2,
     this.done = false,
@@ -63,6 +65,10 @@ class TodayTask {
   /// 具体时刻；为 null 时卡片显示「Today」（B06 空态新建的任务）。
   final TimeOfDay? time;
   final TodayProject project;
+
+  /// 真实后端的项目名 / 颜色（wire 名）。为 null 时回退到设计稿枚举。
+  final String? projectName;
+  final String? projectColor;
   final TodayPriority priority;
   final bool done;
 
@@ -77,6 +83,25 @@ class TodayTask {
 
   String get priorityLabel => priority == TodayPriority.p1 ? 'P1' : 'P2';
 
+  String get projectLabel => projectName ?? project.key;
+
+  Color projectColorOf(BuildContext context) {
+    final String? wire = projectColor;
+    if (wire == null) return project.colorOf(context);
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    return switch (wire) {
+      'red' => c.accentRed,
+      'orange' => c.accentOrange,
+      'green' => c.accentGreen,
+      'teal' => c.accentSky,
+      'blue' => c.accentSky,
+      'indigo' => c.accentPurple,
+      'purple' => c.accentPurple,
+      'pink' => c.accentPink,
+      _ => c.textTertiary,
+    };
+  }
+
   TodayTask copyWith({
     bool? done,
     TodayGroup? group,
@@ -87,6 +112,8 @@ class TodayTask {
     titleKey: titleKey,
     group: group ?? this.group,
     project: project,
+    projectName: projectName,
+    projectColor: projectColor,
     time: time ?? this.time,
     priority: priority,
     done: done ?? this.done,

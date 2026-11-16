@@ -69,8 +69,9 @@ class WelcomeContent extends StatelessWidget {
                 child: Text(
                   strings.headlines[index],
                   key: ValueKey<int>(index),
-                  style: AppTextStyles.displayMedium
-                      .copyWith(color: c.textPrimary),
+                  style: AppTextStyles.displayMedium.copyWith(
+                    color: c.textPrimary,
+                  ),
                 ),
               ),
             ),
@@ -84,8 +85,9 @@ class WelcomeContent extends StatelessWidget {
                 child: Text(
                   strings.subtitles[index],
                   key: ValueKey<int>(index),
-                  style: AppTextStyles.bodyLargeRegular
-                      .copyWith(color: c.textSecondary),
+                  style: AppTextStyles.bodyLargeRegular.copyWith(
+                    color: c.textSecondary,
+                  ),
                 ),
               ),
             ),
@@ -137,9 +139,9 @@ class WelcomeContent extends StatelessWidget {
 /// 没给高度，`Text` 拿到松约束会缩到自身文字宽度，然后被居中 ——
 /// 标题就比副标题多缩进了一截，看起来没左对齐。这里改成左上对齐。
 Widget _topLeftLayout(Widget? current, List<Widget> previous) => Stack(
-      alignment: Alignment.topLeft,
-      children: <Widget>[...previous, ?current],
-    );
+  alignment: Alignment.topLeft,
+  children: <Widget>[...previous, ?current],
+);
 
 /// 品牌方块：40×40 黄色 r=12，内嵌深色 Symbol 26×15。
 class _BrandGlyph extends StatelessWidget {

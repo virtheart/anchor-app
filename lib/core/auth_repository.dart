@@ -1,21 +1,284 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// 模拟登录态：用一个本地 token 表示「已登录」。
-/// 接入真实鉴权时，替换此类实现即可，上层页面不需要改动。
-class AuthRepository {
-  const AuthRepository(this._prefs);
+import 'package:anchor_app/core/auth_api.dart';
+import 'package:anchor_app/core/task_api.dart';
 
-  static const String tokenKey = 'anchor.mock_token';
-  static const String mockToken = 'anchor_mock_token_v1';
+enum AuthSessionState { signedOut, needsOnboarding, ready }
+
+/// App 会话：dio 登录、token 持久化、单飞刷新与引导完成门禁。
+///
+/// access token 失效时首个 401 触发刷新，其余请求等待同一次刷新结果，
+/// 重试仍失败就清空本机会话，由 Splash / 登录页重新走认证。
+class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
+  AuthRepository(this._prefs, {AuthApi? api}) : _api = api ?? DioAuthApi();
+
+  static const String accessTokenKey = 'anchor.auth.access_token';
+  static const String tokenKey = accessTokenKey;
+  static const String refreshTokenKey = 'anchor.auth.refresh_token';
+  static const String meCacheKey = 'anchor.auth.me';
 
   final SharedPreferences _prefs;
+  final AuthApi _api;
 
-  bool get isSignedIn {
-    final token = _prefs.getString(tokenKey);
-    return token != null && token.isNotEmpty;
+  String? _accessToken;
+  String? _refreshToken;
+  AppUser? _user;
+  AppProfile? _profile;
+  bool _hasPassword = false;
+  bool _onboardingCompleted = false;
+  bool _initialized = false;
+  AuthSessionState _state = AuthSessionState.signedOut;
+  Future<String?>? _refreshOperation;
+
+  AuthSessionState get state => _state;
+  bool get initialized => _initialized;
+  bool get isSignedIn =>
+      _accessToken != null && _state != AuthSessionState.signedOut;
+  bool get needsOnboarding => _state == AuthSessionState.needsOnboarding;
+  bool get onboardingCompleted => _onboardingCompleted;
+  bool get hasPassword => _hasPassword;
+  AppUser? get user => _user;
+  AppProfile? get profile => _profile;
+  String get displayName => _user?.displayName ?? 'Anchor';
+  String? get email => _user?.email;
+  String? get phone => _user?.phone;
+
+  String? get _refreshTokenValue => _refreshToken;
+
+  Future<AuthSessionState> restoreSession() async {
+    _accessToken = _prefs.getString(accessTokenKey);
+    _refreshToken = _prefs.getString(refreshTokenKey);
+
+    if (_refreshToken == null) {
+      await _clearLocalSession();
+      return _state;
+    }
+    if (_accessToken == null) {
+      _accessToken = await _refreshAccessToken();
+      if (_accessToken == null) {
+        _initialized = true;
+        notifyListeners();
+        return _state;
+      }
+    }
+
+    try {
+      final MeData me = await _withAuth(_api.me);
+      _applyMe(me, notify: false);
+    } on ApiException catch (error) {
+      if (error.isUnauthorized) {
+        await _clearLocalSession();
+        return _state;
+      }
+      final MeData? cached = _readCachedMe();
+      if (cached == null) {
+        _state = AuthSessionState.signedOut;
+        _initialized = true;
+        notifyListeners();
+        return _state;
+      }
+      _applyMe(cached, notify: false);
+    }
+
+    _initialized = true;
+    notifyListeners();
+    return _state;
   }
 
-  Future<void> signIn() => _prefs.setString(tokenKey, mockToken);
+  Future<CodeDelivery> sendLoginCode(String identifier) {
+    final LoginChannel channel = LoginChannel.fromIdentifier(identifier);
+    return _api.sendLoginCode(identifier: identifier, channel: channel);
+  }
 
-  Future<void> signOut() => _prefs.remove(tokenKey);
+  Future<AuthSessionState> loginWithCode({
+    required String identifier,
+    required String code,
+  }) async {
+    final LoginChannel channel = LoginChannel.fromIdentifier(identifier);
+    final AuthTokens tokens = await _api.verifyLoginCode(
+      identifier: identifier,
+      channel: channel,
+      code: code,
+    );
+    return _completeLogin(tokens);
+  }
+
+  Future<AuthSessionState> loginWithPassword({
+    required String identifier,
+    required String password,
+  }) async {
+    final AuthTokens tokens = await _api.loginWithPassword(
+      identifier: identifier,
+      password: password,
+    );
+    return _completeLogin(tokens);
+  }
+
+  Future<AuthSessionState> submitOnboarding(OnboardingPayload payload) async {
+    final MeData me = await _withAuth(
+      (String token) => _api.submitOnboarding(token, payload),
+    );
+    _applyMe(me);
+    return _state;
+  }
+
+  Future<CodeDelivery> sendResetCode({
+    required String identifier,
+    required ResetChannel channel,
+  }) => _api.sendResetCode(identifier: identifier, channel: channel);
+
+  Future<void> resetPassword({
+    required String identifier,
+    required ResetChannel channel,
+    required String code,
+    required String newPassword,
+  }) => _api.resetPassword(
+    identifier: identifier,
+    channel: channel,
+    code: code,
+    newPassword: newPassword,
+  );
+
+  Future<void> updatePassword({
+    required String newPassword,
+    String? currentPassword,
+  }) async {
+    await _withAuth(
+      (String token) => _api.updatePassword(
+        accessToken: token,
+        newPassword: newPassword,
+        currentPassword: currentPassword,
+      ),
+    );
+    if (!_hasPassword) {
+      _hasPassword = true;
+      notifyListeners();
+    }
+  }
+
+  Future<void> signOut() async {
+    final String? token = _accessToken;
+    if (token != null) {
+      try {
+        await _api.logout(token);
+      } on ApiException {
+        // 退出登录以清理本地会话为准，服务端不可达时也不阻断。
+      }
+    }
+    await _clearLocalSession();
+  }
+
+  Future<AuthSessionState> _completeLogin(AuthTokens tokens) async {
+    await _storeTokens(tokens);
+    final MeData me = await _withAuth(_api.me);
+    _applyMe(me);
+    return _state;
+  }
+
+  @override
+  Future<T> withAccessToken<T>(Future<T> Function(String call) request) =>
+      _withAuth(request);
+
+  Future<T> _withAuth<T>(Future<T> Function(String token) call) async {
+    final String? token = _accessToken;
+    if (token == null) {
+      throw const ApiException(statusCode: 401);
+    }
+    try {
+      return await call(token);
+    } on ApiException catch (error) {
+      if (!error.isUnauthorized) rethrow;
+      final String? refreshed = await _refreshAccessToken();
+      if (refreshed == null) rethrow;
+      return call(refreshed);
+    }
+  }
+
+  Future<String?> _refreshAccessToken() {
+    final Future<String?>? running = _refreshOperation;
+    if (running != null) return running;
+
+    final Future<String?> operation = _performRefresh();
+    _refreshOperation = operation;
+    return operation.whenComplete(() {
+      if (identical(_refreshOperation, operation)) {
+        _refreshOperation = null;
+      }
+    });
+  }
+
+  Future<String?> _performRefresh() async {
+    final String? refreshToken = _refreshTokenValue;
+    if (refreshToken == null) {
+      await _clearLocalSession();
+      return null;
+    }
+    try {
+      final AuthTokens tokens = await _api.refresh(refreshToken);
+      await _storeTokens(tokens);
+      return tokens.accessToken;
+    } on ApiException catch (error) {
+      // 只有服务端明确拒绝刷新才清会话；断网 / 5xx 保留 token，下次启动再试。
+      if (error.isUnauthorized || error.statusCode == 403) {
+        await _clearLocalSession();
+      }
+      return null;
+    }
+  }
+
+  Future<void> _storeTokens(AuthTokens tokens) async {
+    _accessToken = tokens.accessToken;
+    _refreshToken = tokens.refreshToken;
+    _user = tokens.user;
+    await _prefs.setString(accessTokenKey, tokens.accessToken);
+    await _prefs.setString(refreshTokenKey, tokens.refreshToken);
+  }
+
+  void _applyMe(MeData me, {bool notify = true}) {
+    _user = me.user;
+    _profile = me.profile;
+    _hasPassword = me.hasPassword;
+    _onboardingCompleted = me.onboardingCompleted;
+    _state = me.onboardingCompleted
+        ? AuthSessionState.ready
+        : AuthSessionState.needsOnboarding;
+    _initialized = true;
+    _cacheMe(me);
+    if (notify) notifyListeners();
+  }
+
+  void _cacheMe(MeData me) {
+    unawaited(_prefs.setString(meCacheKey, jsonEncode(me.toJson())));
+  }
+
+  MeData? _readCachedMe() {
+    final String? raw = _prefs.getString(meCacheKey);
+    if (raw == null) return null;
+    try {
+      return MeData.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } on FormatException {
+      return null;
+    } on TypeError {
+      return null;
+    }
+  }
+
+  Future<void> _clearLocalSession() async {
+    _accessToken = null;
+    _refreshToken = null;
+    _user = null;
+    _profile = null;
+    _hasPassword = false;
+    _onboardingCompleted = false;
+    _initialized = true;
+    _state = AuthSessionState.signedOut;
+    await _prefs.remove(accessTokenKey);
+    await _prefs.remove(refreshTokenKey);
+    await _prefs.remove(meCacheKey);
+    notifyListeners();
+  }
 }

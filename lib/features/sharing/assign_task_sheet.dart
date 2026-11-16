@@ -108,12 +108,7 @@ class _AssignTaskSheetState extends State<AssignTaskSheet> {
       behavior: HitTestBehavior.opaque,
       child: Container(
         height: 58,
-        padding: const EdgeInsets.only(
-          left: 12,
-          right: 14,
-          top: 8,
-          bottom: 8,
-        ),
+        padding: const EdgeInsets.only(left: 12, right: 14, top: 8, bottom: 8),
         decoration: BoxDecoration(
           color: selected ? c.bgSubtle : c.bgSurface,
           borderRadius: BorderRadius.circular(AppRadius.lg),

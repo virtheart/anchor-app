@@ -73,12 +73,15 @@ class _TimeReminderSheetState extends State<TimeReminderSheet> {
   late ReminderOption _reminder = widget.reminder;
   late bool _place = widget.remindAtPlace;
 
-  late final FixedExtentScrollController _hour =
-      FixedExtentScrollController(initialItem: _hourIndex);
-  late final FixedExtentScrollController _minute =
-      FixedExtentScrollController(initialItem: _time.minute);
-  late final FixedExtentScrollController _period =
-      FixedExtentScrollController(initialItem: _periodIndex);
+  late final FixedExtentScrollController _hour = FixedExtentScrollController(
+    initialItem: _hourIndex,
+  );
+  late final FixedExtentScrollController _minute = FixedExtentScrollController(
+    initialItem: _time.minute,
+  );
+  late final FixedExtentScrollController _period = FixedExtentScrollController(
+    initialItem: _periodIndex,
+  );
 
   bool get _use24h => widget.strings.uses24Hour;
   int get _hourCount => _use24h ? 24 : 12;
@@ -166,9 +169,7 @@ class _TimeReminderSheetState extends State<TimeReminderSheet> {
           const SizedBox(height: 18),
           Text(
             s.captureRemindMe,
-            style: AppTextStyles.bodyLargeMedium.copyWith(
-              color: c.textPrimary,
-            ),
+            style: AppTextStyles.bodyLargeMedium.copyWith(color: c.textPrimary),
           ),
           const SizedBox(height: 10),
           CaptureRadioRow(
@@ -180,17 +181,15 @@ class _TimeReminderSheetState extends State<TimeReminderSheet> {
           CaptureRadioRow(
             label: s.captureReminderTen,
             selected: _reminder == ReminderOption.tenMinutesBefore,
-            onTap: () => setState(
-              () => _reminder = ReminderOption.tenMinutesBefore,
-            ),
+            onTap: () =>
+                setState(() => _reminder = ReminderOption.tenMinutesBefore),
           ),
           const SizedBox(height: 8),
           CaptureRadioRow(
             label: s.captureReminderHour,
             selected: _reminder == ReminderOption.oneHourBefore,
-            onTap: () => setState(
-              () => _reminder = ReminderOption.oneHourBefore,
-            ),
+            onTap: () =>
+                setState(() => _reminder = ReminderOption.oneHourBefore),
           ),
           const SizedBox(height: 18),
           _placeRow(s, c),

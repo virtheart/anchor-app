@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
 import 'package:anchor_app/core/email_validator.dart';
@@ -21,6 +22,7 @@ import 'package:anchor_app/features/assistant/assistant_plan_flow_page.dart';
 import 'package:anchor_app/features/assistant/assistant_rebalance_page.dart';
 import 'package:anchor_app/features/auth/email_auth_page.dart';
 import 'package:anchor_app/features/auth/password_login_page.dart';
+import 'package:anchor_app/features/auth/reset_password_page.dart';
 import 'package:anchor_app/features/auth/widgets/email_step.dart';
 import 'package:anchor_app/features/auth/widgets/forgot_password_sheet.dart';
 import 'package:anchor_app/features/auth/widgets/verify_step.dart';
@@ -53,6 +55,7 @@ import 'package:anchor_app/features/insights/weekly_insights_page.dart';
 import 'package:anchor_app/features/login/login_page.dart';
 import 'package:anchor_app/features/profile/about_page.dart';
 import 'package:anchor_app/features/profile/appearance_page.dart';
+import 'package:anchor_app/features/profile/change_password_page.dart';
 import 'package:anchor_app/features/profile/feedback_page.dart';
 import 'package:anchor_app/features/profile/integrations_page.dart';
 import 'package:anchor_app/features/profile/legal_page.dart';
@@ -204,9 +207,156 @@ Future<void> _advance(WidgetTester tester, int frames) async {
   }
 }
 
-Future<AuthRepository> _auth() async {
-  SharedPreferences.setMockInitialValues(<String, Object>{});
-  return AuthRepository(await SharedPreferences.getInstance());
+Future<AuthRepository> _auth({
+  _FakeAuthApi? api,
+  Map<String, Object> initial = const <String, Object>{},
+}) async {
+  SharedPreferences.setMockInitialValues(initial);
+  return AuthRepository(
+    await SharedPreferences.getInstance(),
+    api: api ?? _FakeAuthApi(),
+  );
+}
+
+/// 测试用认证后端：验证码固定 999999，密码接受任意非空值。
+class _FakeAuthApi implements AuthApi {
+  _FakeAuthApi({this.onboardingCompleted = true, this.hasPassword = true});
+
+  bool onboardingCompleted;
+  bool hasPassword;
+  String expectedCode = '999999';
+  int logoutCalls = 0;
+  String? lastResetCode;
+  ResetChannel? lastResetChannel;
+
+  AppUser user = AppUser(
+    id: 'user-1',
+    email: 'riley.carter@gmail.com',
+    phone: '13800138000',
+    displayName: 'Riley Carter',
+    createdAt: DateTime.utc(2026, 3, 8),
+  );
+
+  MeData get meData => MeData(
+    user: user,
+    hasPassword: hasPassword,
+    profile: null,
+    onboardingCompleted: onboardingCompleted,
+  );
+
+  AuthTokens get _tokens => AuthTokens(
+    accessToken: 'access-token',
+    refreshToken: 'refresh-token',
+    user: user,
+  );
+
+  @override
+  Future<CodeDelivery> sendLoginCode({
+    required String identifier,
+    required LoginChannel channel,
+  }) async => CodeDelivery(
+    channel: channel.wire,
+    target: channel.normalize(identifier),
+    retryAfter: 60,
+  );
+
+  @override
+  Future<AuthTokens> verifyLoginCode({
+    required String identifier,
+    required LoginChannel channel,
+    required String code,
+  }) async {
+    if (code != expectedCode) {
+      throw const ApiException(statusCode: 400, detail: 'Invalid code');
+    }
+    return _tokens;
+  }
+
+  @override
+  Future<AuthTokens> loginWithPassword({
+    required String identifier,
+    required String password,
+  }) async {
+    if (password.isEmpty) {
+      throw const ApiException(statusCode: 401, detail: 'Invalid credentials');
+    }
+    return _tokens;
+  }
+
+  @override
+  Future<AuthTokens> refresh(String refreshToken) async => _tokens;
+
+  @override
+  Future<MeData> me(String accessToken) async => meData;
+
+  @override
+  Future<MeData> submitOnboarding(
+    String accessToken,
+    OnboardingPayload payload,
+  ) async {
+    onboardingCompleted = true;
+    user = AppUser(
+      id: user.id,
+      email: user.email,
+      phone: user.phone,
+      displayName: payload.nickname,
+      createdAt: user.createdAt,
+    );
+    return meData;
+  }
+
+  @override
+  Future<CodeDelivery> sendResetCode({
+    required String identifier,
+    required ResetChannel channel,
+  }) async {
+    lastResetCode = identifier;
+    lastResetChannel = channel;
+    return CodeDelivery(
+      channel: channel.wire,
+      target: channel == ResetChannel.email ? user.email! : user.phone!,
+      retryAfter: 60,
+    );
+  }
+
+  @override
+  Future<void> resetPassword({
+    required String identifier,
+    required ResetChannel channel,
+    required String code,
+    required String newPassword,
+  }) async {
+    if (code != expectedCode) {
+      throw const ApiException(statusCode: 400, detail: 'Invalid code');
+    }
+    hasPassword = true;
+  }
+
+  @override
+  Future<void> updatePassword({
+    required String accessToken,
+    required String newPassword,
+    String? currentPassword,
+  }) async {
+    if (hasPassword && (currentPassword == null || currentPassword.isEmpty)) {
+      throw const ApiException(statusCode: 400, detail: 'Current password required');
+    }
+    hasPassword = true;
+  }
+
+  @override
+  Future<void> logout(String accessToken) async => logoutCalls++;
+}
+
+Future<void> _signIn(AuthRepository auth) => auth.loginWithPassword(
+  identifier: 'riley.carter@gmail.com',
+  password: 'secret1',
+);
+
+Future<AuthRepository> _signedInAuth() async {
+  final AuthRepository auth = await _auth();
+  await _signIn(auth);
+  return auth;
 }
 
 void main() {
@@ -418,7 +568,7 @@ void main() {
     expect(find.text('打字或说出来，Anchor 待办会自动识别日期、时间和项目。'), findsOneWidget);
     expect(find.text('微信登录'), findsOneWidget);
     expect(find.text('支付宝登录'), findsOneWidget);
-    expect(find.text('通过邮箱继续'), findsOneWidget);
+    expect(find.text('通过邮箱或手机号继续'), findsOneWidget);
     expect(find.text('记录'), findsOneWidget);
     expect(find.text('WeChat'), findsNothing);
 
@@ -489,7 +639,9 @@ void main() {
     expect(find.text('小米登录'), findsNothing);
   });
 
-  testWidgets('Welcome 两个登录按钮左右并排，点左侧进主页面', (WidgetTester tester) async {
+  testWidgets('Welcome 两个登录按钮左右并排，第三方登录暂不进入主页面', (
+    WidgetTester tester,
+  ) async {
     await _pumpDesign(
       tester,
       WelcomePage(
@@ -519,7 +671,9 @@ void main() {
 
     await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.apple)));
     await tester.pumpAndSettle();
-    expect(find.byType(HomePage), findsOneWidget);
+    expect(find.byType(HomePage), findsNothing);
+    expect(find.byType(WelcomePage), findsOneWidget);
+    expect(find.text('该登录方式即将开放，请先使用邮箱或手机号'), findsOneWidget);
   });
 
   testWidgets('Welcome 品牌方块、标题、副标题三者左对齐', (WidgetTester tester) async {
@@ -616,14 +770,14 @@ void main() {
   });
 
   testWidgets('Splash 已登录时分流到主页面', (WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{
-      AuthRepository.tokenKey: AuthRepository.mockToken,
-    });
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-
-    await tester.pumpWidget(
-      _app(const Locale('en'), SplashPage(auth: AuthRepository(prefs))),
+    final AuthRepository auth = await _auth(
+      initial: <String, Object>{
+        AuthRepository.accessTokenKey: 'access-token',
+        AuthRepository.refreshTokenKey: 'refresh-token',
+      },
     );
+
+    await tester.pumpWidget(_app(const Locale('en'), SplashPage(auth: auth)));
     await tester.pump(const Duration(milliseconds: 1500));
     await tester.pump(const Duration(milliseconds: 350));
 
@@ -1161,12 +1315,12 @@ void main() {
       tester.getRect(find.byType(SetupRibbon)),
       const Rect.fromLTWH(20, 126, 362, 44),
     );
-    expect(tester.getRect(find.text('Your email')).top, closeTo(256, 1));
+    expect(tester.getRect(find.text('Your account')).top, closeTo(256, 1));
     expect(find.text('Step 1 of 2'), findsOneWidget);
 
     // 输入框 362×56，右端提交箭头 40×40。
     expect(
-      tester.getRect(find.byKey(const Key('auth_email_box'))),
+      tester.getRect(find.byKey(EmailStep.boxKey)),
       const Rect.fromLTWH(20, 374, 362, 56),
     );
     expect(
@@ -1175,18 +1329,18 @@ void main() {
     );
   });
 
-  testWidgets('A05 校验邮箱后在同一页切到 A07，不跳新路由', (WidgetTester tester) async {
+  testWidgets('A05 校验账号后在同一页切到 A07，不跳新路由', (WidgetTester tester) async {
     await _pumpDesign(tester, EmailAuthPage(auth: await _auth()));
 
-    await tester.enterText(find.byKey(const Key('auth_email_input')), 'nope');
+    await tester.enterText(find.byKey(EmailStep.inputKey), 'nope');
     await tester.tap(find.byKey(EmailStep.submitKey));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('auth_email_error')), findsOneWidget);
-    expect(find.text('Enter a valid email address'), findsOneWidget);
+    expect(find.byKey(EmailStep.errorKey), findsOneWidget);
+    expect(find.text('Enter a valid email or phone number'), findsOneWidget);
     expect(find.text('Verify code'), findsNothing);
 
     await tester.enterText(
-      find.byKey(const Key('auth_email_input')),
+      find.byKey(EmailStep.inputKey),
       'riley.carter@gmail.com',
     );
     await tester.tap(find.byKey(EmailStep.submitKey));
@@ -1195,7 +1349,7 @@ void main() {
     expect(find.byType(EmailAuthPage), findsOneWidget);
     expect(find.text('Verify code'), findsOneWidget);
     expect(find.text('Step 2 of 2'), findsOneWidget);
-    expect(find.byKey(const Key('auth_email_input')), findsNothing);
+    expect(find.byKey(EmailStep.inputKey), findsNothing);
   });
 
   // ── 邮箱格式校验 ───────────────────────────────────────────────────────────
@@ -1255,24 +1409,26 @@ void main() {
     expect(EmailValidator.check(longTotal), EmailProblem.invalid);
   });
 
-  testWidgets('A05 空输入提示「请输入邮箱地址」，重新输入后提示消失', (WidgetTester tester) async {
+  testWidgets('A05 空输入提示「请输入邮箱或手机号」，重新输入后提示消失', (
+    WidgetTester tester,
+  ) async {
     await _pumpDesign(tester, EmailAuthPage(auth: await _auth()));
 
     // 什么都不填直接提交。
     await tester.tap(find.byKey(EmailStep.submitKey));
     await tester.pumpAndSettle();
-    expect(find.text('Enter your email address'), findsOneWidget);
+    expect(find.text('Enter your email or phone'), findsOneWidget);
     expect(find.text('Verify code'), findsNothing);
 
     // 一开始输入就收起提示，不打扰打字。
-    await tester.enterText(find.byKey(const Key('auth_email_input')), 'r');
+    await tester.enterText(find.byKey(EmailStep.inputKey), 'r');
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('auth_email_error')), findsNothing);
+    expect(find.byKey(EmailStep.errorKey), findsNothing);
 
     // 再提交仍然拦下。
     await tester.tap(find.byKey(EmailStep.submitKey));
     await tester.pumpAndSettle();
-    expect(find.text('Enter a valid email address'), findsOneWidget);
+    expect(find.text('Enter a valid email or phone number'), findsOneWidget);
     expect(find.text('Verify code'), findsNothing);
   });
 
@@ -1280,12 +1436,12 @@ void main() {
     await _pumpDesign(tester, EmailAuthPage(auth: await _auth()));
 
     await tester.enterText(
-      find.byKey(const Key('auth_email_input')),
+      find.byKey(EmailStep.inputKey),
       'a b c@example.com',
     );
     await tester.pumpAndSettle();
     final TextField field = tester.widget<TextField>(
-      find.byKey(const Key('auth_email_input')),
+      find.byKey(EmailStep.inputKey),
     );
     expect(field.controller?.text, 'abc@example.com');
   });
@@ -1304,7 +1460,12 @@ void main() {
   });
 
   testWidgets('A07 固定验证码 999999 通过；错误码给出提示', (WidgetTester tester) async {
-    await _pumpDesign(tester, EmailAuthPage(auth: await _auth()));
+    await _pumpDesign(
+      tester,
+      EmailAuthPage(
+        auth: await _auth(api: _FakeAuthApi(onboardingCompleted: false)),
+      ),
+    );
     await _toVerify(tester);
 
     await tester.enterText(find.byKey(VerifyStep.inputKey), '123456');
@@ -1315,7 +1476,17 @@ void main() {
     await tester.enterText(find.byKey(VerifyStep.inputKey), '999999');
     await tester.pumpAndSettle();
     expect(find.byType(SetupPage), findsOneWidget);
-    expect(find.text('Focus areas'), findsOneWidget);
+    expect(find.text('About you'), findsOneWidget);
+  });
+
+  testWidgets('验证码登录后已完成引导的用户直接进主页面', (WidgetTester tester) async {
+    await _pumpDesign(tester, EmailAuthPage(auth: await _auth()));
+    await _toVerify(tester);
+
+    await tester.enterText(find.byKey(VerifyStep.inputKey), '999999');
+    await tester.pumpAndSettle();
+    expect(find.byType(HomePage), findsOneWidget);
+    expect(find.byType(SetupPage), findsNothing);
   });
 
   // ── A06 密码登录（邮箱 / 手机号 + 密码） ───────────────────────────────────
@@ -1418,7 +1589,7 @@ void main() {
     );
 
     await tester.enterText(
-      find.byKey(const Key('auth_email_input')),
+      find.byKey(EmailStep.inputKey),
       'riley.carter@gmail.com',
     );
     await tester.tap(find.byKey(EmailStep.usePasswordKey));
@@ -1457,7 +1628,7 @@ void main() {
     await tester.tap(find.byKey(PasswordLoginPage.submitKey));
     await tester.pumpAndSettle();
     expect(find.text('Enter a valid email or phone number'), findsOneWidget);
-    expect(find.text('Password must be 6+ characters'), findsOneWidget);
+    expect(find.text('Enter your password'), findsNothing);
 
     await tester.enterText(
       find.byKey(PasswordLoginPage.identifierInputKey),
@@ -1509,23 +1680,25 @@ void main() {
 
     await tester.enterText(
       find.byKey(ForgotPasswordSheet.inputKey),
-      '13800138000',
+      'riley.carter@gmail.com',
     );
     await tester.tap(find.byKey(ForgotPasswordSheet.sendKey));
     await tester.pumpAndSettle();
     expect(find.byType(ForgotPasswordSheet), findsNothing);
-    expect(find.text('Reset code sent to 13800138000'), findsOneWidget);
+    expect(find.byType(ResetPasswordPage), findsOneWidget);
+    expect(
+      find.text('Code sent to riley.carter@gmail.com'),
+      findsOneWidget,
+    );
   });
 
-  // ── A08–A11 四 Tab 引导（同一个页面） ──────────────────────────────────────
+  // ── 引导：身份 + A08–A11 四个 Tab（同一个页面） ─────────────────────────────
 
-  testWidgets('A08–A11 同一页面，ribbon 切换四个 Tab 并更新进度', (
-    WidgetTester tester,
-  ) async {
+  testWidgets('引导页五个 Tab，ribbon 切换并更新进度', (WidgetTester tester) async {
     await _pumpDesign(tester, SetupPage(auth: await _auth()));
 
-    expect(find.text('Focus areas'), findsOneWidget);
-    expect(find.text('Step 1 of 4'), findsOneWidget);
+    expect(find.text('About you'), findsOneWidget);
+    expect(find.text('Step 1 of 5'), findsOneWidget);
     expect(
       tester.getRect(find.byType(SetupRibbon)),
       const Rect.fromLTWH(20, 126, 362, 44),
@@ -1535,24 +1708,31 @@ void main() {
       const Rect.fromLTWH(20, 772, 362, 56),
     );
 
+    await tester.tap(find.text('Focus'));
+    await tester.pumpAndSettle();
+    expect(find.text('Focus areas'), findsOneWidget);
+    expect(find.text('Step 2 of 5'), findsOneWidget);
+
     await tester.tap(find.text('Hours'));
     await tester.pumpAndSettle();
     expect(find.text('Work hours'), findsOneWidget);
-    expect(find.text('Step 2 of 4'), findsOneWidget);
+    expect(find.text('Step 3 of 5'), findsOneWidget);
 
     await tester.tap(find.text('Calendar'));
     await tester.pumpAndSettle();
-    expect(find.text('Step 3 of 4'), findsOneWidget);
+    expect(find.text('Step 4 of 5'), findsOneWidget);
     expect(find.text('Google Calendar'), findsOneWidget);
 
     await tester.tap(find.text('Reminders'));
     await tester.pumpAndSettle();
-    expect(find.text('Step 4 of 4'), findsOneWidget);
+    expect(find.text('Step 5 of 5'), findsOneWidget);
     expect(find.byType(SetupButton), findsNWidgets(2));
   });
 
   testWidgets('A08 宫格按设计稿：卡片 175×64、行列间距 12', (WidgetTester tester) async {
     await _pumpDesign(tester, SetupPage(auth: await _auth()));
+    await tester.tap(find.text('Focus'));
+    await tester.pumpAndSettle();
 
     final Rect first = tester.getRect(find.byKey(const Key('setup_focus_0')));
     expect(first.left, closeTo(20, 0.5));
@@ -1738,7 +1918,12 @@ void main() {
           .setMockMethodCallHandler(channel, null);
     });
 
-    await _pumpDesign(tester, SetupPage(auth: await _auth()));
+    final AuthRepository auth = await _auth(
+      api: _FakeAuthApi(onboardingCompleted: false),
+    );
+    await _signIn(auth);
+    await _pumpDesign(tester, SetupPage(auth: auth));
+    await _fillIdentity(tester);
     await tester.tap(find.text('Reminders'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Turn on notifications'));
@@ -1756,35 +1941,43 @@ void main() {
     expect(find.byType(HomePage), findsOneWidget);
   });
 
-  testWidgets('引导页 Skip 直接完成并进入主页面', (WidgetTester tester) async {
-    await _pumpDesign(tester, SetupPage(auth: await _auth()));
+  testWidgets('引导页 Skip 进主页面但不标记完成', (WidgetTester tester) async {
+    final _FakeAuthApi api = _FakeAuthApi(onboardingCompleted: false);
+    final AuthRepository auth = await _auth(api: api);
+    await _signIn(auth);
+    expect(auth.needsOnboarding, isTrue);
+
+    await _pumpDesign(tester, SetupPage(auth: auth));
     await tester.tap(find.byKey(const Key('setup_skip')));
     await tester.pumpAndSettle();
+
     expect(find.byType(HomePage), findsOneWidget);
+    expect(auth.onboardingCompleted, isFalse);
+    expect(api.onboardingCompleted, isFalse);
   });
 
   // ── 串联与中英文 ───────────────────────────────────────────────────────────
 
-  testWidgets('Welcome 的邮箱按钮进入 A05 邮箱认证页，不再直接进主页面', (
+  testWidgets('Welcome 的邮箱按钮进入 A05 账号认证页，不再直接进主页面', (
     WidgetTester tester,
   ) async {
     await _pumpDesign(tester, WelcomePage(auth: await _auth()));
-    await tester.tap(find.text('Continue with email'));
+    await tester.tap(find.text('Continue with email or phone'));
     await tester.pumpAndSettle();
 
     expect(find.byType(EmailAuthPage), findsOneWidget);
     expect(find.byType(HomePage), findsNothing);
   });
 
-  testWidgets('中文环境：邮箱认证与四 Tab 引导文案全为中文', (WidgetTester tester) async {
+  testWidgets('中文环境：账号认证与五 Tab 引导文案全为中文', (WidgetTester tester) async {
     await _pumpDesign(
       tester,
       EmailAuthPage(auth: await _auth()),
       locale: const Locale('zh'),
     );
-    expect(find.text('你的邮箱'), findsOneWidget);
+    expect(find.text('你的账号'), findsOneWidget);
     expect(find.text('第 1 步，共 2 步'), findsOneWidget);
-    expect(find.text('邮箱'), findsOneWidget);
+    expect(find.text('账号'), findsOneWidget);
     expect(find.text('验证'), findsOneWidget);
 
     await _pumpDesign(
@@ -1792,8 +1985,9 @@ void main() {
       SetupPage(auth: await _auth()),
       locale: const Locale('zh'),
     );
-    expect(find.text('专注领域'), findsOneWidget);
-    expect(find.text('第 1 步，共 4 步'), findsOneWidget);
+    expect(find.text('关于你'), findsOneWidget);
+    expect(find.text('第 1 步，共 5 步'), findsOneWidget);
+    expect(find.text('你'), findsOneWidget);
     expect(find.text('专注'), findsOneWidget);
     expect(find.text('时段'), findsOneWidget);
     expect(find.text('日历'), findsOneWidget);
@@ -2397,7 +2591,12 @@ void main() {
   // ── L · Profile, Settings & Pro（node 2008:13 / 2044:14273） ───────────────
 
   testWidgets('B01 点头像进入 L01 Profile，返回回到 Today', (tester) async {
-    await _pumpDesign(tester, const TodayPage(), settings: AppSettings());
+    await _pumpDesign(
+      tester,
+      const TodayPage(),
+      settings: AppSettings(),
+      auth: await _signedInAuth(),
+    );
 
     expect(find.byType(ProfilePage), findsNothing);
     await tester.tap(find.byKey(TodayHeader.avatarKey));
@@ -2412,11 +2611,16 @@ void main() {
   });
 
   testWidgets('L01 Profile：统计卡、Anchor Pro 横幅与两组入口齐全，无 Docket', (tester) async {
-    await _pumpDesign(tester, const ProfilePage(), settings: AppSettings());
+    await _pumpDesign(
+      tester,
+      const ProfilePage(),
+      settings: AppSettings(),
+      auth: await _signedInAuth(),
+    );
 
     for (final String text in const <String>[
       'Riley Carter',
-      'riley.carter@gmail.com · Portland, OR',
+      'riley.carter@gmail.com',
       '1,204',
       'Tasks done',
       '11',
@@ -2442,7 +2646,12 @@ void main() {
   });
 
   testWidgets('L01 → L02 → L03 / L04 / L05 跳转与返回链正确', (tester) async {
-    await _pumpDesign(tester, const ProfilePage(), settings: AppSettings());
+    await _pumpDesign(
+      tester,
+      const ProfilePage(),
+      settings: AppSettings(),
+      auth: await _signedInAuth(),
+    );
 
     await tester.tap(find.byKey(ProfilePage.settingsGearKey));
     await tester.pumpAndSettle();
@@ -2476,7 +2685,12 @@ void main() {
   // L01 的五个入口都要能进：头像 → 个人信息、Planning → Settings 的 PLANNING
   // 分组、Goals → E06、Shared projects → D03、Help and feedback → 意见反馈。
   testWidgets('L01 头像 / 规划 / 目标 / 共享项目 / 帮助与反馈都能进入对应页面', (tester) async {
-    await _pumpDesign(tester, const ProfilePage(), settings: AppSettings());
+    await _pumpDesign(
+      tester,
+      const ProfilePage(),
+      settings: AppSettings(),
+      auth: await _signedInAuth(),
+    );
 
     await tester.tap(find.byKey(ProfilePage.avatarKey));
     await tester.pumpAndSettle();
@@ -2557,6 +2771,7 @@ void main() {
       tester,
       ProfilePage(inboxStore: store),
       settings: AppSettings(),
+      auth: await _signedInAuth(),
     );
 
     await tester.ensureVisible(find.text('Shared projects'));
@@ -2693,7 +2908,7 @@ void main() {
   // Splash 读到未登录状态后落到 Welcome。
   testWidgets('L02 退出登录二次确认，确认后回到 Welcome', (tester) async {
     final AuthRepository auth = await _auth();
-    await auth.signIn();
+    await _signIn(auth);
     await _pumpDesign(
       tester,
       const SettingsPage(),
@@ -2723,11 +2938,11 @@ void main() {
     expect(find.byType(WelcomePage), findsOneWidget);
   });
 
-  // 安全中心：个人信息 / 密保手机可查看，注销账号和退出登录分开，
-  // 确认后清 token 回到 Welcome。
-  testWidgets('安全中心入口齐全，注销账号清会话', (tester) async {
-    final AuthRepository auth = await _auth();
-    await auth.signIn();
+  // 安全中心：资料来自真实会话，密保手机只读，密码可以设置 / 修改。
+  testWidgets('安全中心展示账号资料并可修改密码', (tester) async {
+    final _FakeAuthApi api = _FakeAuthApi();
+    final AuthRepository auth = await _auth(api: api);
+    await _signIn(auth);
     await _pumpDesign(
       tester,
       const SettingsPage(),
@@ -2743,61 +2958,90 @@ void main() {
     expect(find.text('Personal info'), findsOneWidget);
     expect(find.text('Recovery phone'), findsOneWidget);
     expect(find.text('138****8000'), findsOneWidget);
-    expect(find.byKey(SecurityCenterPage.deleteAccountKey), findsOneWidget);
+    expect(find.byKey(SecurityCenterPage.passwordRowKey), findsOneWidget);
+    expect(find.text('Set'), findsOneWidget);
 
     await tester.tap(find.byKey(SecurityCenterPage.personalInfoRowKey));
     await tester.pumpAndSettle();
     expect(find.byType(PersonalInfoPage), findsOneWidget);
     expect(find.text('riley.carter@gmail.com'), findsOneWidget);
+    expect(find.text('Riley Carter'), findsNWidgets(2));
     expect(find.text('March 2026'), findsOneWidget);
     await tester.tap(find.byKey(SettingsPageScaffold.leadingKey));
     await tester.pumpAndSettle();
     expect(find.byType(SecurityCenterPage), findsOneWidget);
 
-    await tester.tap(find.byKey(SecurityCenterPage.deleteAccountKey));
+    await tester.tap(find.byKey(SecurityCenterPage.passwordRowKey));
     await tester.pumpAndSettle();
-    expect(find.byKey(AnchorDialog.dialogKey), findsOneWidget);
-    await tester.tap(find.byKey(AnchorDialog.secondaryKey));
+    expect(find.byType(ChangePasswordPage), findsOneWidget);
+    await tester.enterText(
+      find.byKey(ChangePasswordPage.currentInputKey),
+      'old-secret',
+    );
+    await tester.enterText(
+      find.byKey(ChangePasswordPage.newInputKey),
+      'new-secret-1',
+    );
+    await tester.enterText(
+      find.byKey(ChangePasswordPage.confirmInputKey),
+      'new-secret-1',
+    );
+    await tester.tap(find.byKey(ChangePasswordPage.submitKey));
     await tester.pumpAndSettle();
-    expect(auth.isSignedIn, isTrue);
 
-    await tester.tap(find.byKey(SecurityCenterPage.deleteAccountKey));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(AnchorDialog.primaryKey));
-    await tester.pumpAndSettle();
-    expect(auth.isSignedIn, isFalse);
-
-    await tester.pump(const Duration(milliseconds: 1500));
-    await tester.pump(const Duration(milliseconds: 350));
-    expect(find.byType(WelcomePage), findsOneWidget);
+    expect(find.byType(SecurityCenterPage), findsOneWidget);
+    expect(api.hasPassword, isTrue);
   });
 
-  // 密保手机换号：校验 11 位手机号，保存后列表与设置都更新。
-  testWidgets('密保手机可以换号，非法号码给提示', (tester) async {
-    final AppSettings settings = AppSettings();
-    await _pumpDesign(tester, const SecurityPhonePage(), settings: settings);
+  // 验证码注册的账号还没有密码，安全中心直接给「设置密码」。
+  testWidgets('未设置密码的账号可以设置密码', (tester) async {
+    final _FakeAuthApi api = _FakeAuthApi(hasPassword: false);
+    final AuthRepository auth = await _auth(api: api);
+    await _signIn(auth);
+    await _pumpDesign(
+      tester,
+      const SecurityCenterPage(),
+      settings: AppSettings(),
+      auth: auth,
+    );
 
-    await tester.tap(find.byKey(SecurityPhonePage.changeRowKey));
+    expect(find.text('Not set'), findsOneWidget);
+    await tester.tap(find.byKey(SecurityCenterPage.passwordRowKey));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(SecurityPhoneSheet.inputKey), '12345');
-    await tester.ensureVisible(find.byKey(SecurityPhoneSheet.saveKey));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(SecurityPhoneSheet.saveKey));
-    await tester.pumpAndSettle();
-    expect(find.byKey(SecurityPhoneSheet.errorKey), findsOneWidget);
-    expect(settings.securityPhone, '13800138000');
+    expect(find.byType(ChangePasswordPage), findsOneWidget);
+    expect(find.byKey(ChangePasswordPage.currentInputKey), findsNothing);
 
     await tester.enterText(
-      find.byKey(SecurityPhoneSheet.inputKey),
-      '13900139000',
+      find.byKey(ChangePasswordPage.newInputKey),
+      'new-secret-1',
     );
-    await tester.ensureVisible(find.byKey(SecurityPhoneSheet.saveKey));
+    await tester.enterText(
+      find.byKey(ChangePasswordPage.confirmInputKey),
+      'new-secret-1',
+    );
+    await tester.tap(find.byKey(ChangePasswordPage.submitKey));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(SecurityPhoneSheet.saveKey));
-    await tester.pumpAndSettle();
-    expect(settings.securityPhone, '13900139000');
-    expect(find.text('139****9000'), findsOneWidget);
-    expect(find.text('Recovery phone updated'), findsOneWidget);
+
+    expect(find.byType(SecurityCenterPage), findsOneWidget);
+    expect(api.hasPassword, isTrue);
+    expect(find.text('Set'), findsOneWidget);
+  });
+
+  // 密保手机来自账号绑定，App 内只读。
+  testWidgets('密保手机只读展示当前账号号码', (tester) async {
+    final AuthRepository auth = await _auth();
+    await _signIn(auth);
+    await _pumpDesign(tester, const SecurityPhonePage(), auth: auth);
+
+    expect(find.text('138****8000'), findsOneWidget);
+    expect(find.byKey(SecurityPhonePage.currentRowKey), findsOneWidget);
+    expect(find.text('Change number'), findsNothing);
+    expect(
+      find.text(
+        'Your recovery phone comes from this account. Changing it in the app is not available yet.',
+      ),
+      findsOneWidget,
+    );
   });
 
   // 关于与支持：隐私设置开关写回 AppSettings，关于页与两份合规文档都能打开。
@@ -3001,7 +3245,12 @@ void main() {
 
   testWidgets('完整闭环：L06 试用 → L07 回主页 → L01 管理 → L08 取消试用', (tester) async {
     final AppSettings settings = AppSettings();
-    await _pumpDesign(tester, const TodayPage(), settings: settings);
+    await _pumpDesign(
+      tester,
+      const TodayPage(),
+      settings: settings,
+      auth: await _signedInAuth(),
+    );
 
     // B01 头像 → L01 → Try free → L06。
     await tester.tap(find.byKey(TodayHeader.avatarKey));
@@ -3083,6 +3332,7 @@ void main() {
       const ProWelcomePage(),
       const ManagePlanPage(),
     ];
+    final AuthRepository auth = await _signedInAuth();
     for (final Locale locale in const <Locale>[Locale('en'), Locale('zh')]) {
       for (final Brightness brightness in Brightness.values) {
         for (final Widget page in pages) {
@@ -3092,6 +3342,7 @@ void main() {
             locale: locale,
             brightness: brightness,
             settings: AppSettings(),
+            auth: auth,
           );
           expect(
             find.textContaining('Docket'),
@@ -3114,6 +3365,7 @@ void main() {
       const ProfilePage(),
       locale: const Locale('zh'),
       settings: AppSettings(),
+      auth: await _signedInAuth(),
     );
     expect(find.text('Anchor Pro'), findsOneWidget);
     expect(find.text('免费试用'), findsOneWidget);
@@ -3975,7 +4227,7 @@ void main() {
     testWidgets('I01 入口与跳转：Profile → I01 → I03 / I02', (
       WidgetTester tester,
     ) async {
-      await _pumpDesign(tester, const ProfilePage());
+      await _pumpDesign(tester, const ProfilePage(), auth: await _signedInAuth());
 
       await tester.tap(find.text('Insights'));
       await tester.pumpAndSettle();
@@ -4076,9 +4328,20 @@ double _swipeOffset(WidgetTester tester, Key cardKey) {
 /// 输入一个合法邮箱并提交，进入 A07 Verify 态。
 Future<void> _toVerify(WidgetTester tester) async {
   await tester.enterText(
-    find.byKey(const Key('auth_email_input')),
+    find.byKey(EmailStep.inputKey),
     'riley.carter@gmail.com',
   );
   await tester.tap(find.byKey(EmailStep.submitKey));
+  await tester.pumpAndSettle();
+}
+
+/// 填完引导第一步的昵称 / 年龄 / 性别。
+Future<void> _fillIdentity(WidgetTester tester) async {
+  await tester.enterText(
+    find.byKey(const Key('setup_nickname_input')),
+    'Riley',
+  );
+  await tester.enterText(find.byKey(const Key('setup_age_input')), '29');
+  await tester.tap(find.byKey(const Key('setup_gender_0')));
   await tester.pumpAndSettle();
 }

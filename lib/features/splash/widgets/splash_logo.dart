@@ -35,9 +35,10 @@ class _SplashLogoState extends State<SplashLogo>
   @override
   void initState() {
     super.initState();
-    _controller =
-        AnimationController(vsync: this, duration: SplashLogo.duration)
-          ..forward();
+    _controller = AnimationController(
+      vsync: this,
+      duration: SplashLogo.duration,
+    )..forward();
 
     _fade = CurvedAnimation(
       parent: _controller,
@@ -49,32 +50,35 @@ class _SplashLogoState extends State<SplashLogo>
         curve: const Interval(0, 0.7, curve: Curves.easeOutBack),
       ),
     );
-    _slide = Tween<Offset>(
-      begin: const Offset(0, 0.1),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0, 0.6, curve: Curves.easeOutCubic),
-      ),
-    );
+    _slide = Tween<Offset>(begin: const Offset(0, 0.1), end: Offset.zero)
+        .animate(
+          CurvedAnimation(
+            parent: _controller,
+            curve: const Interval(0, 0.6, curve: Curves.easeOutCubic),
+          ),
+        );
 
     // 柔光：先亮起后散去，首尾都是 0，结束时画面与设计稿完全一致。
     _glow = TweenSequence<double>(<TweenSequenceItem<double>>[
       TweenSequenceItem<double>(
-        tween: Tween<double>(begin: 0, end: 0.55)
-            .chain(CurveTween(curve: Curves.easeOut)),
+        tween: Tween<double>(
+          begin: 0,
+          end: 0.55,
+        ).chain(CurveTween(curve: Curves.easeOut)),
         weight: 35,
       ),
       TweenSequenceItem<double>(
-        tween: Tween<double>(begin: 0.55, end: 0)
-            .chain(CurveTween(curve: Curves.easeIn)),
+        tween: Tween<double>(
+          begin: 0.55,
+          end: 0,
+        ).chain(CurveTween(curve: Curves.easeIn)),
         weight: 65,
       ),
     ]).animate(_controller);
-    _glowScale = Tween<double>(begin: 0.65, end: 1.6).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
-    );
+    _glowScale = Tween<double>(
+      begin: 0.65,
+      end: 1.6,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
   }
 
   @override

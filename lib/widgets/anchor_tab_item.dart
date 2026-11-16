@@ -39,33 +39,35 @@ class AnchorTabItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final double a = activation.clamp(0.0, 1.0);
-    const double iconInset = (AppTabBarMetrics.itemSize - AppTabBarMetrics.iconSize) / 2;
+    const double iconInset =
+        (AppTabBarMetrics.itemSize - AppTabBarMetrics.iconSize) / 2;
     const double iconTop = iconInset;
     // AppTextStyles.labelMedium：14 号字 / 20 行高。
     const double labelTop = (AppTabBarMetrics.itemSize - 20) / 2;
     final double iconLeft =
         iconInset + (AppTabBarMetrics.activeLeft - iconInset) * a;
-    final double labelLeft = AppTabBarMetrics.activeLeft +
+    final double labelLeft =
+        AppTabBarMetrics.activeLeft +
         AppTabBarMetrics.iconSize +
         AppTabBarMetrics.activeGap;
 
     Widget icon(String asset, Color color, double opacity) => Positioned(
-          left: iconLeft,
-          top: iconTop,
+      left: iconLeft,
+      top: iconTop,
+      width: AppTabBarMetrics.iconSize,
+      height: AppTabBarMetrics.iconSize,
+      child: Opacity(
+        opacity: opacity,
+        child: Image.asset(
+          asset,
           width: AppTabBarMetrics.iconSize,
           height: AppTabBarMetrics.iconSize,
-          child: Opacity(
-            opacity: opacity,
-            child: Image.asset(
-              asset,
-              width: AppTabBarMetrics.iconSize,
-              height: AppTabBarMetrics.iconSize,
-              color: color,
-              colorBlendMode: BlendMode.srcIn,
-              excludeFromSemantics: true,
-            ),
-          ),
-        );
+          color: color,
+          colorBlendMode: BlendMode.srcIn,
+          excludeFromSemantics: true,
+        ),
+      ),
+    );
 
     return Semantics(
       button: true,

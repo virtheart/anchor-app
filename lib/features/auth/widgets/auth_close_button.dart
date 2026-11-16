@@ -20,8 +20,7 @@ class AuthCloseButton extends StatelessWidget {
         color: c.bgSubtle,
         borderRadius: BorderRadius.circular(AppOnboardingMetrics.closeRadius),
         child: InkWell(
-          borderRadius:
-              BorderRadius.circular(AppOnboardingMetrics.closeRadius),
+          borderRadius: BorderRadius.circular(AppOnboardingMetrics.closeRadius),
           onTap: () => Navigator.of(context).maybePop(),
           child: SizedBox(
             width: AppOnboardingMetrics.closeSize,

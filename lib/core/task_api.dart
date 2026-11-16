@@ -1,0 +1,502 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart' show TimeOfDay;
+
+import 'package:anchor_app/core/auth_api.dart';
+
+class ProjectSectionData {
+  const ProjectSectionData({
+    required this.id,
+    required this.name,
+    required this.position,
+  });
+
+  final String id;
+  final String name;
+  final int position;
+
+  factory ProjectSectionData.fromJson(Map<String, dynamic> json) =>
+      ProjectSectionData(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        position: json['position'] as int? ?? 0,
+      );
+}
+
+class ProjectData {
+  const ProjectData({
+    required this.id,
+    required this.name,
+    required this.icon,
+    required this.color,
+    required this.defaultView,
+    this.dueOn,
+    required this.position,
+    required this.memberCount,
+    required this.taskCount,
+    required this.doneCount,
+    required this.sections,
+  });
+
+  final String id;
+  final String name;
+  final String icon;
+  final String color;
+  final String defaultView;
+  final DateTime? dueOn;
+  final int position;
+  final int memberCount;
+  final int taskCount;
+  final int doneCount;
+  final List<ProjectSectionData> sections;
+
+  int get openCount => taskCount - doneCount;
+
+  factory ProjectData.fromJson(Map<String, dynamic> json) => ProjectData(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    icon: json['icon'] as String? ?? 'hash',
+    color: json['color'] as String? ?? 'blue',
+    defaultView: json['default_view'] as String? ?? 'list',
+    dueOn: parseApiDate(json['due_on'] as String?),
+    position: json['position'] as int? ?? 0,
+    memberCount: json['member_count'] as int? ?? 1,
+    taskCount: json['task_count'] as int? ?? 0,
+    doneCount: json['done_count'] as int? ?? 0,
+    sections: (json['sections'] as List<dynamic>? ?? const <dynamic>[])
+        .whereType<Map<String, dynamic>>()
+        .map(ProjectSectionData.fromJson)
+        .toList(growable: false),
+  );
+}
+
+class SubtaskData {
+  const SubtaskData({
+    required this.id,
+    required this.title,
+    required this.done,
+    required this.position,
+  });
+
+  final String id;
+  final String title;
+  final bool done;
+  final int position;
+
+  factory SubtaskData.fromJson(Map<String, dynamic> json) => SubtaskData(
+    id: json['id'] as String,
+    title: json['title'] as String,
+    done: json['done'] as bool? ?? false,
+    position: json['position'] as int? ?? 0,
+  );
+
+  Map<String, dynamic> toPatch() => <String, dynamic>{
+    'id': id,
+    'title': title,
+    'done': done,
+  };
+}
+
+class TaskData {
+  const TaskData({
+    required this.id,
+    required this.title,
+    required this.description,
+    this.projectId,
+    this.projectName,
+    this.projectColor,
+    this.sectionId,
+    this.sectionName,
+    required this.priority,
+    required this.done,
+    this.completedAt,
+    required this.triaged,
+    this.triagedAt,
+    required this.todayGroup,
+    required this.isHighlighted,
+    this.scheduledOn,
+    this.scheduledTime,
+    this.durationMinutes,
+    required this.reminder,
+    required this.remindAtPlace,
+    required this.repeatKind,
+    required this.repeatWeekdays,
+    required this.repeatEnd,
+    this.repeatEndOn,
+    this.repeatCount,
+    required this.labels,
+    required this.position,
+    required this.subtasks,
+    this.createdAt,
+    this.updatedAt,
+  });
+
+  final String id;
+  final String title;
+  final String description;
+  final String? projectId;
+  final String? projectName;
+  final String? projectColor;
+  final String? sectionId;
+  final String? sectionName;
+  final int priority;
+  final bool done;
+  final DateTime? completedAt;
+  final bool triaged;
+  final DateTime? triagedAt;
+  final String todayGroup;
+  final bool isHighlighted;
+  final DateTime? scheduledOn;
+  final String? scheduledTime;
+  final int? durationMinutes;
+  final String reminder;
+  final bool remindAtPlace;
+  final String repeatKind;
+  final List<int> repeatWeekdays;
+  final String repeatEnd;
+  final DateTime? repeatEndOn;
+  final int? repeatCount;
+  final List<String> labels;
+  final int position;
+  final List<SubtaskData> subtasks;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+
+  TimeOfDay? get scheduledAt {
+    final String? value = scheduledTime;
+    if (value == null || value.isEmpty) return null;
+    final List<String> parts = value.split(':');
+    if (parts.length < 2) return null;
+    final int? hour = int.tryParse(parts[0]);
+    final int? minute = int.tryParse(parts[1]);
+    if (hour == null || minute == null) return null;
+    return TimeOfDay(hour: hour, minute: minute);
+  }
+
+  int get subtaskDoneCount =>
+      subtasks.where((SubtaskData item) => item.done).length;
+
+  bool isScheduledOn(DateTime day) {
+    final DateTime? scheduled = scheduledOn;
+    return scheduled != null &&
+        scheduled.year == day.year &&
+        scheduled.month == day.month &&
+        scheduled.day == day.day;
+  }
+
+  TaskData copyWith({
+    String? title,
+    String? description,
+    int? priority,
+    bool? done,
+    bool? triaged,
+    String? todayGroup,
+    bool? isHighlighted,
+    DateTime? scheduledOn,
+    bool clearSchedule = false,
+    String? scheduledTime,
+    bool clearScheduledTime = false,
+    int? durationMinutes,
+    String? reminder,
+    bool? remindAtPlace,
+    String? repeatKind,
+    List<int>? repeatWeekdays,
+    String? repeatEnd,
+    DateTime? repeatEndOn,
+    int? repeatCount,
+    List<String>? labels,
+    List<SubtaskData>? subtasks,
+  }) => TaskData(
+    id: id,
+    title: title ?? this.title,
+    description: description ?? this.description,
+    projectId: projectId,
+    projectName: projectName,
+    projectColor: projectColor,
+    sectionId: sectionId,
+    sectionName: sectionName,
+    priority: priority ?? this.priority,
+    done: done ?? this.done,
+    completedAt: completedAt,
+    triaged: triaged ?? this.triaged,
+    triagedAt: triagedAt,
+    todayGroup: todayGroup ?? this.todayGroup,
+    isHighlighted: isHighlighted ?? this.isHighlighted,
+    scheduledOn: clearSchedule ? null : (scheduledOn ?? this.scheduledOn),
+    scheduledTime: clearScheduledTime
+        ? null
+        : (scheduledTime ?? this.scheduledTime),
+    durationMinutes: durationMinutes ?? this.durationMinutes,
+    reminder: reminder ?? this.reminder,
+    remindAtPlace: remindAtPlace ?? this.remindAtPlace,
+    repeatKind: repeatKind ?? this.repeatKind,
+    repeatWeekdays: repeatWeekdays ?? this.repeatWeekdays,
+    repeatEnd: repeatEnd ?? this.repeatEnd,
+    repeatEndOn: repeatEndOn ?? this.repeatEndOn,
+    repeatCount: repeatCount ?? this.repeatCount,
+    labels: labels ?? this.labels,
+    position: position,
+    subtasks: subtasks ?? this.subtasks,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+  );
+
+  factory TaskData.fromJson(Map<String, dynamic> json) => TaskData(
+    id: json['id'] as String,
+    title: json['title'] as String,
+    description: json['description'] as String? ?? '',
+    projectId: json['project_id'] as String?,
+    projectName: json['project_name'] as String?,
+    projectColor: json['project_color'] as String?,
+    sectionId: json['section_id'] as String?,
+    sectionName: json['section_name'] as String?,
+    priority: json['priority'] as int? ?? 4,
+    done: json['done'] as bool? ?? false,
+    completedAt: DateTime.tryParse(json['completed_at'] as String? ?? ''),
+    triaged: json['triaged'] as bool? ?? false,
+    triagedAt: DateTime.tryParse(json['triaged_at'] as String? ?? ''),
+    todayGroup: json['today_group'] as String? ?? 'later',
+    isHighlighted: json['is_highlighted'] as bool? ?? false,
+    scheduledOn: parseApiDate(json['scheduled_on'] as String?),
+    scheduledTime: json['scheduled_time'] as String?,
+    durationMinutes: json['duration_minutes'] as int?,
+    reminder: json['reminder'] as String? ?? 'ten_minutes_before',
+    remindAtPlace: json['remind_at_place'] as bool? ?? false,
+    repeatKind: json['repeat_kind'] as String? ?? 'never',
+    repeatWeekdays: (json['repeat_weekdays'] as List<dynamic>? ?? const [])
+        .whereType<int>()
+        .toList(growable: false),
+    repeatEnd: json['repeat_end'] as String? ?? 'never',
+    repeatEndOn: parseApiDate(json['repeat_end_on'] as String?),
+    repeatCount: json['repeat_count'] as int?,
+    labels: (json['labels'] as List<dynamic>? ?? const [])
+        .whereType<String>()
+        .toList(growable: false),
+    position: json['position'] as int? ?? 0,
+    subtasks: (json['subtasks'] as List<dynamic>? ?? const <dynamic>[])
+        .whereType<Map<String, dynamic>>()
+        .map(SubtaskData.fromJson)
+        .toList(growable: false),
+    createdAt: DateTime.tryParse(json['created_at'] as String? ?? ''),
+    updatedAt: DateTime.tryParse(json['updated_at'] as String? ?? ''),
+  );
+}
+
+DateTime? parseApiDate(String? value) {
+  if (value == null || value.isEmpty) return null;
+  final DateTime? parsed = DateTime.tryParse(value);
+  if (parsed == null) return null;
+  return DateTime(parsed.year, parsed.month, parsed.day);
+}
+
+String formatApiDate(DateTime value) {
+  final String month = value.month.toString().padLeft(2, '0');
+  final String day = value.day.toString().padLeft(2, '0');
+  return '${value.year}-$month-$day';
+}
+
+String formatApiTime(TimeOfDay value) {
+  final String hour = value.hour.toString().padLeft(2, '0');
+  final String minute = value.minute.toString().padLeft(2, '0');
+  return '$hour:$minute';
+}
+
+/// 任务接口需要 access token；AuthRepository 负责在 401 时刷新并重放请求。
+abstract interface class TaskApi {
+  Future<List<ProjectData>> listProjects();
+
+  Future<ProjectData> createProject({
+    required String name,
+    String icon = 'hash',
+    String color = 'blue',
+    String defaultView = 'list',
+    DateTime? dueOn,
+  });
+
+  Future<ProjectData> updateProject(
+    String projectId,
+    Map<String, dynamic> patch,
+  );
+
+  Future<void> deleteProject(String projectId);
+
+  Future<List<TaskData>> listTasks();
+
+  Future<TaskData> createTask(Map<String, dynamic> payload);
+
+  Future<TaskData> updateTask(String taskId, Map<String, dynamic> patch);
+
+  Future<void> deleteTask(String taskId);
+}
+
+class DioTaskApi implements TaskApi {
+  DioTaskApi(this._session, {String? baseUrl, Dio? dio})
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              baseUrl: baseUrl ?? ApiConfig.baseUrl,
+              connectTimeout: const Duration(seconds: 15),
+              receiveTimeout: const Duration(seconds: 20),
+              headers: const <String, String>{'Accept': 'application/json'},
+            ),
+          );
+
+  final TaskAccessTokenSource _session;
+  final Dio _dio;
+
+  Never _fail(DioException error) {
+    final Response<dynamic>? response = error.response;
+    final dynamic data = response?.data;
+    String? detail;
+    if (data is Map<String, dynamic>) {
+      final dynamic raw = data['detail'];
+      if (raw is String) {
+        detail = raw;
+      } else if (raw is List<dynamic>) {
+        detail = raw
+            .whereType<Map<String, dynamic>>()
+            .map((Map<String, dynamic> item) => item['msg'])
+            .whereType<String>()
+            .join('；');
+      }
+    }
+    if (detail == null && error.type != DioExceptionType.badResponse) {
+      detail = '网络连接失败，请稍后重试';
+    }
+    throw ApiException(statusCode: response?.statusCode, detail: detail);
+  }
+
+  Future<Response<dynamic>> _authorized(
+    Future<Response<dynamic>> Function(String token) send,
+  ) => _session.withAccessToken((String token) async {
+    try {
+      return await send(token);
+    } on DioException catch (error) {
+      _fail(error);
+    }
+  });
+
+  Options _auth(String token) =>
+      Options(headers: <String, String>{'Authorization': 'Bearer $token'});
+
+  @override
+  Future<List<ProjectData>> listProjects() async {
+    final Response<dynamic> response = await _authorized(
+      (String token) =>
+          _dio.get<dynamic>('/app/projects', options: _auth(token)),
+    );
+    final dynamic data = response.data;
+    final List<dynamic> items = data is Map<String, dynamic>
+        ? (data['items'] as List<dynamic>? ?? const <dynamic>[])
+        : data as List<dynamic>? ?? const <dynamic>[];
+    return items
+        .whereType<Map<String, dynamic>>()
+        .map(ProjectData.fromJson)
+        .toList(growable: false);
+  }
+
+  @override
+  Future<ProjectData> createProject({
+    required String name,
+    String icon = 'hash',
+    String color = 'blue',
+    String defaultView = 'list',
+    DateTime? dueOn,
+  }) async {
+    final Response<dynamic> response = await _authorized(
+      (String token) => _dio.post<dynamic>(
+        '/app/projects',
+        data: <String, dynamic>{
+          'name': name,
+          'icon': icon,
+          'color': color,
+          'default_view': defaultView,
+          if (dueOn != null) 'due_on': formatApiDate(dueOn),
+        },
+        options: _auth(token),
+      ),
+    );
+    return ProjectData.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<ProjectData> updateProject(
+    String projectId,
+    Map<String, dynamic> patch,
+  ) async {
+    final Response<dynamic> response = await _authorized(
+      (String token) => _dio.patch<dynamic>(
+        '/app/projects/$projectId',
+        data: patch,
+        options: _auth(token),
+      ),
+    );
+    return ProjectData.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<void> deleteProject(String projectId) async {
+    await _authorized(
+      (String token) => _dio.delete<dynamic>(
+        '/app/projects/$projectId',
+        options: _auth(token),
+      ),
+    );
+  }
+
+  @override
+  Future<List<TaskData>> listTasks() async {
+    final Response<dynamic> response = await _authorized(
+      (String token) => _dio.get<dynamic>(
+        '/app/tasks',
+        queryParameters: <String, dynamic>{'limit': 500},
+        options: _auth(token),
+      ),
+    );
+    final dynamic data = response.data;
+    final List<dynamic> items = data is Map<String, dynamic>
+        ? (data['items'] as List<dynamic>? ?? const <dynamic>[])
+        : data as List<dynamic>? ?? const <dynamic>[];
+    return items
+        .whereType<Map<String, dynamic>>()
+        .map(TaskData.fromJson)
+        .toList(growable: false);
+  }
+
+  @override
+  Future<TaskData> createTask(Map<String, dynamic> payload) async {
+    final Response<dynamic> response = await _authorized(
+      (String token) => _dio.post<dynamic>(
+        '/app/tasks',
+        data: payload,
+        options: _auth(token),
+      ),
+    );
+    return TaskData.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<TaskData> updateTask(String taskId, Map<String, dynamic> patch) async {
+    final Response<dynamic> response = await _authorized(
+      (String token) => _dio.patch<dynamic>(
+        '/app/tasks/$taskId',
+        data: patch,
+        options: _auth(token),
+      ),
+    );
+    return TaskData.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<void> deleteTask(String taskId) async {
+    await _authorized(
+      (String token) =>
+          _dio.delete<dynamic>('/app/tasks/$taskId', options: _auth(token)),
+    );
+  }
+}
+
+/// AuthRepository 实现该接口，保证任务请求也走单飞刷新。
+abstract interface class TaskAccessTokenSource {
+  Future<T> withAccessToken<T>(Future<T> Function(String accessToken) call);
+}

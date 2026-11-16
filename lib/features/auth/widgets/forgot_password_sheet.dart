@@ -3,35 +3,45 @@ import 'package:flutter/services.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
-import 'package:anchor_app/core/email_validator.dart';
+import 'package:anchor_app/core/auth_api.dart';
+import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/login_identifier.dart';
+import 'package:anchor_app/features/auth/password_reset_ticket.dart';
 import 'package:anchor_app/widgets/anchor_actions.dart';
 import 'package:anchor_app/widgets/anchor_sheet.dart';
 
-/// A06 的 Forgot password 弹层：输入邮箱或手机号 → 发重置验证码。
+/// A06 的 Forgot password：发重置验证码。
 ///
-/// 没有后端，校验通过就直接关闭弹层并返回标识，由页面统一弹提示。
+/// 默认邮箱验证码，可切到短信；成功后把目标与渠道交给验证码 / 新密码页面。
 class ForgotPasswordSheet extends StatefulWidget {
-  const ForgotPasswordSheet({super.key, this.initialIdentifier});
+  const ForgotPasswordSheet({
+    super.key,
+    required this.auth,
+    this.initialIdentifier,
+  });
 
   static const Key boxKey = Key('forgot_password_box');
   static const Key inputKey = Key('forgot_password_input');
   static const Key errorKey = Key('forgot_password_error');
   static const Key sendKey = Key('forgot_password_send');
+  static const Key emailChannelKey = Key('forgot_password_channel_email');
+  static const Key smsChannelKey = Key('forgot_password_channel_sms');
 
-  /// 从 A06 输入框带过来的值，省得用户再敲一遍。
+  final AuthRepository auth;
   final String? initialIdentifier;
 
-  static Future<String?> show(
+  static Future<PasswordResetTicket?> show(
     BuildContext context, {
+    required AuthRepository auth,
     String? initialIdentifier,
-  }) =>
-      AnchorSheet.show<String>(
-        context,
-        // 刚好容下标题 / 说明 / 输入框 / 按钮；字放大时内部可滚动，不会溢出。
-        height: 390,
-        child: ForgotPasswordSheet(initialIdentifier: initialIdentifier),
-      );
+  }) => AnchorSheet.show<PasswordResetTicket>(
+    context,
+    height: 470,
+    child: ForgotPasswordSheet(
+      auth: auth,
+      initialIdentifier: initialIdentifier,
+    ),
+  );
 
   @override
   State<ForgotPasswordSheet> createState() => _ForgotPasswordSheetState();
@@ -41,7 +51,9 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
   late final TextEditingController _controller = TextEditingController(
     text: widget.initialIdentifier,
   );
+  ResetChannel _channel = ResetChannel.email;
   String? _error;
+  bool _busy = false;
 
   @override
   void dispose() {
@@ -49,18 +61,45 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
     super.dispose();
   }
 
-  void _send() {
+  Future<void> _send() async {
+    if (_busy) return;
     final AppStrings s = AppStrings.of(context);
-    final IdentifierProblem problem = LoginIdentifier.check(_controller.text);
+    final String identifier = _controller.text.trim();
+    final IdentifierProblem problem = LoginIdentifier.check(identifier);
     if (problem != IdentifierProblem.none) {
       setState(() {
         _error = problem == IdentifierProblem.empty
-            ? s.identifierRequired
-            : s.identifierInvalid;
+            ? s.accountRequired
+            : s.accountInvalid;
       });
       return;
     }
-    Navigator.of(context).pop(_controller.text.trim());
+
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final CodeDelivery delivery = await widget.auth.sendResetCode(
+        identifier: identifier,
+        channel: _channel,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(
+        PasswordResetTicket(
+          identifier: identifier,
+          channel: _channel,
+          target: delivery.target,
+        ),
+      );
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = error.detail ?? s.requestFailed;
+      });
+    }
   }
 
   @override
@@ -78,9 +117,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
         const SizedBox(height: 8),
         Text(
           s.resetPasswordDescription,
-          style: AppTextStyles.bodyLargeRegular.copyWith(
-            color: c.textTertiary,
-          ),
+          style: AppTextStyles.bodyLargeRegular.copyWith(color: c.textTertiary),
         ),
         const SizedBox(height: 20),
         SizedBox(
@@ -89,8 +126,9 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: c.bgSurface,
-              borderRadius:
-                  BorderRadius.circular(AppOnboardingMetrics.inputRadius),
+              borderRadius: BorderRadius.circular(
+                AppOnboardingMetrics.inputRadius,
+              ),
               border: Border.all(
                 color: _error == null ? c.borderStrong : c.borderDanger,
                 width: 1.5,
@@ -108,7 +146,8 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
                   if (_error != null) setState(() => _error = null);
                 },
                 inputFormatters: <TextInputFormatter>[
-                  LengthLimitingTextInputFormatter(EmailValidator.maxLength),
+                  FilteringTextInputFormatter.deny(RegExp(r'\s')),
+                  LengthLimitingTextInputFormatter(320),
                 ],
                 style: AppTextStyles.bodyLargeRegular.copyWith(
                   color: c.textPrimary,
@@ -137,13 +176,77 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
               ),
             ),
           ),
+        const SizedBox(height: 16),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: _ChannelChoice(
+                choiceKey: ForgotPasswordSheet.emailChannelKey,
+                label: s.emailCodeChannel,
+                selected: _channel == ResetChannel.email,
+                onTap: () => setState(() => _channel = ResetChannel.email),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _ChannelChoice(
+                choiceKey: ForgotPasswordSheet.smsChannelKey,
+                label: s.smsCodeChannel,
+                selected: _channel == ResetChannel.sms,
+                onTap: () => setState(() => _channel = ResetChannel.sms),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 20),
         AnchorActionButton(
           key: ForgotPasswordSheet.sendKey,
-          label: s.resetPasswordSend,
-          onTap: _send,
+          label: _busy ? s.sendingCode : s.resetPasswordSend,
+          onTap: _busy ? () {} : _send,
         ),
       ],
+    );
+  }
+}
+
+class _ChannelChoice extends StatelessWidget {
+  const _ChannelChoice({
+    required this.choiceKey,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final Key choiceKey;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    return Material(
+      color: selected ? c.bgPrimary : c.bgSurface,
+      borderRadius: BorderRadius.circular(AppRadius.full),
+      child: InkWell(
+        key: choiceKey,
+        borderRadius: BorderRadius.circular(AppRadius.full),
+        onTap: onTap,
+        child: Container(
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.full),
+            border: Border.all(color: selected ? c.bgPrimary : c.borderDefault),
+          ),
+          child: Text(
+            label,
+            style: AppTextStyles.labelSmallSemiBold.copyWith(
+              color: selected ? c.textOnPrimary : c.textPrimary,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -67,7 +67,8 @@ bool isSameDay(DateTime a, DateTime b) =>
 int daysInMonth(int year, int month) => DateTime(year, month + 1, 0).day;
 
 /// 所在周的周一（DateTime.weekday 里周一是 1）。
-DateTime weekStart(DateTime d) => addDays(dayOnly(d), -(d.weekday - DateTime.monday));
+DateTime weekStart(DateTime d) =>
+    addDays(dayOnly(d), -(d.weekday - DateTime.monday));
 
 /// 一周七天（周一起）。
 List<DateTime> weekDays(DateTime d) {
@@ -107,7 +108,8 @@ class PrepTask {
   final String key;
   final bool done;
 
-  PrepTask copyWith({bool? done}) => PrepTask(key: key, done: done ?? this.done);
+  PrepTask copyWith({bool? done}) =>
+      PrepTask(key: key, done: done ?? this.done);
 }
 
 /// 参与者（E04 的 `Guests`）。
@@ -515,8 +517,11 @@ List<CalendarEntry> calendarSampleBacklog(DateTime now) {
 }
 
 /// E06 的「本周前三」。
-List<String> calendarWeekGoals() =>
-    const <String>['ship_brief', 'finish_copy', 'run_three'];
+List<String> calendarWeekGoals() => const <String>[
+  'ship_brief',
+  'finish_copy',
+  'run_three',
+];
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Store
@@ -639,10 +644,11 @@ class CalendarStore extends ChangeNotifier {
 
   /// 某天的块，按开始时间排序。
   List<CalendarEntry> entriesOn(DateTime day) {
-    final List<CalendarEntry> list = _entries
-        .where((CalendarEntry e) => isSameDay(e.start, day))
-        .toList()
-      ..sort((CalendarEntry a, CalendarEntry b) => a.start.compareTo(b.start));
+    final List<CalendarEntry> list =
+        _entries.where((CalendarEntry e) => isSameDay(e.start, day)).toList()
+          ..sort(
+            (CalendarEntry a, CalendarEntry b) => a.start.compareTo(b.start),
+          );
     return list;
   }
 
@@ -783,10 +789,7 @@ class CalendarStore extends ChangeNotifier {
   void updateEntry(String id, {String? titleKey, int? minutes}) {
     _entries = <CalendarEntry>[
       for (final CalendarEntry e in _entries)
-        if (e.id == id)
-          e.copyWith(titleKey: titleKey, minutes: minutes)
-        else
-          e,
+        if (e.id == id) e.copyWith(titleKey: titleKey, minutes: minutes) else e,
     ];
     notifyListeners();
   }
@@ -808,10 +811,8 @@ class CalendarStore extends ChangeNotifier {
     final List<DateTime> week = weekDays(_focus);
     final List<DayLoad> loads = <DayLoad>[];
     for (final DateTime day in week.take(5)) {
-      final int minutes = entriesOn(day).fold<int>(
-        0,
-        (int sum, CalendarEntry e) => sum + e.minutes,
-      );
+      final int minutes = entriesOn(day)
+          .fold<int>(0, (int sum, CalendarEntry e) => sum + e.minutes);
       loads.add(DayLoad(date: day, minutes: minutes));
     }
     final int total = loads.fold<int>(0, (int s, DayLoad l) => s + l.minutes);

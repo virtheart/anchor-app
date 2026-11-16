@@ -39,8 +39,9 @@ class WordStack extends StatelessWidget {
               width: x(362),
               child: Text(
                 strings.words[(index + i - 2) % count],
-                style: AppTextStyles.displayMedium
-                    .copyWith(color: AppWelcomeColors.inactiveWordOf(context)),
+                style: AppTextStyles.displayMedium.copyWith(
+                  color: AppWelcomeColors.inactiveWordOf(context),
+                ),
               ),
             ),
         Positioned(
@@ -65,9 +66,9 @@ class WordStack extends StatelessWidget {
             child: Text(
               word,
               // 黄色 Highlight Mark 上的激活词两态都是 ink，见 highlight/on-marker。
-            style: AppTextStyles.displayLarge.copyWith(
-              color: c.highlightOnMarker,
-            ),
+              style: AppTextStyles.displayLarge.copyWith(
+                color: c.highlightOnMarker,
+              ),
             ),
           ),
         ),

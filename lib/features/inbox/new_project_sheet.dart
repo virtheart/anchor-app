@@ -38,6 +38,7 @@ class _NewProjectSheetState extends State<NewProjectSheet> {
   // 与新建后的默认视图保持一致（设计稿 D04 的首屏是 List）。
   InboxProjectView _view = InboxProjectView.list;
   bool _shared = false;
+  bool _saving = false;
 
   @override
   void initState() {
@@ -55,15 +56,29 @@ class _NewProjectSheetState extends State<NewProjectSheet> {
     super.dispose();
   }
 
-  void _create() {
-    final InboxProject project = widget.store.createProject(
-      name: _name.text.trim(),
-      color: _color,
-      icon: _icon,
-      view: _view,
-      shareWith: _shared ? 'team' : null,
-    );
-    Navigator.of(context).pop(project);
+  Future<void> _create() async {
+    final String name = _name.text.trim();
+    if (name.isEmpty || _saving) return;
+    setState(() => _saving = true);
+    try {
+      final InboxProject project = await widget.store.createProject(
+        name: name,
+        color: _color,
+        icon: _icon,
+        view: _view,
+        shareWith: _shared ? 'team' : null,
+      );
+      if (mounted) Navigator.of(context).pop(project);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error is Exception ? '创建项目失败，请稍后重试' : '$error'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   @override
@@ -222,18 +237,18 @@ class _NewProjectSheetState extends State<NewProjectSheet> {
                 label: s.newProjectCreate,
                 child: GestureDetector(
                   key: const Key('new_project_create'),
-                  onTap: _create,
+                  onTap: _saving ? null : _create,
                   child: Container(
                     height: 56,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: c.bgPrimary,
+                      color: _saving ? c.bgSubtle : c.bgPrimary,
                       borderRadius: BorderRadius.circular(AppRadius.full),
                     ),
                     child: Text(
                       s.newProjectCreate,
                       style: AppTextStyles.headingH5.copyWith(
-                        color: c.textOnPrimary,
+                        color: _saving ? c.textTertiary : c.textOnPrimary,
                       ),
                     ),
                   ),

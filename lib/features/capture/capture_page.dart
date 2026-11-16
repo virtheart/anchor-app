@@ -54,12 +54,16 @@ class CapturePage extends StatefulWidget {
           ) => FadeTransition(
             opacity: animation,
             child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.06),
-                end: Offset.zero,
-              ).animate(
-                CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
-              ),
+              position:
+                  Tween<Offset>(
+                    begin: const Offset(0, 0.06),
+                    end: Offset.zero,
+                  ).animate(
+                    CurvedAnimation(
+                      parent: animation,
+                      curve: Curves.easeOutCubic,
+                    ),
+                  ),
               child: child,
             ),
           ),
@@ -104,9 +108,8 @@ class _CapturePageState extends State<CapturePage> {
 
   void _send() {
     if (_draft.isEmpty) return;
-    Navigator.of(context).pop(
-      CaptureResult(draft: _draft, projectId: _projectId),
-    );
+    Navigator.of(context)
+        .pop(CaptureResult(draft: _draft, projectId: _projectId));
   }
 
   Future<void> _openVoice() async {

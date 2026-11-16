@@ -194,11 +194,7 @@ class _DayTimelineState extends State<DayTimeline> {
     final CalendarStore store = widget.store;
     if (!isSameDay(store.now, store.focusDate)) return;
     final double target =
-        minutesToY(minutesBetween(
-          _dayStart(store.firstHour),
-          store.now,
-        )) -
-        140;
+        minutesToY(minutesBetween(_dayStart(store.firstHour), store.now)) - 140;
     _scroll.jumpTo(target.clamp(0, _scroll.position.maxScrollExtent));
   }
 
@@ -261,10 +257,7 @@ class _DayTimelineState extends State<DayTimeline> {
                     left: kLabelWidth,
                     right: 0,
                     top: minutesToY(minutesBetween(dayStart, entry.start)),
-                    height: math.max(
-                      28,
-                      entry.minutes / 60 * kHourHeight - 3,
-                    ),
+                    height: math.max(28, entry.minutes / 60 * kHourHeight - 3),
                     child: _EntryBlock(
                       entry: entry,
                       strings: s,
@@ -315,7 +308,9 @@ class _DayTimelineState extends State<DayTimeline> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            widget.strings.calendarScheduledAt(widget.strings.calendarTime(slot)),
+            widget.strings.calendarScheduledAt(
+              widget.strings.calendarTime(slot),
+            ),
           ),
         ),
       );
@@ -402,7 +397,10 @@ class _HourSlot extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: colors.bgSubtle,
                         borderRadius: BorderRadius.circular(AppRadius.md),
-                        border: Border.all(color: colors.textPrimary, width: 1.5),
+                        border: Border.all(
+                          color: colors.textPrimary,
+                          width: 1.5,
+                        ),
                       ),
                       child: Text(
                         '${strings.calendarDropHere} · ${strings.calendarTime(slot)}',
@@ -496,7 +494,9 @@ class _EntryBlock extends StatelessWidget {
                           decorationColor: colors.textTertiary,
                         ),
                       ),
-                      if (!compact && showSubtitle && subtitle != null) ...<Widget>[
+                      if (!compact &&
+                          showSubtitle &&
+                          subtitle != null) ...<Widget>[
                         const SizedBox(height: 2),
                         Text(
                           subtitle,
@@ -536,7 +536,9 @@ class _TaskDot extends StatelessWidget {
       decoration: BoxDecoration(
         color: done ? colors.bgPrimary : null,
         shape: BoxShape.circle,
-        border: done ? null : Border.all(color: colors.borderStrong, width: 1.5),
+        border: done
+            ? null
+            : Border.all(color: colors.borderStrong, width: 1.5),
       ),
       child: done
           ? Icon(Icons.check, size: 11, color: colors.textOnPrimary)

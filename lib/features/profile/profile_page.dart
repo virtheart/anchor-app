@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/auth_repository.dart';
+import 'package:anchor_app/core/auth_scope.dart';
 import 'package:anchor_app/features/calendar/calendar_data.dart';
 import 'package:anchor_app/features/calendar/plan_week_page.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
@@ -83,6 +85,10 @@ class _ProfilePageState extends State<ProfilePage> {
     final AppStrings s = AppStrings.of(context);
     final AppSemanticColors c = AppSemanticColors.of(context);
     final AppSettings settings = AppSettingsScope.of(context);
+    final AuthRepository auth = AuthScope.of(context);
+    final String contact =
+        auth.email ??
+        (auth.phone == null ? s.accountNotBound : s.maskPhone(auth.phone!));
 
     return SettingsPageScaffold(
       onLeading: widget.onBack,
@@ -112,6 +118,8 @@ class _ProfilePageState extends State<ProfilePage> {
         _ProfileHeader(
           strings: s,
           colors: c,
+          name: auth.displayName,
+          contact: contact,
           onAvatar: () => _push(context, const PersonalInfoPage()),
         ),
         const SizedBox(height: 16),
@@ -191,11 +199,15 @@ class _ProfileHeader extends StatelessWidget {
   const _ProfileHeader({
     required this.strings,
     required this.colors,
+    required this.name,
+    required this.contact,
     required this.onAvatar,
   });
 
   final AppStrings strings;
   final AppSemanticColors colors;
+  final String name;
+  final String contact;
   final VoidCallback onAvatar;
 
   @override
@@ -222,12 +234,12 @@ class _ProfileHeader extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         Text(
-          strings.profileName,
+          name,
           style: AppTextStyles.headingH3.copyWith(color: colors.textPrimary),
         ),
         const SizedBox(height: 2),
         Text(
-          strings.profileEmail,
+          contact,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: AppTextStyles.bodySmallRegular.copyWith(

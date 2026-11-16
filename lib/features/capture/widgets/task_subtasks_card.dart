@@ -35,7 +35,11 @@ class TaskCheckbox extends StatelessWidget {
           ),
           alignment: Alignment.center,
           child: done
-              ? Icon(Icons.check_rounded, size: size * 0.66, color: c.textOnPrimary)
+              ? Icon(
+                  Icons.check_rounded,
+                  size: size * 0.66,
+                  color: c.textOnPrimary,
+                )
               : null,
         ),
       ),
@@ -79,9 +83,7 @@ class TaskSubtasksCard extends StatelessWidget {
               children: <Widget>[
                 Text(
                   strings.captureSubtasks,
-                  style: AppTextStyles.headingH4.copyWith(
-                    color: c.textPrimary,
-                  ),
+                  style: AppTextStyles.headingH4.copyWith(color: c.textPrimary),
                 ),
                 const Spacer(),
                 Text(

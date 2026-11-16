@@ -498,9 +498,8 @@ class HabitsStore extends ChangeNotifier {
   ];
 
   /// 新建页默认停在「阅读」模板（设计稿首屏就是 Read 20 pages 预填好的样子）。
-  static HabitTemplate get defaultTemplate => templates.firstWhere(
-    (HabitTemplate t) => t.key == 'read',
-  );
+  static HabitTemplate get defaultTemplate =>
+      templates.firstWhere((HabitTemplate t) => t.key == 'read');
 }
 
 class HabitTemplate {

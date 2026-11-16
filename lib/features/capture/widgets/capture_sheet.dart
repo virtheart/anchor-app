@@ -66,9 +66,7 @@ class CaptureSheetScaffold extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.headingH4.copyWith(
-                    color: c.textPrimary,
-                  ),
+                  style: AppTextStyles.headingH4.copyWith(color: c.textPrimary),
                 ),
                 Positioned(
                   right: 0,

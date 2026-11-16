@@ -23,9 +23,16 @@ class StepHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Icon(icon, size: AppOnboardingMetrics.stepIconSize, color: c.textPrimary),
+        Icon(
+          icon,
+          size: AppOnboardingMetrics.stepIconSize,
+          color: c.textPrimary,
+        ),
         const SizedBox(height: 14),
-        Text(title, style: AppTextStyles.headingH1.copyWith(color: c.textPrimary)),
+        Text(
+          title,
+          style: AppTextStyles.headingH1.copyWith(color: c.textPrimary),
+        ),
         const SizedBox(height: 8),
         Text(
           description,

@@ -9,10 +9,7 @@ import 'package:anchor_app/widgets/anchor_sheet.dart';
 
 /// C06 点 Save 回传的优先级与标签。
 class PriorityLabelsValue {
-  const PriorityLabelsValue({
-    required this.priority,
-    required this.labels,
-  });
+  const PriorityLabelsValue({required this.priority, required this.labels});
 
   final TaskPriority priority;
   final List<String> labels;
@@ -77,7 +74,9 @@ class _PriorityLabelsSheetState extends State<PriorityLabelsSheet> {
   bool get _canCreate {
     final String name = _trimmed;
     if (name.isEmpty) return false;
-    return !_all.any((String label) => label.toLowerCase() == name.toLowerCase());
+    return !_all.any(
+      (String label) => label.toLowerCase() == name.toLowerCase(),
+    );
   }
 
   void _createLabel() {
@@ -203,11 +202,7 @@ class _PriorityLabelsSheetState extends State<PriorityLabelsSheet> {
     );
   }
 
-  Widget _priorityCard(
-    TaskPriority p,
-    AppStrings s,
-    AppSemanticColors c,
-  ) {
+  Widget _priorityCard(TaskPriority p, AppStrings s, AppSemanticColors c) {
     final bool selected = _priority == p;
     final Color accent = p.colorOf(c);
     // P4 是「无优先级」，选中态沿用中性黑而不是浅灰，保证文字对比度。

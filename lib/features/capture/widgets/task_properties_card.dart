@@ -216,10 +216,7 @@ class TaskPropertiesCard extends StatelessWidget {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: trailing,
-              ),
+              child: Align(alignment: Alignment.centerRight, child: trailing),
             ),
           ],
         ),

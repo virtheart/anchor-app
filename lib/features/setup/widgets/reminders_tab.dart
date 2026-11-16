@@ -74,14 +74,16 @@ class _PreviewCard extends StatelessWidget {
                         row[0],
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.bodyMediumMedium
-                            .copyWith(color: c.textPrimary),
+                        style: AppTextStyles.bodyMediumMedium.copyWith(
+                          color: c.textPrimary,
+                        ),
                       ),
                     ),
                     Text(
                       row[1],
-                      style: AppTextStyles.labelSmall
-                          .copyWith(color: c.textTertiary),
+                      style: AppTextStyles.labelSmall.copyWith(
+                        color: c.textTertiary,
+                      ),
                     ),
                   ],
                 ),
@@ -89,8 +91,9 @@ class _PreviewCard extends StatelessWidget {
                   row[2],
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.captionRegular
-                      .copyWith(color: c.textSecondary),
+                  style: AppTextStyles.captionRegular.copyWith(
+                    color: c.textSecondary,
+                  ),
                 ),
               ],
             ),

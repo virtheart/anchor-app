@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/task_scope.dart';
+import 'package:anchor_app/core/task_store.dart';
 import 'package:anchor_app/features/capture/capture_page.dart';
 import 'package:anchor_app/features/capture/capture_parser.dart';
 import 'package:anchor_app/features/calendar/calendar_data.dart';
@@ -43,8 +47,18 @@ class _HomePageState extends State<HomePage> {
   final CalendarStore _calendar = CalendarStore();
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final TaskStore? tasks = TaskStoreScope.maybeOf(context);
+    if (tasks == null) return;
+    _inbox.attach(tasks);
+    if (!tasks.loaded) unawaited(tasks.load());
+  }
+
+  @override
   void dispose() {
     _calendar.dispose();
+    _inbox.dispose();
     super.dispose();
   }
 
@@ -104,13 +118,27 @@ class _HomePageState extends State<HomePage> {
     if (result == null || !mounted) return;
 
     final CaptureDraft draft = result.draft;
-    _inbox.addCaptured(
-      title: draft.title,
-      dueLabel: _dueLabel(draft, s),
-      priority: _priority(draft.priority),
-      projectId: result.projectId,
-    );
-
+    try {
+      await _inbox.addCaptured(
+        title: draft.title,
+        dueLabel: _dueLabel(draft, s),
+        priority: _priority(draft.priority),
+        projectId: result.projectId,
+        scheduledOn: draft.date,
+        scheduledTime: draft.time,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(s.syncErrorTitle),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(s.captureAdded),

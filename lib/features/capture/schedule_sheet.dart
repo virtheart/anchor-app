@@ -161,11 +161,7 @@ class _ScheduleSheetState extends State<ScheduleSheet> {
               ),
               child: Row(
                 children: <Widget>[
-                  Icon(
-                    Icons.edit_outlined,
-                    size: 20,
-                    color: c.textSecondary,
-                  ),
+                  Icon(Icons.edit_outlined, size: 20, color: c.textSecondary),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
@@ -193,9 +189,7 @@ class _ScheduleSheetState extends State<ScheduleSheet> {
             key: ScheduleSheet.tomorrowKey,
             icon: Icons.wb_twilight_outlined,
             label: s.captureScheduleTomorrow,
-            value: s.captureScheduleDay(
-              _today.add(const Duration(days: 1)),
-            ),
+            value: s.captureScheduleDay(_today.add(const Duration(days: 1))),
             date: _today.add(const Duration(days: 1)),
           ),
           _quickRow(
@@ -332,9 +326,7 @@ class _ScheduleSheetState extends State<ScheduleSheet> {
               Expanded(
                 child: Text(
                   s.calendarMonthTitle(_month, _today),
-                  style: AppTextStyles.headingH4.copyWith(
-                    color: c.textPrimary,
-                  ),
+                  style: AppTextStyles.headingH4.copyWith(color: c.textPrimary),
                 ),
               ),
               _monthButton(

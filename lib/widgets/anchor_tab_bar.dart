@@ -96,7 +96,8 @@ class _AnchorTabBarState extends State<AnchorTabBar>
     final TextScaler scaler = MediaQuery.textScalerOf(context);
     final TextDirection direction = Directionality.of(context);
     return <double>[
-      for (final AnchorTabSpec spec in widget.tabs) _measureOne(spec.label, scaler, direction),
+      for (final AnchorTabSpec spec in widget.tabs)
+        _measureOne(spec.label, scaler, direction),
     ];
   }
 
@@ -116,7 +117,10 @@ class _AnchorTabBarState extends State<AnchorTabBar>
   void _sync() {
     final List<AnchorTabSpec> specs = List<AnchorTabSpec>.of(widget.tabs);
     final List<double> widths = _measureLabels();
-    final AnchorTabLayout target = AnchorTabLayout.compute(widths, widget.index);
+    final AnchorTabLayout target = AnchorTabLayout.compute(
+      widths,
+      widget.index,
+    );
 
     final bool specsChanged = !_sameSpecs(specs, _specs);
     final bool widthsChanged = !_sameWidths(widths, _labelWidths);
@@ -131,10 +135,7 @@ class _AnchorTabBarState extends State<AnchorTabBar>
 
     // 首次布局、换了 Tab 配置、语言/字号变化、系统关闭动效：直接落到目标。
     // 这些属于配置变更，不该让药丸从旧坐标飞过来。
-    if (previousTo == null ||
-        specsChanged ||
-        widthsChanged ||
-        reduceMotion) {
+    if (previousTo == null || specsChanged || widthsChanged || reduceMotion) {
       _controller.stop();
       _from = target;
       _to = target;
@@ -148,8 +149,10 @@ class _AnchorTabBarState extends State<AnchorTabBar>
     }
 
     // 从「当前这一帧的几何」继续，连点其它 Tab 也不会跳回起点。
-    final AnchorTabLayout current =
-        _from!.lerpTo(previousTo, _controller.value);
+    final AnchorTabLayout current = _from!.lerpTo(
+      previousTo,
+      _controller.value,
+    );
     _controller.stop();
     _from = current.copyWith(index: previousTo.index);
     _to = target;
@@ -200,11 +203,7 @@ class _AnchorTabBarState extends State<AnchorTabBar>
 
   /// [container] 由 build 传入，确保取的是当前子树里的 Theme 亮度。
   /// 除容器外全部用固定的反色 token，见 [AppTabBarColors]。
-  Widget _buildBar(
-    AnchorTabLayout layout,
-    double progress,
-    Color container,
-  ) {
+  Widget _buildBar(AnchorTabLayout layout, double progress, Color container) {
     final int fromIndex = _from!.index;
     final int toIndex = _to!.index;
 
@@ -266,7 +265,9 @@ class _AnchorTabBarState extends State<AnchorTabBar>
             // 3. Tab 区和 Capture 之间的 1 × 28 竖线。
             Positioned(
               left: layout.dividerLeft,
-              top: (AppTabBarMetrics.height - AppTabBarMetrics.dividerHeight) / 2,
+              top:
+                  (AppTabBarMetrics.height - AppTabBarMetrics.dividerHeight) /
+                  2,
               width: AppTabBarMetrics.dividerWidth,
               height: AppTabBarMetrics.dividerHeight,
               child: const _TabDivider(),

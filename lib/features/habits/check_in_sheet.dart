@@ -44,8 +44,7 @@ class _CheckInSheetState extends State<_CheckInSheet> {
   bool get _showsGrid => _unit.showsGrid(widget.habit.goal);
 
   /// 目标至少两档才值得上滑块（3 英里的三段滑块不如直接点加号）。
-  bool get _showsSlider =>
-      !_showsGrid && widget.habit.goal >= _unit.step * 2;
+  bool get _showsSlider => !_showsGrid && widget.habit.goal >= _unit.step * 2;
 
   @override
   void dispose() {
@@ -142,9 +141,7 @@ class _CheckInSheetState extends State<_CheckInSheet> {
                   icon: Icons.remove,
                   filled: false,
                   label: s.habitDecrease,
-                  onTap: _value > 0
-                      ? () => _set(_value - _unit.step)
-                      : null,
+                  onTap: _value > 0 ? () => _set(_value - _unit.step) : null,
                 ),
                 Expanded(
                   child: Column(

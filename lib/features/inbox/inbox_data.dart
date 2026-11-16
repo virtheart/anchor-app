@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/task_api.dart';
+import 'package:anchor_app/core/task_store.dart';
 
 /// D · Inbox & Projects 的数据层。
 ///
@@ -156,7 +158,11 @@ class InboxTask {
     required this.priority,
     required this.bucket,
     this.projectId,
+    this.projectName,
+    this.projectColor,
     this.dueKey,
+    this.scheduledOn,
+    this.scheduledTime,
     this.sourceKey,
     this.noteKey,
     this.section,
@@ -177,6 +183,12 @@ class InboxTask {
   final InboxPriority priority;
   final InboxBucket bucket;
   final String? projectId;
+  final String? projectName;
+  final String? projectColor;
+
+  /// 真实后端任务带结构化日期；示例数据仍用 [dueKey]。
+  final DateTime? scheduledOn;
+  final TimeOfDay? scheduledTime;
 
   /// 具体日期（`today` / `fri` / `nov18`）；与 [sourceKey] 互斥 ——
   /// 有日期用时钟图标，没有日期用收件箱图标 + 相对时间。
@@ -209,6 +221,8 @@ class InboxTask {
     bool? triaged,
     InboxPriority? priority,
     String? projectId,
+    String? projectName,
+    String? projectColor,
     String? dueKey,
     String? assigneeKey,
 
@@ -221,7 +235,11 @@ class InboxTask {
     priority: priority ?? this.priority,
     bucket: bucket ?? this.bucket,
     projectId: projectId ?? this.projectId,
+    projectName: projectName ?? this.projectName,
+    projectColor: projectColor ?? this.projectColor,
     dueKey: replaceDue ? dueKey : (dueKey ?? this.dueKey),
+    scheduledOn: scheduledOn,
+    scheduledTime: scheduledTime,
     sourceKey: clearSource ? null : sourceKey,
     noteKey: noteKey,
     section: section,
@@ -254,9 +272,48 @@ class InboxStore extends ChangeNotifier {
     List<InboxTask>? tasks,
     List<InboxTask>? projectTasks,
     List<InboxProject>? projects,
+    TaskStore? remote,
   }) : _tasks = tasks ?? inboxSampleTasks(),
        _projectItems = projectTasks ?? projectSampleTasks(),
-       _projects = projects ?? inboxSampleProjects();
+       _projects = projects ?? inboxSampleProjects() {
+    if (remote != null) attach(remote);
+  }
+
+  TaskStore? _remote;
+  bool _disposed = false;
+
+  bool get attached => _remote != null;
+
+  /// 接入真实任务仓后，所有读操作都改为从 [TaskStore] 派生；未接入时继续用
+  /// 页面内示例数据，保持设计稿预览与既有测试可独立运行。
+  void attach(TaskStore store) {
+    if (identical(_remote, store)) return;
+    _remote?.removeListener(_onRemoteChanged);
+    _remote = store;
+    store.addListener(_onRemoteChanged);
+  }
+
+  void detach() {
+    _remote?.removeListener(_onRemoteChanged);
+    _remote = null;
+  }
+
+  void _onRemoteChanged() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    detach();
+    super.dispose();
+  }
+
+  List<InboxTask> get _sourceTasks {
+    final TaskStore? remote = _remote;
+    if (remote == null) return _tasks;
+    return remote.tasks.map(_fromTask).toList(growable: false);
+  }
 
   /// Inbox 自己的任务（D01 / D02 / D07 用）。
   List<InboxTask> _tasks;
@@ -268,40 +325,65 @@ class InboxStore extends ChangeNotifier {
 
   List<InboxProject> _projects;
 
-  List<InboxTask> get tasks => List<InboxTask>.unmodifiable(_tasks);
-  List<InboxTask> get projectItems =>
-      List<InboxTask>.unmodifiable(_projectItems);
-  List<InboxProject> get projects => List<InboxProject>.unmodifiable(_projects);
+  List<InboxTask> get tasks => List<InboxTask>.unmodifiable(_sourceTasks);
+
+  List<InboxTask> get projectItems {
+    final TaskStore? remote = _remote;
+    if (remote == null) return List<InboxTask>.unmodifiable(_projectItems);
+    return List<InboxTask>.unmodifiable(
+      remote.tasks
+          .where((TaskData task) => task.projectId != null)
+          .map(_fromTask),
+    );
+  }
+
+  List<InboxProject> get projects {
+    final TaskStore? remote = _remote;
+    if (remote == null) return List<InboxProject>.unmodifiable(_projects);
+    return List<InboxProject>.unmodifiable(remote.projects.map(_fromProject));
+  }
 
   /// L01 的 Shared projects：只保留多人项目，个人项目不出现。
-  List<InboxProject> get sharedProjects => List<InboxProject>.unmodifiable(
-    _projects.where((InboxProject p) => p.isShared),
-  );
+  /// M1 还没有项目成员表，真实项目一律是个人项目。
+  List<InboxProject> get sharedProjects {
+    if (_remote != null) return const <InboxProject>[];
+    return List<InboxProject>.unmodifiable(
+      _projects.where((InboxProject p) => p.isShared),
+    );
+  }
 
   /// D07 优先级矩阵看「所有还开着的任务」，Inbox 与项目一起算。
-  List<InboxTask> get allOpenTasks => <InboxTask>[
-    for (final InboxTask t in <InboxTask>[..._tasks, ..._projectItems])
-      if (!t.done) t,
-  ];
+  List<InboxTask> get allOpenTasks {
+    if (_remote != null) {
+      return <InboxTask>[
+        for (final InboxTask t in _sourceTasks)
+          if (!t.done) t,
+      ];
+    }
+    return <InboxTask>[
+      for (final InboxTask t in <InboxTask>[..._tasks, ..._projectItems])
+        if (!t.done) t,
+    ];
+  }
 
   /// D01 标题右侧的徽标：未完成条数。
-  int get pendingCount => _tasks.where((InboxTask t) => !t.done).length;
+  int get pendingCount => _sourceTasks.where((InboxTask t) => !t.done).length;
 
   /// Triage tip 的条数、D02 的 `3 of 6` 分母都来自这里。
   int get triageCount =>
-      _tasks.where((InboxTask t) => !t.triaged && !t.done).length;
+      _sourceTasks.where((InboxTask t) => !t.triaged && !t.done).length;
 
   bool get hasTriage => triageCount > 0;
 
   List<InboxTask> bucketTasks(InboxBucket bucket) => <InboxTask>[
-    for (final InboxTask t in _tasks)
+    for (final InboxTask t in _sourceTasks)
       if (t.bucket == bucket && !t.done) t,
   ];
 
   /// Triage 队列：未 triage、未完成；P1 排前面，同优先级保持录入顺序。
   List<InboxTask> get triageQueue {
     final List<InboxTask> queue = <InboxTask>[
-      for (final InboxTask t in _tasks)
+      for (final InboxTask t in _sourceTasks)
         if (!t.triaged && !t.done) t,
     ];
     // List.sort 在 Dart 里是稳定排序，同 rank 的顺序不会乱跳。
@@ -312,7 +394,7 @@ class InboxStore extends ChangeNotifier {
   }
 
   List<InboxTask> projectTasks(String projectId) => <InboxTask>[
-    for (final InboxTask t in _projectItems)
+    for (final InboxTask t in projectItems)
       if (t.projectId == projectId) t,
   ];
 
@@ -328,7 +410,7 @@ class InboxStore extends ChangeNotifier {
   }
 
   InboxProject? projectById(String id) {
-    for (final InboxProject p in _projects) {
+    for (final InboxProject p in projects) {
       if (p.id == id) return p;
     }
     return null;
@@ -348,7 +430,14 @@ class InboxStore extends ChangeNotifier {
     InboxPriority.p3 => PriorityQuadrant.later,
   };
 
-  void toggleDone(String id) {
+  Future<void> toggleDone(String id) async {
+    final TaskStore? remote = _remote;
+    if (remote != null) {
+      final TaskData? task = remote.taskById(id);
+      if (task == null) return;
+      await remote.setDone(id, !task.done);
+      return;
+    }
     _tasks = <InboxTask>[
       for (final InboxTask t in _tasks)
         if (t.id == id) t.copyWith(done: !t.done) else t,
@@ -356,7 +445,12 @@ class InboxStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void deleteTask(String id) {
+  Future<void> deleteTask(String id) async {
+    final TaskStore? remote = _remote;
+    if (remote != null) {
+      await remote.deleteTask(id);
+      return;
+    }
     _tasks = <InboxTask>[
       for (final InboxTask t in _tasks)
         if (t.id != id) t,
@@ -371,12 +465,27 @@ class InboxStore extends ChangeNotifier {
   /// 原样返回，所以「key 即文案」这条路是通的 —— 用户写什么就显示什么，
   /// 不该被翻译。带日期的进「本周」，不带的进「以后」；新任务还没 triage，
   /// 会自然出现在 D01 的 triage 提示里。
-  InboxTask addCaptured({
+  Future<InboxTask> addCaptured({
     required String title,
     String? dueLabel,
     InboxPriority priority = InboxPriority.p3,
     String? projectId,
-  }) {
+    DateTime? scheduledOn,
+    TimeOfDay? scheduledTime,
+  }) async {
+    final TaskStore? remote = _remote;
+    if (remote != null) {
+      final TaskData created = await remote.createTask(
+        title: title,
+        priority: priority.rank,
+        projectId: projectId,
+        scheduledOn: scheduledOn,
+        scheduledTime: scheduledTime == null
+            ? null
+            : formatApiTime(scheduledTime),
+      );
+      return _fromTask(created);
+    }
     final InboxTask task = InboxTask(
       id: 'c${DateTime.now().microsecondsSinceEpoch}',
       titleKey: title,
@@ -393,7 +502,17 @@ class InboxStore extends ChangeNotifier {
 
   /// Triage 的六个动作最终只落到三种归宿：本周某天、Someday、删除。
   /// 排期后不再显示「Added today」这类来源文案，日期取而代之。
-  void schedule(String id, InboxBucket bucket, {String? dueKey}) {
+  Future<void> schedule(String id, InboxBucket bucket, {String? dueKey}) async {
+    final TaskStore? remote = _remote;
+    if (remote != null) {
+      final DateTime? date = _dateForDueKey(dueKey);
+      await remote.updateTask(id, <String, dynamic>{
+        'scheduled_on': date == null ? null : formatApiDate(date),
+        'scheduled_time': null,
+        'triaged': true,
+      });
+      return;
+    }
     _tasks = <InboxTask>[
       for (final InboxTask t in _tasks)
         if (t.id == id)
@@ -410,7 +529,15 @@ class InboxStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void assignToProject(String id, String projectId) {
+  Future<void> assignToProject(String id, String projectId) async {
+    final TaskStore? remote = _remote;
+    if (remote != null) {
+      await remote.updateTask(id, <String, dynamic>{
+        'project_id': projectId,
+        'triaged': true,
+      });
+      return;
+    }
     _tasks = <InboxTask>[
       for (final InboxTask t in _tasks)
         if (t.id == id) t.copyWith(projectId: projectId, triaged: true) else t,
@@ -418,7 +545,12 @@ class InboxStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void markTriaged(String id) {
+  Future<void> markTriaged(String id) async {
+    final TaskStore? remote = _remote;
+    if (remote != null) {
+      await remote.setTriaged(id, true);
+      return;
+    }
     _tasks = <InboxTask>[
       for (final InboxTask t in _tasks)
         if (t.id == id) t.copyWith(triaged: true) else t,
@@ -427,13 +559,23 @@ class InboxStore extends ChangeNotifier {
   }
 
   /// D06 新建项目：返回值让调用方直接 push 项目页。
-  InboxProject createProject({
+  Future<InboxProject> createProject({
     required String name,
     required InboxProjectColor color,
     required InboxProjectIcon icon,
     required InboxProjectView view,
     String? shareWith,
-  }) {
+  }) async {
+    final TaskStore? remote = _remote;
+    if (remote != null) {
+      final ProjectData created = await remote.createProject(
+        name: name,
+        icon: icon.name,
+        color: color.name,
+        defaultView: view.name,
+      );
+      return _fromProject(created);
+    }
     final InboxProject project = InboxProject(
       id: 'p${DateTime.now().microsecondsSinceEpoch}',
       name: name,
@@ -452,7 +594,12 @@ class InboxStore extends ChangeNotifier {
   }
 
   /// D03 编辑态删项目：连同它的任务一起移除（项目没了，任务无处归属）。
-  void deleteProject(String projectId) {
+  Future<void> deleteProject(String projectId) async {
+    final TaskStore? remote = _remote;
+    if (remote != null) {
+      await remote.deleteProject(projectId);
+      return;
+    }
     _projects = <InboxProject>[
       for (final InboxProject p in _projects)
         if (p.id != projectId) p,
@@ -469,7 +616,14 @@ class InboxStore extends ChangeNotifier {
   }
 
   /// 项目页勾任务时同步推进度数字，D03 列表里的 `8/14` 会跟着变。
-  void toggleProjectTaskDone(String taskId) {
+  Future<void> toggleProjectTaskDone(String taskId) async {
+    final TaskStore? remote = _remote;
+    if (remote != null) {
+      final TaskData? task = remote.taskById(taskId);
+      if (task == null) return;
+      await remote.setDone(taskId, !task.done);
+      return;
+    }
     final InboxTask? task = _projectTaskById(taskId);
     if (task == null) return;
     final bool nextDone = !task.done;
@@ -498,7 +652,8 @@ class InboxStore extends ChangeNotifier {
 
   /// J03 Assign：把任务负责人改成指定成员。两处列表都改，因为 D07 的
   /// 优先级矩阵会把项目任务混进来显示。
-  void assignTask(String taskId, String memberKey) {
+  Future<void> assignTask(String taskId, String memberKey) async {
+    if (_remote != null) return;
     _projectItems = <InboxTask>[
       for (final InboxTask t in _projectItems)
         if (t.id == taskId) t.copyWith(assigneeKey: memberKey) else t,
@@ -515,13 +670,32 @@ class InboxStore extends ChangeNotifier {
   ///
   /// 「安排」必须有日期（没有就给本周五），「委派」要表示「不急」所以清掉日期，
   /// 其余两格只改优先级、保留原有日期。
-  void moveToQuadrant(String id, PriorityQuadrant quadrant) {
+  Future<void> moveToQuadrant(String id, PriorityQuadrant quadrant) async {
     final InboxPriority priority = switch (quadrant) {
       PriorityQuadrant.doFirst => InboxPriority.p1,
       PriorityQuadrant.schedule ||
       PriorityQuadrant.delegate => InboxPriority.p2,
       PriorityQuadrant.later => InboxPriority.p3,
     };
+    final TaskStore? remote = _remote;
+    if (remote != null) {
+      final TaskData? task = remote.taskById(id);
+      if (task == null) return;
+      final Map<String, dynamic> patch = <String, dynamic>{
+        'priority': priority.rank,
+        'triaged': true,
+      };
+      if (quadrant == PriorityQuadrant.schedule && task.scheduledOn == null) {
+        patch['scheduled_on'] = formatApiDate(
+          _upcomingWeekday(DateTime.friday),
+        );
+      } else if (quadrant == PriorityQuadrant.delegate) {
+        patch['scheduled_on'] = null;
+        patch['scheduled_time'] = null;
+      }
+      await remote.updateTask(id, patch);
+      return;
+    }
     _tasks = <InboxTask>[
       for (final InboxTask t in _tasks)
         if (t.id == id) _withQuadrant(t, quadrant, priority) else t,
@@ -546,14 +720,134 @@ class InboxStore extends ChangeNotifier {
     return task.copyWith(priority: priority, dueKey: due, replaceDue: true);
   }
 
-  void toggleAnyTaskDone(String id) {
+  Future<void> toggleAnyTaskDone(String id) async {
+    final TaskStore? remote = _remote;
+    if (remote != null) {
+      final TaskData? task = remote.taskById(id);
+      if (task == null) return;
+      await remote.setDone(id, !task.done);
+      return;
+    }
     for (final InboxTask t in _projectItems) {
       if (t.id == id) {
-        toggleProjectTaskDone(id);
+        await toggleProjectTaskDone(id);
         return;
       }
     }
-    toggleDone(id);
+    await toggleDone(id);
+  }
+
+  InboxTask _fromTask(TaskData task) => InboxTask(
+    id: task.id,
+    titleKey: task.title,
+    priority: switch (task.priority) {
+      1 => InboxPriority.p1,
+      2 => InboxPriority.p2,
+      _ => InboxPriority.p3,
+    },
+    bucket: task.scheduledOn == null
+        ? InboxBucket.someday
+        : InboxBucket.thisWeek,
+    projectId: task.projectId,
+    projectName: task.projectName,
+    projectColor: task.projectColor,
+    scheduledOn: task.scheduledOn,
+    scheduledTime: task.scheduledAt,
+    noteKey: task.description.isEmpty ? null : task.description,
+    section: _sectionFor(task.sectionName),
+    subtaskProgress: task.subtasks.isEmpty
+        ? null
+        : '${task.subtaskDoneCount}/${task.subtasks.length}',
+    done: task.done,
+    highlighted: task.isHighlighted,
+    triaged: task.triaged,
+  );
+
+  InboxProject _fromProject(ProjectData project) => InboxProject(
+    id: project.id,
+    name: project.name,
+    icon: _projectIcon(project.icon),
+    color: _projectColor(project.color),
+    done: project.doneCount,
+    total: project.taskCount,
+    dueKey: _projectDueKey(project.dueOn),
+    members: 1,
+    defaultView: _projectView(project.defaultView),
+  );
+
+  static InboxSection? _sectionFor(String? name) {
+    if (name == null) return null;
+    for (final InboxSection section in InboxSection.values) {
+      if (section.label == name) return section;
+    }
+    return null;
+  }
+
+  static InboxProjectIcon _projectIcon(String name) {
+    for (final InboxProjectIcon icon in InboxProjectIcon.values) {
+      if (icon.name == name) return icon;
+    }
+    return InboxProjectIcon.hash;
+  }
+
+  static InboxProjectColor _projectColor(String name) {
+    for (final InboxProjectColor color in InboxProjectColor.values) {
+      if (color.name == name) return color;
+    }
+    return InboxProjectColor.blue;
+  }
+
+  static InboxProjectView _projectView(String name) {
+    for (final InboxProjectView view in InboxProjectView.values) {
+      if (view.name == name) return view;
+    }
+    return InboxProjectView.list;
+  }
+
+  static String? _projectDueKey(DateTime? due) {
+    if (due == null) return null;
+    const List<String> months = <String>[
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${months[due.month - 1]} ${due.day}';
+  }
+
+  static DateTime? _dateForDueKey(String? key) {
+    if (key == null) return null;
+    final DateTime now = DateTime.now();
+    final DateTime today = DateTime(now.year, now.month, now.day);
+    switch (key) {
+      case 'today':
+        return today;
+      case 'tomorrow':
+        return today.add(const Duration(days: 1));
+      case 'fri':
+        return _upcomingWeekday(DateTime.friday);
+    }
+    final RegExpMatch? match = RegExp(r'^nov(\d{1,2})$').firstMatch(key);
+    if (match != null) {
+      final int? day = int.tryParse(match.group(1)!);
+      if (day != null) return DateTime(now.year, 11, day);
+    }
+    return null;
+  }
+
+  static DateTime _upcomingWeekday(int weekday) {
+    final DateTime now = DateTime.now();
+    final DateTime today = DateTime(now.year, now.month, now.day);
+    final int days = (weekday - today.weekday + 7) % 7;
+    return today.add(Duration(days: days));
   }
 }
 

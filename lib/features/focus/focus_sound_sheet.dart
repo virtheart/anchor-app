@@ -126,11 +126,7 @@ class _FocusSoundSheetState extends State<FocusSoundSheet> {
                 ),
               ),
               const SizedBox(width: 8),
-              Icon(
-                Icons.volume_up_rounded,
-                size: 20,
-                color: c.textTertiary,
-              ),
+              Icon(Icons.volume_up_rounded, size: 20, color: c.textTertiary),
             ],
           ),
         ],

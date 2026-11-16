@@ -217,10 +217,7 @@ class _VoiceCaptureSheetState extends State<VoiceCaptureSheet> {
         child: Container(
           width: 60,
           height: 60,
-          decoration: BoxDecoration(
-            color: c.bgPrimary,
-            shape: BoxShape.circle,
-          ),
+          decoration: BoxDecoration(color: c.bgPrimary, shape: BoxShape.circle),
           alignment: Alignment.center,
           child: _listening
               ? Container(

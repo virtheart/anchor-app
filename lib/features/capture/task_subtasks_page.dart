@@ -101,7 +101,7 @@ class _TaskSubtasksPageState extends State<TaskSubtasksPage> {
       title: s.taskTitle(_detail.titleKey),
       highlighted: widget.task.highlighted,
       timeLabel: _detail.time == null ? '' : s.time(_detail.time!),
-      projectLabel: s.projectName(widget.task.project.key),
+      projectLabel: s.projectName(widget.task.projectLabel),
       priorityLabel: _detail.priority == TaskPriority.p4
           ? null
           : _detail.priority.label,
@@ -124,7 +124,11 @@ class _TaskSubtasksPageState extends State<TaskSubtasksPage> {
   }
 
   Future<void> _openActivity() async {
-    await TaskActivityPage.push(context, task: widget.task, store: widget.store);
+    await TaskActivityPage.push(
+      context,
+      task: widget.task,
+      store: widget.store,
+    );
     if (!mounted) return;
     setState(() => _detail = widget.store.detailFor(widget.task));
   }
@@ -171,9 +175,7 @@ class _TaskSubtasksPageState extends State<TaskSubtasksPage> {
       strings: AppStrings.of(context),
     );
     if (!mounted || file == null) return;
-    _save(
-      _detail.copyWith(files: <TaskFileItem>[..._detail.files, file]),
-    );
+    _save(_detail.copyWith(files: <TaskFileItem>[..._detail.files, file]));
   }
 
   void _openFile(TaskFileItem file) {

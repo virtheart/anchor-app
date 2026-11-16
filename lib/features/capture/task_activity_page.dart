@@ -8,11 +8,7 @@ import 'package:anchor_app/widgets/anchor_controls.dart';
 
 /// C09 Activity：系统事件与评论混排，底部固定评论输入。
 class TaskActivityPage extends StatefulWidget {
-  const TaskActivityPage({
-    super.key,
-    required this.task,
-    required this.store,
-  });
+  const TaskActivityPage({super.key, required this.task, required this.store});
 
   final TodayTask task;
   final TaskDetailStore store;
@@ -27,8 +23,7 @@ class TaskActivityPage extends StatefulWidget {
     required TaskDetailStore store,
   }) => Navigator.of(context).push<void>(
     MaterialPageRoute<void>(
-      builder: (BuildContext _) =>
-          TaskActivityPage(task: task, store: store),
+      builder: (BuildContext _) => TaskActivityPage(task: task, store: store),
     ),
   );
 
@@ -196,8 +191,7 @@ class _TaskActivityPageState extends State<TaskActivityPage> {
   }
 
   Widget _event(TaskActivityEntry entry, AppStrings s, AppSemanticColors c) {
-    final IconData icon =
-        entry.textKey == 'q4_event_subtasks'
+    final IconData icon = entry.textKey == 'q4_event_subtasks'
         ? Icons.checklist_rounded
         : Icons.flag_outlined;
     return Padding(

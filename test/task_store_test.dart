@@ -1,0 +1,421 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:anchor_app/core/auth_api.dart';
+import 'package:anchor_app/core/task_api.dart';
+import 'package:anchor_app/core/task_store.dart';
+import 'package:anchor_app/features/inbox/inbox_data.dart';
+
+final DateTime _now = DateTime(2026, 11, 17, 9, 30);
+
+TaskData _task(
+  String id, {
+  String title = 'Task',
+  int priority = 3,
+  bool done = false,
+  bool triaged = false,
+  bool highlighted = false,
+  DateTime? scheduledOn,
+  String? scheduledTime,
+  String? projectId,
+  String? projectName,
+  String todayGroup = 'later',
+}) => TaskData(
+  id: id,
+  title: title,
+  description: '',
+  projectId: projectId,
+  projectName: projectName,
+  priority: priority,
+  done: done,
+  triaged: triaged,
+  todayGroup: todayGroup,
+  isHighlighted: highlighted,
+  scheduledOn: scheduledOn,
+  scheduledTime: scheduledTime,
+  reminder: 'ten_minutes_before',
+  remindAtPlace: false,
+  repeatKind: 'never',
+  repeatWeekdays: const <int>[],
+  repeatEnd: 'never',
+  labels: const <String>[],
+  position: 0,
+  subtasks: const <SubtaskData>[],
+);
+
+String? _projectNameOf(List<ProjectData> projects, String? projectId) {
+  for (final ProjectData project in projects) {
+    if (project.id == projectId) return project.name;
+  }
+  return null;
+}
+
+ProjectData _project(
+  String id, {
+  String name = 'Project',
+  int taskCount = 0,
+  int doneCount = 0,
+}) => ProjectData(
+  id: id,
+  name: name,
+  icon: 'hash',
+  color: 'blue',
+  defaultView: 'list',
+  position: 0,
+  memberCount: 1,
+  taskCount: taskCount,
+  doneCount: doneCount,
+  sections: const <ProjectSectionData>[],
+);
+
+class _FakeTaskApi implements TaskApi {
+  _FakeTaskApi({List<TaskData>? tasks, List<ProjectData>? projects})
+    : tasks = List<TaskData>.of(tasks ?? const <TaskData>[]),
+      projects = List<ProjectData>.of(projects ?? const <ProjectData>[]);
+
+  final List<TaskData> tasks;
+  final List<ProjectData> projects;
+  int projectListCalls = 0;
+  int taskListCalls = 0;
+  Completer<void>? projectsGate;
+  Map<String, dynamic>? lastCreatePayload;
+
+  @override
+  Future<List<ProjectData>> listProjects() async {
+    projectListCalls += 1;
+    final Completer<void>? gate = projectsGate;
+    if (gate != null) await gate.future;
+    return List<ProjectData>.of(projects);
+  }
+
+  @override
+  Future<List<TaskData>> listTasks() async {
+    taskListCalls += 1;
+    return List<TaskData>.of(tasks);
+  }
+
+  @override
+  Future<ProjectData> createProject({
+    required String name,
+    String icon = 'hash',
+    String color = 'blue',
+    String defaultView = 'list',
+    DateTime? dueOn,
+  }) async {
+    final ProjectData project = _project('p${projects.length + 1}', name: name);
+    projects.add(project);
+    return project;
+  }
+
+  @override
+  Future<ProjectData> updateProject(
+    String projectId,
+    Map<String, dynamic> patch,
+  ) async {
+    final int index = projects.indexWhere((ProjectData p) => p.id == projectId);
+    final ProjectData current = projects[index];
+    final ProjectData updated = _project(
+      current.id,
+      name: patch['name'] as String? ?? current.name,
+      taskCount: current.taskCount,
+      doneCount: current.doneCount,
+    );
+    projects[index] = updated;
+    return updated;
+  }
+
+  @override
+  Future<void> deleteProject(String projectId) async {
+    projects.removeWhere((ProjectData p) => p.id == projectId);
+    tasks.removeWhere((TaskData t) => t.projectId == projectId);
+  }
+
+  @override
+  Future<TaskData> createTask(Map<String, dynamic> payload) async {
+    lastCreatePayload = payload;
+    final String? projectId = payload['project_id'] as String?;
+    final TaskData created = _task(
+      't${tasks.length + 1}',
+      title: payload['title'] as String,
+      priority: payload['priority'] as int? ?? 4,
+      triaged: payload['triaged'] as bool? ?? false,
+      highlighted: payload['is_highlighted'] as bool? ?? false,
+      scheduledOn: parseApiDate(payload['scheduled_on'] as String?),
+      scheduledTime: payload['scheduled_time'] as String?,
+      projectId: projectId,
+      projectName: _projectNameOf(projects, projectId),
+      todayGroup: payload['today_group'] as String? ?? 'later',
+    );
+    tasks.insert(0, created);
+    return created;
+  }
+
+  @override
+  Future<TaskData> updateTask(String taskId, Map<String, dynamic> patch) async {
+    final int index = tasks.indexWhere((TaskData t) => t.id == taskId);
+    final TaskData current = tasks[index];
+    final DateTime? scheduled = patch.containsKey('scheduled_on')
+        ? parseApiDate(patch['scheduled_on'] as String?)
+        : current.scheduledOn;
+    final String? projectId = patch.containsKey('project_id')
+        ? patch['project_id'] as String?
+        : current.projectId;
+    final TaskData updated = current.copyWith(
+      title: patch['title'] as String?,
+      priority: patch['priority'] as int?,
+      done: patch['done'] as bool?,
+      triaged: patch['triaged'] as bool?,
+      isHighlighted: patch['is_highlighted'] as bool?,
+      todayGroup: patch['today_group'] as String?,
+      scheduledOn: scheduled,
+      clearSchedule: patch.containsKey('scheduled_on') && scheduled == null,
+      scheduledTime: patch['scheduled_time'] as String?,
+      clearScheduledTime:
+          patch.containsKey('scheduled_time') &&
+          patch['scheduled_time'] == null,
+    );
+    tasks[index] = TaskData(
+      id: updated.id,
+      title: updated.title,
+      description: updated.description,
+      projectId: projectId,
+      projectName: _projectNameOf(projects, projectId),
+      projectColor: updated.projectColor,
+      sectionId: updated.sectionId,
+      sectionName: updated.sectionName,
+      priority: updated.priority,
+      done: updated.done,
+      completedAt: updated.completedAt,
+      triaged: updated.triaged,
+      triagedAt: updated.triagedAt,
+      todayGroup: updated.todayGroup,
+      isHighlighted: updated.isHighlighted,
+      scheduledOn: updated.scheduledOn,
+      scheduledTime: updated.scheduledTime,
+      durationMinutes: updated.durationMinutes,
+      reminder: updated.reminder,
+      remindAtPlace: updated.remindAtPlace,
+      repeatKind: updated.repeatKind,
+      repeatWeekdays: updated.repeatWeekdays,
+      repeatEnd: updated.repeatEnd,
+      repeatEndOn: updated.repeatEndOn,
+      repeatCount: updated.repeatCount,
+      labels: updated.labels,
+      position: updated.position,
+      subtasks: updated.subtasks,
+      createdAt: updated.createdAt,
+      updatedAt: updated.updatedAt,
+    );
+    return tasks[index];
+  }
+
+  @override
+  Future<void> deleteTask(String taskId) async {
+    tasks.removeWhere((TaskData t) => t.id == taskId);
+  }
+}
+
+void main() {
+  group('TaskStore', () {
+    test('dedupes concurrent loads and derives today buckets', () async {
+      final _FakeTaskApi api = _FakeTaskApi(
+        projects: <ProjectData>[_project('p1', taskCount: 2)],
+        tasks: <TaskData>[
+          _task('top', scheduledOn: DateTime(2026, 11, 17), todayGroup: 'top3'),
+          _task('later', scheduledOn: DateTime(2026, 11, 17)),
+          _task('tomorrow', scheduledOn: DateTime(2026, 11, 18)),
+        ],
+      );
+      api.projectsGate = Completer<void>();
+      final TaskStore store = TaskStore(api, clock: () => _now);
+
+      final Future<void> first = store.load();
+      final Future<void> second = store.load();
+      expect(api.projectListCalls, 1);
+      api.projectsGate!.complete();
+      await Future.wait(<Future<void>>[first, second]);
+
+      expect(store.loaded, isTrue);
+      expect(api.taskListCalls, 1);
+      expect(store.todayTasks.map((TaskData t) => t.id), <String>[
+        'top',
+        'later',
+      ]);
+      expect(store.todayTop3.single.id, 'top');
+      expect(store.todayLater.single.id, 'later');
+      expect(store.openTasks.length, 3);
+      expect(store.projectById('p1')!.openCount, 2);
+      expect(store.projectById(null), isNull);
+    });
+
+    test(
+      'createTask sends a local date and inserts the server result',
+      () async {
+        final _FakeTaskApi api = _FakeTaskApi();
+        final TaskStore store = TaskStore(api, clock: () => _now);
+        await store.load();
+
+        final TaskData created = await store.createTask(
+          title: 'Write recap',
+          scheduledOn: DateTime(2026, 11, 17),
+          scheduledTime: '09:30',
+          priority: 1,
+          isTriaged: true,
+        );
+
+        expect(api.lastCreatePayload!['scheduled_on'], '2026-11-17');
+        expect(api.lastCreatePayload!['scheduled_time'], '09:30');
+        expect(api.lastCreatePayload!['triaged'], isTrue);
+        expect(api.lastCreatePayload!['client_request_id'], isNotEmpty);
+        expect(created.scheduledAt, const TimeOfDay(hour: 9, minute: 30));
+        expect(store.tasks.first.id, created.id);
+        expect(store.todayTasks.single.id, created.id);
+      },
+    );
+
+    test('highlighting a task clears peers on the same local day', () async {
+      final TaskData taskA = _task(
+        'a',
+        highlighted: true,
+        scheduledOn: DateTime(2026, 11, 17),
+      );
+      final TaskData taskB = _task('b', scheduledOn: DateTime(2026, 11, 17));
+      final _FakeTaskApi api = _FakeTaskApi(
+        tasks: <TaskData>[
+          taskA,
+          taskB,
+          _task('other', scheduledOn: DateTime(2026, 11, 18)),
+        ],
+      );
+      final TaskStore store = TaskStore(api, clock: () => _now);
+      await store.load();
+
+      await store.updateTask('b', <String, dynamic>{'is_highlighted': true});
+
+      expect(store.taskById('a')!.isHighlighted, isFalse);
+      expect(store.taskById('b')!.isHighlighted, isTrue);
+    });
+
+    test('bindUser resets cached account data', () async {
+      final _FakeTaskApi api = _FakeTaskApi(
+        tasks: <TaskData>[_task('a')],
+        projects: <ProjectData>[_project('p1')],
+      );
+      final TaskStore store = TaskStore(api, clock: () => _now);
+      await store.load();
+      expect(store.tasks, isNotEmpty);
+
+      store.bindUser('user-2');
+
+      expect(store.tasks, isEmpty);
+      expect(store.projects, isEmpty);
+      expect(store.loaded, isFalse);
+    });
+  });
+
+  group('remote InboxStore', () {
+    test('reads projects and tasks from TaskStore', () async {
+      final _FakeTaskApi api = _FakeTaskApi(
+        projects: <ProjectData>[
+          _project('p1', name: 'Launch', taskCount: 3, doneCount: 1),
+        ],
+        tasks: <TaskData>[
+          _task('a', title: 'Ship it', projectId: 'p1', projectName: 'Launch'),
+          _task('b', done: true),
+        ],
+      );
+      final TaskStore store = TaskStore(api, clock: () => _now);
+      await store.load();
+      final InboxStore inbox = InboxStore(remote: store);
+      addTearDown(inbox.dispose);
+      addTearDown(store.dispose);
+
+      expect(inbox.attached, isTrue);
+      expect(inbox.pendingCount, 1);
+      expect(inbox.triageCount, 1);
+      expect(inbox.projects.single.name, 'Launch');
+      expect(inbox.projects.single.total, 3);
+      expect(inbox.projectTasks('p1').single.titleKey, 'Ship it');
+      expect(inbox.sharedProjects, isEmpty);
+    });
+
+    test(
+      'capture, triage, and project moves write through TaskStore',
+      () async {
+        final _FakeTaskApi api = _FakeTaskApi(
+          projects: <ProjectData>[_project('p1', name: 'Launch')],
+          tasks: <TaskData>[_task('old', title: 'Old item')],
+        );
+        final TaskStore store = TaskStore(api, clock: () => _now);
+        await store.load();
+        final InboxStore inbox = InboxStore(remote: store);
+        addTearDown(inbox.dispose);
+        addTearDown(store.dispose);
+
+        final InboxTask captured = await inbox.addCaptured(
+          title: 'Call the bank',
+          priority: InboxPriority.p1,
+          scheduledOn: DateTime(2026, 11, 17),
+          scheduledTime: const TimeOfDay(hour: 9, minute: 30),
+        );
+
+        expect(captured.titleKey, 'Call the bank');
+        expect(api.lastCreatePayload!['title'], 'Call the bank');
+        expect(api.lastCreatePayload!['scheduled_on'], '2026-11-17');
+        expect(api.lastCreatePayload!['priority'], 1);
+        expect(api.lastCreatePayload!['triaged'], isFalse);
+        expect(store.tasks, hasLength(2));
+        expect(inbox.triageQueue.first.id, captured.id);
+
+        await inbox.markTriaged(captured.id);
+        expect(store.taskById(captured.id)!.triaged, isTrue);
+
+        await inbox.assignToProject(captured.id, 'p1');
+        expect(store.taskById(captured.id)!.projectId, 'p1');
+        expect(store.taskById(captured.id)!.projectName, 'Launch');
+        expect(inbox.projectTasks('p1').single.id, captured.id);
+
+        await inbox.toggleDone(captured.id);
+        expect(store.taskById(captured.id)!.done, isTrue);
+        expect(inbox.pendingCount, 1);
+      },
+    );
+
+    test('creating and deleting a project stays in sync', () async {
+      final _FakeTaskApi api = _FakeTaskApi();
+      final TaskStore store = TaskStore(api, clock: () => _now);
+      await store.load();
+      final InboxStore inbox = InboxStore(remote: store);
+      addTearDown(inbox.dispose);
+      addTearDown(store.dispose);
+
+      final InboxProject created = await inbox.createProject(
+        name: 'Studio',
+        color: InboxProjectColor.purple,
+        icon: InboxProjectIcon.hash,
+        view: InboxProjectView.list,
+      );
+      expect(store.projectById(created.id)!.name, 'Studio');
+      expect(inbox.projects.single.id, created.id);
+
+      await inbox.deleteProject(created.id);
+      expect(store.projects, isEmpty);
+    });
+  });
+
+  test('errors surface without throwing from load', () async {
+    final TaskStore store = TaskStore(_FailingTaskApi(), clock: () => _now);
+    await store.load();
+    expect(store.error, isNotNull);
+    expect(store.loaded, isFalse);
+    expect(store.loading, isFalse);
+  });
+}
+
+class _FailingTaskApi extends _FakeTaskApi {
+  @override
+  Future<List<ProjectData>> listProjects() async =>
+      throw const ApiException(detail: 'offline');
+}

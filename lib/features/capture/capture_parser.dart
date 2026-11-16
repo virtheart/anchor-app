@@ -110,7 +110,9 @@ abstract final class CaptureParser {
   );
 
   /// 标题首尾残留的标点（`叫上 Maya，` 抹掉 `明天` 后还剩一个逗号）。
-  static final RegExp _edgePunctuation = RegExp(r'^[\s,，.。;；:：、]+|[\s,，.。;；:：、]+$');
+  static final RegExp _edgePunctuation = RegExp(
+    r'^[\s,，.。;；:：、]+|[\s,，.。;；:：、]+$',
+  );
   static final RegExp _spaces = RegExp(r'\s+');
 
   static const Map<String, int> _weekdayZh = <String, int>{
@@ -167,9 +169,7 @@ abstract final class CaptureParser {
     // 1. 项目。先扫：`#` 后面的内容不该再被别的规则切碎。
     String? project;
     for (final RegExpMatch m in _project.allMatches(raw)) {
-      final String name = m
-          .group(1)!
-          .replaceAll(_edgePunctuation, '');
+      final String name = m.group(1)!.replaceAll(_edgePunctuation, '');
       if (name.isEmpty) continue;
       final int end = m.start + 1 + name.length;
       if (!free(m.start, end)) continue;

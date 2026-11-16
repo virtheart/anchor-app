@@ -28,10 +28,16 @@ class TaskDetailPage extends StatefulWidget {
     required this.task,
     required this.store,
     this.now,
+    this.initialDetail,
+    this.onChanged,
   });
 
   final TodayTask task;
   final TaskDetailStore store;
+  final TaskDetail? initialDetail;
+
+  /// 真实任务仓接入时，每次保存都把完整详情回写为 PATCH。
+  final ValueChanged<TaskDetail>? onChanged;
 
   /// 测试注入「今天」。
   final DateTime? now;
@@ -48,10 +54,17 @@ class TaskDetailPage extends StatefulWidget {
     required TodayTask task,
     required TaskDetailStore store,
     DateTime? now,
+    TaskDetail? initialDetail,
+    ValueChanged<TaskDetail>? onChanged,
   }) => Navigator.of(context).push<void>(
     MaterialPageRoute<void>(
-      builder: (BuildContext _) =>
-          TaskDetailPage(task: task, store: store, now: now),
+      builder: (BuildContext _) => TaskDetailPage(
+        task: task,
+        store: store,
+        now: now,
+        initialDetail: initialDetail,
+        onChanged: onChanged,
+      ),
     ),
   );
 
@@ -60,18 +73,25 @@ class TaskDetailPage extends StatefulWidget {
 }
 
 class _TaskDetailPageState extends State<TaskDetailPage> {
-  late TaskDetail _detail = widget.store.detailFor(widget.task);
+  late TaskDetail _detail;
+
+  @override
+  void initState() {
+    super.initState();
+    _detail = widget.initialDetail ?? widget.store.detailFor(widget.task);
+    if (widget.initialDetail != null) widget.store.save(_detail);
+  }
 
   void _save(TaskDetail next) {
     widget.store.save(next);
     setState(() => _detail = next);
+    widget.onChanged?.call(next);
   }
 
-  void _toggleDone() =>
-      _save(_detail.copyWith(done: !_detail.done));
+  void _toggleDone() => _save(_detail.copyWith(done: !_detail.done));
 
   void _complete() {
-    widget.store.save(_detail.copyWith(done: true));
+    _save(_detail.copyWith(done: true));
     Navigator.of(context).maybePop();
   }
 
@@ -131,9 +151,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
       labels: _detail.labels,
     );
     if (!mounted || value == null) return;
-    _save(
-      _detail.copyWith(priority: value.priority, labels: value.labels),
-    );
+    _save(_detail.copyWith(priority: value.priority, labels: value.labels));
   }
 
   Future<void> _openSubtasks() async {
@@ -144,7 +162,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
       now: widget.now,
     );
     if (!mounted) return;
-    setState(() => _detail = widget.store.detailFor(widget.task));
+    _save(widget.store.detailFor(widget.task));
   }
 
   Future<void> _openActivity() async {
@@ -169,7 +187,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
       title: s.taskTitle(_detail.titleKey),
       highlighted: widget.task.highlighted,
       timeLabel: _detail.time == null ? '' : s.time(_detail.time!),
-      projectLabel: s.projectName(widget.task.project.key),
+      projectLabel: s.projectName(widget.task.projectLabel),
       priorityLabel: _detail.priority == TaskPriority.p4
           ? null
           : _detail.priority.label,
@@ -282,14 +300,14 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
                 width: 8,
                 height: 8,
                 decoration: BoxDecoration(
-                  color: widget.task.project.colorOf(context),
+                  color: widget.task.projectColorOf(context),
                   shape: BoxShape.circle,
                 ),
               ),
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
-                  '${s.projectName(widget.task.project.key)} · '
+                  '${s.projectName(widget.task.projectLabel)} · '
                   '${s.captureSectionBrief}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

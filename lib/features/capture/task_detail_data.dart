@@ -88,13 +88,15 @@ class RepeatSetting {
 
 /// C07/C08 的一条子任务。文案存 key，切语言时由 AppStrings 现场解析。
 class TaskSubtask {
-  const TaskSubtask({required this.key, this.done = false});
+  const TaskSubtask({this.id, required this.key, this.done = false});
 
+  /// 后端子任务 UUID；本地新建的还没有 id，保存时由 PATCH 创建。
+  final String? id;
   final String key;
   final bool done;
 
   TaskSubtask copyWith({bool? done}) =>
-      TaskSubtask(key: key, done: done ?? this.done);
+      TaskSubtask(id: id, key: key, done: done ?? this.done);
 }
 
 enum TaskFileKind { docs, pdf, link }

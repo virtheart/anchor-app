@@ -3,25 +3,22 @@ import 'package:flutter/services.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
+import 'package:anchor_app/features/auth/auth_flow.dart';
 import 'package:anchor_app/features/auth/password_login_page.dart';
 import 'package:anchor_app/features/auth/widgets/auth_close_button.dart';
 import 'package:anchor_app/features/auth/widgets/email_step.dart';
 import 'package:anchor_app/features/auth/widgets/verify_step.dart';
-import 'package:anchor_app/features/setup/setup_page.dart';
 import 'package:anchor_app/widgets/flow_top_bar.dart';
 import 'package:anchor_app/widgets/home_indicator.dart';
 import 'package:anchor_app/widgets/setup_ribbon.dart';
 import 'package:anchor_app/widgets/step_header.dart';
 
-/// A05 Sign up / A07 Verify code —— 设计稿是两张图，产品上是**同一个页面**。
+/// A05 Sign up / A07 Verify code —— 邮箱或手机号 + 验证码。
 ///
-/// 邮箱不存在会自动注册，所以 A05 同时承担登录，不做 A06 的密码流程；
-/// 老用户从输入框下方的「改用密码登录」进 [PasswordLoginPage]。
-/// Email → Verify 用 setState 事件切换（不跳新路由），ribbon 上也能回退；
-/// Verify 通过后进入 SetupPage（A08–A11）。
-///
-/// 页面只负责状态、事件与整体编排；输入框 / 验证码格子在 widgets/ 下。
+/// 账号不存在会自动注册；老用户从输入框下方进密码登录。
+/// 验证码通过后按 `onboarding_completed` 分流：未完成进引导，已完成进主页面。
 class EmailAuthPage extends StatefulWidget {
   const EmailAuthPage({super.key, required this.auth});
 
@@ -31,35 +28,84 @@ class EmailAuthPage extends StatefulWidget {
   State<EmailAuthPage> createState() => _EmailAuthPageState();
 }
 
-enum _AuthStep { email, verify }
+enum _AuthStep { account, verify }
 
 class _EmailAuthPageState extends State<EmailAuthPage> {
-  _AuthStep _step = _AuthStep.email;
-  String? _email;
+  _AuthStep _step = _AuthStep.account;
+  String? _identifier;
+  String? _deliveredTo;
+  int _retryAfter = 60;
 
   void _show(_AuthStep step) {
     if (!mounted || _step == step) return;
     setState(() => _step = step);
   }
 
-  void _onEmailSubmitted(String email) {
-    _email = email;
-    // 先收掉邮箱输入框的输入连接，否则切到验证码后 IME 会沿用文本键盘，
-    // keyboardType: number 不生效。
+  void _onAccountSubmitted(String identifier) {
+    _identifier = identifier;
     FocusManager.instance.primaryFocus?.unfocus();
     _show(_AuthStep.verify);
   }
 
-  Future<void> _onVerified() async {
-    if (!mounted) return;
-    await Navigator.of(context).pushReplacement<void, void>(
-      MaterialPageRoute<void>(
-        builder: (_) => SetupPage(auth: widget.auth),
-      ),
-    );
+  Future<String?> _sendCode(String identifier) async {
+    final AppStrings s = AppStrings.of(context);
+    try {
+      final CodeDelivery delivery = await widget.auth.sendLoginCode(identifier);
+      if (!mounted) return null;
+      _deliveredTo = delivery.target;
+      _retryAfter = delivery.retryAfter;
+      _onAccountSubmitted(identifier);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(s.verifySentTo(delivery.target)),
+          duration: const Duration(seconds: 3),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return null;
+    } on ApiException catch (error) {
+      return error.detail ?? s.requestFailed;
+    }
   }
 
-  /// A06：把 A05 输入框里的内容带过去，省得老用户再敲一遍邮箱。
+  Future<String?> _verify(String code) async {
+    final AppStrings s = AppStrings.of(context);
+    final String? identifier = _identifier;
+    if (identifier == null) return s.requestFailed;
+    try {
+      await widget.auth.loginWithCode(identifier: identifier, code: code);
+      if (!mounted) return null;
+      await AuthFlow.openAfterAuth(context, widget.auth);
+      return null;
+    } on ApiException catch (error) {
+      return error.detail ?? s.requestFailed;
+    }
+  }
+
+  Future<String?> _resend() async {
+    final AppStrings s = AppStrings.of(context);
+    final String? identifier = _identifier;
+    if (identifier == null) return s.requestFailed;
+    try {
+      final CodeDelivery delivery = await widget.auth.sendLoginCode(identifier);
+      if (!mounted) return null;
+      setState(() {
+        _deliveredTo = delivery.target;
+        _retryAfter = delivery.retryAfter;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(s.codeResent),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return null;
+    } on ApiException catch (error) {
+      return error.detail ?? s.requestFailed;
+    }
+  }
+
   Future<void> _openPasswordLogin(String identifier) async {
     FocusManager.instance.primaryFocus?.unfocus();
     await Navigator.of(context).push<void>(
@@ -76,14 +122,13 @@ class _EmailAuthPageState extends State<EmailAuthPage> {
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
     final AppSemanticColors c = AppSemanticColors.of(context);
-    final bool emailStep = _step == _AuthStep.email;
-    final int index = emailStep ? 0 : 1;
+    final bool accountStep = _step == _AuthStep.account;
+    final int index = accountStep ? 0 : 1;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppSystemUi.of(context),
       child: Scaffold(
         backgroundColor: c.bgCanvas,
-        // 输入框聚焦时保持设计稿的完整高度比例，键盘覆盖而不压缩布局。
         resizeToAvoidBottomInset: false,
         body: LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
@@ -113,9 +158,10 @@ class _EmailAuthPageState extends State<EmailAuthPage> {
                     labels: s.authTabs,
                     activeIndex: index,
                     onTap: (int i) {
-                      if (i == 0) _show(_AuthStep.email);
-                      // 没提交过邮箱就不允许直接跳到 Verify。
-                      if (i == 1 && _email != null) _show(_AuthStep.verify);
+                      if (i == 0) _show(_AuthStep.account);
+                      if (i == 1 && _identifier != null) {
+                        _show(_AuthStep.verify);
+                      }
                     },
                   ),
                 ),
@@ -125,8 +171,9 @@ class _EmailAuthPageState extends State<EmailAuthPage> {
                   width: x(AppOnboardingMetrics.contentWidth),
                   child: Text(
                     s.step(index + 1, s.authTabs.length),
-                    style: AppTextStyles.labelSmall
-                        .copyWith(color: c.textTertiary),
+                    style: AppTextStyles.labelSmall.copyWith(
+                      color: c.textTertiary,
+                    ),
                   ),
                 ),
                 Positioned(
@@ -134,30 +181,38 @@ class _EmailAuthPageState extends State<EmailAuthPage> {
                   top: y(AppOnboardingMetrics.stepIconTop),
                   width: x(AppOnboardingMetrics.contentWidth),
                   child: StepHeader(
-                    icon:
-                        emailStep ? Icons.mail_outline : Icons.shield_outlined,
-                    title: emailStep ? s.emailTitle : s.verifyTitle,
-                    description:
-                        emailStep ? s.emailDescription : s.verifyDescription,
+                    icon: accountStep
+                        ? Icons.alternate_email
+                        : Icons.shield_outlined,
+                    title: accountStep ? s.accountTitle : s.verifyTitle,
+                    description: accountStep
+                        ? s.accountDescription
+                        : (_deliveredTo == null
+                              ? s.verifyDescription
+                              : s.verifySentTo(_deliveredTo!)),
                   ),
                 ),
                 Positioned(
                   left: x(20),
                   top: y(AppOnboardingMetrics.contentTop),
                   width: x(AppOnboardingMetrics.contentWidth),
-                  // 和 A08–A11 用同一套算法，内容区一直延伸到按钮上方。
                   height: y(
                     AppOnboardingMetrics.contentHeightFor(
                       AppOnboardingMetrics.buttonTop,
                     ),
                   ),
-                  child: emailStep
+                  child: accountStep
                       ? EmailStep(
                           strings: s,
-                          onSubmit: _onEmailSubmitted,
+                          onSubmit: _sendCode,
                           onUsePassword: _openPasswordLogin,
                         )
-                      : VerifyStep(strings: s, onVerified: _onVerified),
+                      : VerifyStep(
+                          strings: s,
+                          retryAfter: _retryAfter,
+                          onVerify: _verify,
+                          onResend: _resend,
+                        ),
                 ),
                 HomeIndicator(color: AppWelcomeColors.homeIndicatorOf(context)),
               ],

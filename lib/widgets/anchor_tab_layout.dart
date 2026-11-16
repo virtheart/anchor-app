@@ -40,10 +40,10 @@ class AnchorTabLayout {
     for (int i = 0; i < count; i++) {
       widths[i] = i == index
           ? AppTabBarMetrics.activeLeft +
-              AppTabBarMetrics.iconSize +
-              AppTabBarMetrics.activeGap +
-              labelWidths[i] +
-              AppTabBarMetrics.activeRight
+                AppTabBarMetrics.iconSize +
+                AppTabBarMetrics.activeGap +
+                labelWidths[i] +
+                AppTabBarMetrics.activeRight
           : AppTabBarMetrics.itemSize;
       lefts[i] = x;
       x += widths[i] + AppTabBarMetrics.gap;
@@ -85,15 +85,15 @@ class AnchorTabLayout {
   final double barWidth;
 
   AnchorTabLayout copyWith({int? index}) => AnchorTabLayout(
-        index: index ?? this.index,
-        tabLefts: tabLefts,
-        tabWidths: tabWidths,
-        pillLeft: pillLeft,
-        pillWidth: pillWidth,
-        dividerLeft: dividerLeft,
-        captureLeft: captureLeft,
-        barWidth: barWidth,
-      );
+    index: index ?? this.index,
+    tabLefts: tabLefts,
+    tabWidths: tabWidths,
+    pillLeft: pillLeft,
+    pillWidth: pillWidth,
+    dividerLeft: dividerLeft,
+    captureLeft: captureLeft,
+    barWidth: barWidth,
+  );
 
   /// 两个布局之间插值。[t] 允许 >1（弹簧回弹）或 <0，按线性外插处理。
   ///
@@ -104,7 +104,8 @@ class AnchorTabLayout {
     return AnchorTabLayout(
       index: b.index,
       tabLefts: <double>[
-        for (int i = 0; i < tabLefts.length; i++) mix(tabLefts[i], b.tabLefts[i]),
+        for (int i = 0; i < tabLefts.length; i++)
+          mix(tabLefts[i], b.tabLefts[i]),
       ],
       tabWidths: <double>[
         for (int i = 0; i < tabWidths.length; i++)

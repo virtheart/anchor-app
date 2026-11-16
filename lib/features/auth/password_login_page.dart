@@ -3,13 +3,15 @@ import 'package:flutter/services.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
-import 'package:anchor_app/core/email_validator.dart';
 import 'package:anchor_app/core/login_identifier.dart';
+import 'package:anchor_app/features/auth/auth_flow.dart';
+import 'package:anchor_app/features/auth/password_reset_ticket.dart';
+import 'package:anchor_app/features/auth/reset_password_page.dart';
 import 'package:anchor_app/features/auth/widgets/auth_close_button.dart';
 import 'package:anchor_app/features/auth/widgets/auth_submit_button.dart';
 import 'package:anchor_app/features/auth/widgets/forgot_password_sheet.dart';
-import 'package:anchor_app/features/home/home_page.dart';
 import 'package:anchor_app/widgets/anchor_actions.dart';
 import 'package:anchor_app/widgets/flow_top_bar.dart';
 import 'package:anchor_app/widgets/home_indicator.dart';
@@ -17,12 +19,8 @@ import 'package:anchor_app/widgets/step_header.dart';
 
 /// A06 Log in —— 邮箱 / 手机号 + 密码，从 A05 的「改用密码登录」进入。
 ///
-/// 老账号才走这里，所以登录成功后直接回 B01，不再过 A08–A11 引导。
-/// 一个标识输入框同时接受邮箱和手机号（含 `@` 按邮箱校验，否则按手机号），
-/// 不做邮箱 / 手机号分段切换，少一次多余点击。
-///
-/// 没有后端：任何格式合法的标识 + 6 位以上密码都能登录，写 mock token 即可。
-/// 设计稿底部的 Use Face ID 需要生物识别，本机没有，改成回 A05 的入口。
+/// 一个标识输入框同时接受邮箱和手机号；登录成功后按引导完成度分流。
+/// 密码规则由服务端策略控制，客户端只挡空值，具体错误以接口提示为准。
 class PasswordLoginPage extends StatefulWidget {
   const PasswordLoginPage({
     super.key,
@@ -39,10 +37,8 @@ class PasswordLoginPage extends StatefulWidget {
   static const Key passwordToggleKey = Key('login_password_toggle');
   static const Key submitKey = Key('login_submit');
   static const Key forgotKey = Key('login_forgot');
+  static const Key authErrorKey = Key('login_auth_error');
   static const Key backToCodeKey = Key('login_back_to_code');
-
-  /// 与「重置密码」的最短要求保持一致；无后端，只用来挡明显不合法的输入。
-  static const int minPasswordLength = 6;
 
   final AuthRepository auth;
   final String? initialIdentifier;
@@ -60,6 +56,7 @@ class _PasswordLoginPageState extends State<PasswordLoginPage> {
 
   IdentifierProblem _identifierProblem = IdentifierProblem.none;
   String? _passwordError;
+  String? _authError;
   bool _obscure = true;
   bool _busy = false;
 
@@ -71,47 +68,52 @@ class _PasswordLoginPageState extends State<PasswordLoginPage> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (_busy) return;
     final AppStrings s = AppStrings.of(context);
     final IdentifierProblem problem = LoginIdentifier.check(_identifier.text);
     final String password = _password.text;
-    final String? passwordError = password.isEmpty
-        ? s.passwordRequired
-        : (password.length < PasswordLoginPage.minPasswordLength
-              ? s.passwordTooShort
-              : null);
+    final String? passwordError = password.isEmpty ? s.passwordRequired : null;
 
     setState(() {
       _identifierProblem = problem;
       _passwordError = passwordError;
+      _authError = null;
     });
     if (problem != IdentifierProblem.none || passwordError != null) return;
-    _signIn();
+    await _signIn();
   }
 
   Future<void> _signIn() async {
+    final AppStrings s = AppStrings.of(context);
     setState(() => _busy = true);
-    await widget.auth.signIn();
-    if (!mounted) return;
-    await Navigator.of(context).pushAndRemoveUntil<void>(
-      MaterialPageRoute<void>(builder: (_) => const HomePage()),
-      (Route<void> route) => false,
-    );
+    try {
+      await widget.auth.loginWithPassword(
+        identifier: _identifier.text,
+        password: _password.text,
+      );
+      if (!mounted) return;
+      await AuthFlow.openAfterAuth(context, widget.auth);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _authError = error.detail ?? s.requestFailed;
+      });
+    }
   }
 
   Future<void> _forgot() async {
     FocusManager.instance.primaryFocus?.unfocus();
-    final String? sent = await ForgotPasswordSheet.show(
+    final PasswordResetTicket? ticket = await ForgotPasswordSheet.show(
       context,
+      auth: widget.auth,
       initialIdentifier: _identifier.text.trim(),
     );
-    if (!mounted || sent == null) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(AppStrings.of(context).resetPasswordSent(sent)),
-        duration: const Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
+    if (!mounted || ticket == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ResetPasswordPage(auth: widget.auth, ticket: ticket),
       ),
     );
   }
@@ -189,17 +191,20 @@ class _PasswordLoginPageState extends State<PasswordLoginPage> {
                                       _passwordFocus.requestFocus(),
                                   onChanged: (_) {
                                     if (_identifierProblem !=
-                                        IdentifierProblem.none) {
-                                      setState(
-                                        () => _identifierProblem =
-                                            IdentifierProblem.none,
-                                      );
+                                            IdentifierProblem.none ||
+                                        _authError != null) {
+                                      setState(() {
+                                        _identifierProblem =
+                                            IdentifierProblem.none;
+                                        _authError = null;
+                                      });
                                     }
                                   },
                                   inputFormatters: <TextInputFormatter>[
-                                    LengthLimitingTextInputFormatter(
-                                      EmailValidator.maxLength,
+                                    FilteringTextInputFormatter.deny(
+                                      RegExp(r'\s'),
                                     ),
+                                    LengthLimitingTextInputFormatter(320),
                                   ],
                                   style: AppTextStyles.bodyLargeRegular
                                       .copyWith(color: c.textPrimary),
@@ -246,8 +251,12 @@ class _PasswordLoginPageState extends State<PasswordLoginPage> {
                                   textInputAction: TextInputAction.go,
                                   onSubmitted: (_) => _submit(),
                                   onChanged: (_) {
-                                    if (_passwordError != null) {
-                                      setState(() => _passwordError = null);
+                                    if (_passwordError != null ||
+                                        _authError != null) {
+                                      setState(() {
+                                        _passwordError = null;
+                                        _authError = null;
+                                      });
                                     }
                                   },
                                   inputFormatters: <TextInputFormatter>[
@@ -291,6 +300,7 @@ class _PasswordLoginPageState extends State<PasswordLoginPage> {
                             AuthSubmitButton(
                               key: PasswordLoginPage.submitKey,
                               label: s.loginSubmitLabel,
+                              loading: _busy,
                               onTap: _submit,
                             ),
                             const SizedBox(width: 12),
@@ -301,6 +311,11 @@ class _PasswordLoginPageState extends State<PasswordLoginPage> {
                         _errorText(
                           _passwordError!,
                           key: PasswordLoginPage.passwordErrorKey,
+                        ),
+                      if (_authError != null)
+                        _errorText(
+                          _authError!,
+                          key: PasswordLoginPage.authErrorKey,
                         ),
                       const SizedBox(
                         height: AppOnboardingMetrics.loginFieldGap,

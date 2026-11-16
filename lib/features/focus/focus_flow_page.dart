@@ -46,8 +46,7 @@ class FocusFlowPage extends StatefulWidget {
     required FocusTask task,
   }) => Navigator.of(context).push<FocusOutcome>(
     MaterialPageRoute<FocusOutcome>(
-      builder: (BuildContext _) =>
-          FocusFlowPage(strings: strings, task: task),
+      builder: (BuildContext _) => FocusFlowPage(strings: strings, task: task),
     ),
   );
 
@@ -316,9 +315,7 @@ class _FocusFlowPageState extends State<FocusFlowPage> {
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       Text(
-                        s.captureFocusRemaining(
-                          Duration(minutes: _minutes),
-                        ),
+                        s.captureFocusRemaining(Duration(minutes: _minutes)),
                         style: AppTextStyles.displayLarge.copyWith(
                           color: c.textPrimary,
                         ),
@@ -338,9 +335,7 @@ class _FocusFlowPageState extends State<FocusFlowPage> {
                 children: <Widget>[
                   for (int i = 0; i < _durations.length; i++) ...<Widget>[
                     if (i > 0) const SizedBox(width: 8),
-                    Expanded(
-                      child: _durationCard(_durations[i], s, c),
-                    ),
+                    Expanded(child: _durationCard(_durations[i], s, c)),
                   ],
                 ],
               ),
@@ -563,10 +558,7 @@ class _FocusFlowPageState extends State<FocusFlowPage> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
             children: <Widget>[
-              if (onBreak)
-                Center(child: _breakPill(s, c))
-              else
-                _taskChip(s, c),
+              if (onBreak) Center(child: _breakPill(s, c)) else _taskChip(s, c),
               const SizedBox(height: 22),
               Center(
                 child: FocusRing(
@@ -883,9 +875,7 @@ class _FocusFlowPageState extends State<FocusFlowPage> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.bodyLargeRegular.copyWith(
-                      color: _nextSubtaskDone
-                          ? c.textTertiary
-                          : c.textPrimary,
+                      color: _nextSubtaskDone ? c.textTertiary : c.textPrimary,
                       decoration: _nextSubtaskDone
                           ? TextDecoration.lineThrough
                           : TextDecoration.none,
@@ -1165,7 +1155,10 @@ class _FocusFlowPageState extends State<FocusFlowPage> {
                               ),
                             ),
                           ],
-                          if (widget.task.subtaskProgress.isNotEmpty) ...<Widget>[
+                          if (widget
+                              .task
+                              .subtaskProgress
+                              .isNotEmpty) ...<Widget>[
                             const SizedBox(width: 8),
                             Icon(
                               Icons.checklist_rounded,
@@ -1262,44 +1255,44 @@ class _FocusFlowPageState extends State<FocusFlowPage> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 330),
         child: Container(
-        height: 44,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        decoration: BoxDecoration(
-          color: c.bgSurface,
-          borderRadius: BorderRadius.circular(AppRadius.full),
-          border: Border.all(color: c.borderSubtle),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Container(
-              width: 18,
-              height: 18,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: c.borderStrong, width: 1.5),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Flexible(
-              child: Text(
-                widget.task.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.bodyLargeMedium.copyWith(
-                  color: c.textPrimary,
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(
+            color: c.bgSurface,
+            borderRadius: BorderRadius.circular(AppRadius.full),
+            border: Border.all(color: c.borderSubtle),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Container(
+                width: 18,
+                height: 18,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: c.borderStrong, width: 1.5),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Icon(
-              Icons.keyboard_arrow_down_rounded,
-              size: 20,
-              color: c.textSecondary,
-            ),
-          ],
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  widget.task.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.bodyLargeMedium.copyWith(
+                    color: c.textPrimary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: 20,
+                color: c.textSecondary,
+              ),
+            ],
+          ),
         ),
-      ),
       ),
     );
   }

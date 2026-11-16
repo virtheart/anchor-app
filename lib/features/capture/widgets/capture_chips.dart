@@ -114,12 +114,7 @@ class CaptureChip extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         child: Container(
           height: height,
-          padding: const EdgeInsets.only(
-            left: 8,
-            right: 10,
-            top: 6,
-            bottom: 6,
-          ),
+          padding: const EdgeInsets.only(left: 8, right: 10, top: 6, bottom: 6),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.full),
             border: Border.all(color: c.borderDefault),

@@ -1,28 +1,37 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 
-/// A07 Verify code 的输入态：6 个 52×60 验证码格子 + 重发提示。
+/// A07 Verify code：6 个 52×60 验证码格子 + 真实重发倒计时。
 ///
-/// 没有后端，固定验证码 [mockCode]，输满 6 位即校验；正确则回调 [onVerified]，
-/// 由页面切到引导流程。设计稿里的数字键盘是 mockup，这里改用系统数字键盘。
+/// 输满 6 位自动调用 [onVerify]；服务端校验通过后由页面分流到引导或主页面。
 class VerifyStep extends StatefulWidget {
   const VerifyStep({
     super.key,
     required this.strings,
-    required this.onVerified,
+    required this.retryAfter,
+    required this.onVerify,
+    required this.onResend,
   });
 
-  /// 无后端时的固定验证码（6 位，与设计稿的 6 个格子一致）。
-  static const String mockCode = '999999';
+  static const int codeLength = 6;
 
   static const Key inputKey = Key('auth_code_input');
   static const Key errorKey = Key('auth_verify_error');
+  static const Key resendKey = Key('auth_code_resend');
 
   final AppStrings strings;
-  final VoidCallback onVerified;
+  final int retryAfter;
+
+  /// 返回 null 表示已登录成功；非 null 是要显示的错误。
+  final Future<String?> Function(String code) onVerify;
+
+  /// 返回 null 表示重发成功；非 null 是要显示的错误。
+  final Future<String?> Function() onResend;
 
   @override
   State<VerifyStep> createState() => _VerifyStepState();
@@ -31,14 +40,17 @@ class VerifyStep extends StatefulWidget {
 class _VerifyStepState extends State<VerifyStep> {
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focus = FocusNode();
+  Timer? _timer;
   String _code = '';
   String? _error;
+  late int _secondsLeft = widget.retryAfter;
+  bool _busy = false;
+  bool _resending = false;
 
   @override
   void initState() {
     super.initState();
-    // 从 A05 切过来时焦点还挂在刚被移除的邮箱输入框上，
-    // 单靠 autofocus 抢不回来（键盘不会弹），等这一帧结束再显式请求。
+    _startTimer();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focus.requestFocus();
     });
@@ -46,9 +58,22 @@ class _VerifyStepState extends State<VerifyStep> {
 
   @override
   void dispose() {
+    _timer?.cancel();
     _controller.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
+    if (_secondsLeft <= 0) return;
+    _timer = Timer.periodic(const Duration(seconds: 1), (Timer timer) {
+      if (!mounted) return;
+      setState(() {
+        _secondsLeft = (_secondsLeft - 1).clamp(0, 24 * 60 * 60);
+      });
+      if (_secondsLeft <= 0) timer.cancel();
+    });
   }
 
   void _onChanged(String value) {
@@ -56,15 +81,49 @@ class _VerifyStepState extends State<VerifyStep> {
       _code = value;
       _error = null;
     });
-    if (value.length != VerifyStep.mockCode.length) return;
-    if (value == VerifyStep.mockCode) {
-      widget.onVerified();
-    } else {
-      setState(() => _error = widget.strings.verifyInvalid);
-    }
+    if (value.length != VerifyStep.codeLength) return;
+    unawaited(_verify());
   }
 
-  void _focusInput() => _focus.requestFocus();
+  Future<void> _verify() async {
+    if (_busy) return;
+    final String code = _code;
+    if (code.length != VerifyStep.codeLength) {
+      setState(() => _error = widget.strings.codeTooShort);
+      return;
+    }
+
+    setState(() => _busy = true);
+    final String? error = await widget.onVerify(code);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (error == null) return;
+    _controller.clear();
+    setState(() {
+      _code = '';
+      _error = error;
+    });
+    _focus.requestFocus();
+  }
+
+  Future<void> _resend() async {
+    if (_secondsLeft > 0 || _resending) return;
+    setState(() => _resending = true);
+    final String? error = await widget.onResend();
+    if (!mounted) return;
+    setState(() {
+      _resending = false;
+      _error = error;
+      if (error == null) _secondsLeft = widget.retryAfter;
+    });
+    if (error == null) _startTimer();
+  }
+
+  String _clock(int seconds) {
+    final int minutes = seconds ~/ 60;
+    final String rest = (seconds % 60).toString().padLeft(2, '0');
+    return '$minutes:$rest';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -75,40 +134,62 @@ class _VerifyStepState extends State<VerifyStep> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            // Resend chip：设计稿是静态 0:46；没有后端，不实现真实重发倒计时。
-            Container(
-              height: 28,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: c.bgSubtle,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Text(
-                    widget.strings.resendIn,
-                    style: AppTextStyles.labelSmall
-                        .copyWith(color: c.textSecondary),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '0:46',
-                    style: AppTextStyles.labelSmallSemiBold
-                        .copyWith(color: c.textSecondary),
-                  ),
-                ],
+            GestureDetector(
+              key: VerifyStep.resendKey,
+              onTap: _resend,
+              behavior: HitTestBehavior.opaque,
+              child: Container(
+                height: 28,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: c.bgSubtle,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    if (_resending)
+                      SizedBox(
+                        width: 12,
+                        height: 12,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 1.5,
+                          color: c.textSecondary,
+                        ),
+                      )
+                    else
+                      Text(
+                        _secondsLeft > 0
+                            ? widget.strings.resendIn
+                            : widget.strings.resendCode,
+                        style: AppTextStyles.labelSmall.copyWith(
+                          color: c.textSecondary,
+                        ),
+                      ),
+                    if (_secondsLeft > 0) ...<Widget>[
+                      const SizedBox(width: 6),
+                      Text(
+                        _clock(_secondsLeft),
+                        style: AppTextStyles.labelSmallSemiBold.copyWith(
+                          color: c.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 16),
             GestureDetector(
-              onTap: _focusInput,
+              onTap: () => _focus.requestFocus(),
               child: Row(
                 children: <Widget>[
-                  for (int i = 0; i < VerifyStep.mockCode.length; i++) ...<Widget>[
+                  for (int i = 0; i < VerifyStep.codeLength; i++) ...<Widget>[
                     if (i > 0)
                       const SizedBox(width: AppOnboardingMetrics.digitGap),
-                    Expanded(child: _DigitBox(index: i, code: _code, colors: c)),
+                    Expanded(
+                      child: _DigitBox(index: i, code: _code, colors: c),
+                    ),
                   ],
                 ],
               ),
@@ -119,13 +200,13 @@ class _VerifyStepState extends State<VerifyStep> {
                 child: Text(
                   _error!,
                   key: VerifyStep.errorKey,
-                  style: AppTextStyles.bodySmallRegular
-                      .copyWith(color: c.textDanger),
+                  style: AppTextStyles.bodySmallRegular.copyWith(
+                    color: c.textDanger,
+                  ),
                 ),
               ),
           ],
         ),
-        // 隐藏的输入框：只负责接系统数字键盘，视觉由上面的 6 个格子呈现。
         Positioned(
           left: 0,
           top: 0,
@@ -140,9 +221,10 @@ class _VerifyStepState extends State<VerifyStep> {
               keyboardType: TextInputType.number,
               showCursor: false,
               enableInteractiveSelection: false,
+              enabled: !_busy,
               inputFormatters: <TextInputFormatter>[
                 FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(VerifyStep.mockCode.length),
+                LengthLimitingTextInputFormatter(VerifyStep.codeLength),
               ],
               style: const TextStyle(fontSize: 1, color: Colors.transparent),
               decoration: const InputDecoration(

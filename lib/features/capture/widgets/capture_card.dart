@@ -100,11 +100,7 @@ class CaptureCard extends StatelessWidget {
             onSubmitted: onSend,
           ),
           const SizedBox(height: 14),
-          CaptureChips(
-            draft: draft,
-            strings: strings,
-            onSchedule: onSchedule,
-          ),
+          CaptureChips(draft: draft, strings: strings, onSchedule: onSchedule),
           const SizedBox(height: 14),
           SizedBox(
             height: 40,
@@ -297,9 +293,7 @@ class _RoundAction extends StatelessWidget {
           width: 40,
           height: 40,
           decoration: BoxDecoration(
-            color: primary
-                ? (enabled ? c.bgPrimary : c.bgMuted)
-                : c.bgSurface,
+            color: primary ? (enabled ? c.bgPrimary : c.bgMuted) : c.bgSurface,
             shape: BoxShape.circle,
             border: primary ? null : Border.all(color: c.borderDefault),
           ),

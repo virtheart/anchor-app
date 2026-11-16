@@ -75,42 +75,34 @@ class AnchorActionButton extends StatelessWidget {
 
 /// 纯文字次按钮（B07 的 `Plan tomorrow`）。40 高，无底色。
 class AnchorTextAction extends StatelessWidget {
-  const AnchorTextAction({
-    super.key,
-    required this.label,
-    required this.onTap,
-  });
+  const AnchorTextAction({super.key, required this.label, required this.onTap});
 
   final String label;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: label,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Container(
-            height: 40,
-            alignment: Alignment.center,
-            child: Text(
-              label,
-              style: AppTextStyles.bodyMediumMedium.copyWith(
-                color: AppSemanticColors.of(context).textPrimary,
-              ),
-            ),
+    button: true,
+    label: label,
+    child: GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height: 40,
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: AppTextStyles.bodyMediumMedium.copyWith(
+            color: AppSemanticColors.of(context).textPrimary,
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// B08 顶部 3 段进度条（node 2010:1059 的 Steps：362×4，段间距 8）。
 class FlowStepBar extends StatelessWidget {
-  const FlowStepBar({
-    super.key,
-    required this.total,
-    required this.current,
-  });
+  const FlowStepBar({super.key, required this.total, required this.current});
 
   final int total;
   final int current;

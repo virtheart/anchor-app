@@ -46,6 +46,7 @@ dependencies:
   cached_network_image: ^4.0.7
   permission_handler: ^13.0.2
   device_info_plus: ^13.3.0
+  flutter_timezone: ^5.1.1
 
 dev_dependencies:
   flutter_test:
@@ -58,6 +59,8 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.4
+  integration_test:
+    sdk: flutter
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

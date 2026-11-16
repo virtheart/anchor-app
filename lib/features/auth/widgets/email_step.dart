@@ -3,14 +3,13 @@ import 'package:flutter/services.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
-import 'package:anchor_app/core/email_validator.dart';
+import 'package:anchor_app/core/login_identifier.dart';
 import 'package:anchor_app/features/auth/widgets/auth_submit_button.dart';
 
-/// A05 Sign up 的输入态：362×56 胶囊输入框 + 右端 40×40 深色提交箭头。
+/// A05 的输入态：一个邮箱 / 手机号输入框 + 右端 40×40 深色提交箭头。
 ///
-/// 产品逻辑：不存在的邮箱会自动注册，所以这里既是注册也是登录，没有密码流程。
-/// 提交成功后由页面把同一页切到 Verify 态，不跳新路由。
-/// 输入框下方还有 A06 的入口（邮箱 / 手机号 + 密码登录），把当前输入带过去。
+/// 账号不存在会自动注册，所以这里既是注册也是登录。提交时由页面发验证码，
+/// 成功后同一页切到 Verify；失败则把服务端提示交回输入框下方显示。
 class EmailStep extends StatefulWidget {
   const EmailStep({
     super.key,
@@ -19,11 +18,16 @@ class EmailStep extends StatefulWidget {
     required this.onUsePassword,
   });
 
-  static const Key submitKey = Key('auth_email_submit');
+  static const Key boxKey = Key('auth_account_box');
+  static const Key inputKey = Key('auth_account_input');
+  static const Key errorKey = Key('auth_account_error');
+  static const Key submitKey = Key('auth_account_submit');
   static const Key usePasswordKey = Key('auth_use_password');
 
   final AppStrings strings;
-  final ValueChanged<String> onSubmit;
+
+  /// 返回 null 表示验证码已发出，非 null 是要显示的错误文案。
+  final Future<String?> Function(String identifier) onSubmit;
 
   /// 点了「改用密码登录」：把当前输入框里的内容带过去预填。
   final ValueChanged<String> onUsePassword;
@@ -35,8 +39,9 @@ class EmailStep extends StatefulWidget {
 class _EmailStepState extends State<EmailStep> {
   final TextEditingController _controller = TextEditingController();
 
-  /// 只在提交时置位；用户重新输入就清掉，避免边打字边报错。
-  EmailProblem? _problem;
+  IdentifierProblem _problem = IdentifierProblem.none;
+  String? _serverError;
+  bool _busy = false;
 
   @override
   void dispose() {
@@ -44,21 +49,36 @@ class _EmailStepState extends State<EmailStep> {
     super.dispose();
   }
 
-  /// 空值与格式错误给不同提示，用户才知道要补什么。
   String? get _message => switch (_problem) {
-        null || EmailProblem.none => null,
-        EmailProblem.empty => widget.strings.emailRequired,
-        EmailProblem.invalid => widget.strings.emailInvalid,
-      };
+    IdentifierProblem.none => _serverError,
+    IdentifierProblem.empty => widget.strings.accountRequired,
+    IdentifierProblem.invalid => widget.strings.accountInvalid,
+  };
 
-  void _submit() {
-    final String value = _controller.text;
-    final EmailProblem problem = EmailValidator.check(value);
-    if (problem != EmailProblem.none) {
-      setState(() => _problem = problem);
+  Future<void> _submit() async {
+    if (_busy) return;
+    final String value = _controller.text.trim();
+    final IdentifierProblem problem = LoginIdentifier.check(value);
+    if (problem != IdentifierProblem.none) {
+      setState(() {
+        _problem = problem;
+        _serverError = null;
+      });
       return;
     }
-    widget.onSubmit(value.trim());
+
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _busy = true;
+      _problem = IdentifierProblem.none;
+      _serverError = null;
+    });
+    final String? error = await widget.onSubmit(value);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _serverError = error;
+    });
   }
 
   @override
@@ -69,17 +89,16 @@ class _EmailStepState extends State<EmailStep> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        // 设计稿输入框在 y=374，内容区从 350 起，因此顶部留 24。
         const SizedBox(height: 24),
         SizedBox(
           height: AppOnboardingMetrics.inputHeight,
           child: DecoratedBox(
-            key: const Key('auth_email_box'),
+            key: EmailStep.boxKey,
             decoration: BoxDecoration(
               color: c.bgSurface,
-              borderRadius:
-                  BorderRadius.circular(AppOnboardingMetrics.inputRadius),
-              // 出错时描边转红，和下方提示一起给出反馈。
+              borderRadius: BorderRadius.circular(
+                AppOnboardingMetrics.inputRadius,
+              ),
               border: Border.all(
                 color: message == null ? c.borderStrong : c.borderDanger,
                 width: 1.5,
@@ -91,27 +110,32 @@ class _EmailStepState extends State<EmailStep> {
                   child: Padding(
                     padding: const EdgeInsets.only(left: 20, right: 8),
                     child: TextField(
-                      key: const Key('auth_email_input'),
+                      key: EmailStep.inputKey,
                       controller: _controller,
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.go,
                       onSubmitted: (_) => _submit(),
                       onChanged: (_) {
-                        if (_problem != null) setState(() => _problem = null);
+                        if (_problem != IdentifierProblem.none ||
+                            _serverError != null) {
+                          setState(() {
+                            _problem = IdentifierProblem.none;
+                            _serverError = null;
+                          });
+                        }
                       },
                       inputFormatters: <TextInputFormatter>[
-                        // 邮箱里不会出现空白字符，直接在输入阶段挡掉。
                         FilteringTextInputFormatter.deny(RegExp(r'\s')),
-                        LengthLimitingTextInputFormatter(
-                          EmailValidator.maxLength,
-                        ),
+                        LengthLimitingTextInputFormatter(320),
                       ],
-                      style: AppTextStyles.bodyLargeRegular
-                          .copyWith(color: c.textPrimary),
+                      style: AppTextStyles.bodyLargeRegular.copyWith(
+                        color: c.textPrimary,
+                      ),
                       decoration: InputDecoration(
-                        hintText: widget.strings.emailHint,
-                        hintStyle: AppTextStyles.bodyLargeRegular
-                            .copyWith(color: c.textDisabled),
+                        hintText: widget.strings.accountHint,
+                        hintStyle: AppTextStyles.bodyLargeRegular.copyWith(
+                          color: c.textDisabled,
+                        ),
                         border: InputBorder.none,
                         isDense: true,
                         contentPadding: EdgeInsets.zero,
@@ -123,7 +147,8 @@ class _EmailStepState extends State<EmailStep> {
                   padding: const EdgeInsets.only(right: 8),
                   child: AuthSubmitButton(
                     key: EmailStep.submitKey,
-                    label: widget.strings.emailSubmitLabel,
+                    label: widget.strings.accountSubmitLabel,
+                    loading: _busy,
                     onTap: _submit,
                   ),
                 ),
@@ -136,9 +161,10 @@ class _EmailStepState extends State<EmailStep> {
             padding: const EdgeInsets.only(left: 20, top: 12),
             child: Text(
               message,
-              key: const Key('auth_email_error'),
-              style: AppTextStyles.bodySmallRegular
-                  .copyWith(color: c.textDanger),
+              key: EmailStep.errorKey,
+              style: AppTextStyles.bodySmallRegular.copyWith(
+                color: c.textDanger,
+              ),
             ),
           ),
         const SizedBox(height: 8),
@@ -152,8 +178,9 @@ class _EmailStepState extends State<EmailStep> {
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
                 widget.strings.usePasswordInstead,
-                style: AppTextStyles.bodyMediumMedium
-                    .copyWith(color: c.textPrimary),
+                style: AppTextStyles.bodyMediumMedium.copyWith(
+                  color: c.textPrimary,
+                ),
               ),
             ),
           ),

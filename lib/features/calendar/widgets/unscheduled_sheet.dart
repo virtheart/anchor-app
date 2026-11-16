@@ -81,9 +81,7 @@ class UnscheduledSheet extends StatelessWidget {
               Expanded(
                 child: Text(
                   strings.calendarUnscheduled,
-                  style: AppTextStyles.headingH5.copyWith(
-                    color: c.textPrimary,
-                  ),
+                  style: AppTextStyles.headingH5.copyWith(color: c.textPrimary),
                 ),
               ),
               Text(

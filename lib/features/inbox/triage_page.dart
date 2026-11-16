@@ -53,11 +53,26 @@ class _TriagePageState extends State<TriagePage> {
     setState(() => _index++);
   }
 
-  void _apply(InboxBucket bucket, {String? dueKey}) {
+  Future<void> _apply(InboxBucket bucket, {String? dueKey}) async {
     final InboxTask? task = _current;
     if (task == null) return;
-    widget.store.schedule(task.id, bucket, dueKey: dueKey);
-    _advance();
+    try {
+      await widget.store.schedule(task.id, bucket, dueKey: dueKey);
+    } catch (_) {
+      _showSyncError();
+      return;
+    }
+    if (mounted) _advance();
+  }
+
+  void _showSyncError() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(AppStrings.of(context).syncErrorTitle),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   Future<void> _pickProject() async {
@@ -77,8 +92,13 @@ class _TriagePageState extends State<TriagePage> {
       ),
     );
     if (!mounted || projectId == null) return;
-    widget.store.assignToProject(task.id, projectId);
-    _advance();
+    try {
+      await widget.store.assignToProject(task.id, projectId);
+    } catch (_) {
+      _showSyncError();
+      return;
+    }
+    if (mounted) _advance();
   }
 
   Future<void> _delete() async {
@@ -96,8 +116,13 @@ class _TriagePageState extends State<TriagePage> {
       destructive: true,
     );
     if (!mounted || !ok) return;
-    widget.store.deleteTask(task.id);
-    _advance();
+    try {
+      await widget.store.deleteTask(task.id);
+    } catch (_) {
+      _showSyncError();
+      return;
+    }
+    if (mounted) _advance();
   }
 
   @override

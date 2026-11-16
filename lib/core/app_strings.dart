@@ -65,7 +65,12 @@ class AppStrings {
           'Close the day with a clear head, with tomorrow already mapped out.',
         ];
 
-  String get continueWithEmail => _zh ? '通过邮箱继续' : 'Continue with email';
+  String get continueWithEmail =>
+      _zh ? '通过邮箱或手机号继续' : 'Continue with email or phone';
+
+  String get loginComingSoon => _zh
+      ? '该登录方式即将开放，请先使用邮箱或手机号'
+      : 'This sign-in method is coming soon. Use email or phone for now.';
 
   /// 第三方登录按钮文案。两个按钮左右各 175 宽，英文用短品牌名才放得下。
   String loginLabel(LoginProvider provider) => switch (provider) {
@@ -116,30 +121,31 @@ class AppStrings {
   String step(int current, int total) =>
       _zh ? '第 $current 步，共 $total 步' : 'Step $current of $total';
 
-  /// A05 / A07 的两段 ribbon；A08–A11 的四段 ribbon 见 [setupTabs]。
+  /// A05 / A07 的两段 ribbon；A08–A11 的五段 ribbon 见 [setupTabs]。
   List<String> get authTabs =>
-      _zh ? const <String>['邮箱', '验证'] : const <String>['Email', 'Verify'];
+      _zh ? const <String>['账号', '验证'] : const <String>['Account', 'Verify'];
 
-  /// A08–A11 的四个 Tab（与用户给的截图一致）。
+  /// 引导流程：身份信息 + A08–A11 四个 Tab。
   List<String> get setupTabs => _zh
-      ? const <String>['专注', '时段', '日历', '提醒']
-      : const <String>['Focus', 'Hours', 'Calendar', 'Reminders'];
+      ? const <String>['你', '专注', '时段', '日历', '提醒']
+      : const <String>['You', 'Focus', 'Hours', 'Calendar', 'Reminders'];
 
-  String get emailTitle => _zh ? '你的邮箱' : 'Your email';
+  String get accountTitle => _zh ? '你的账号' : 'Your account';
 
-  String get emailDescription => _zh
-      ? '我们会给你发送 6 位验证码，不用记密码。'
-      : 'We will send you a 6-digit code. No password to remember.';
+  String get accountDescription => _zh
+      ? '输入邮箱或手机号，我们会发送 6 位验证码。'
+      : 'Enter your email or phone and we will send a 6-digit code.';
 
-  String get emailHint => 'name@example.com';
+  String get accountHint => _zh ? '邮箱或手机号' : 'Email or phone';
 
-  String get emailRequired => _zh ? '请输入邮箱地址' : 'Enter your email address';
+  String get accountRequired => _zh ? '请输入邮箱或手机号' : 'Enter your email or phone';
 
-  String get emailInvalid => _zh ? '请输入有效的邮箱地址' : 'Enter a valid email address';
+  String get accountInvalid =>
+      _zh ? '请输入有效的邮箱或手机号' : 'Enter a valid email or phone number';
 
-  String get emailSubmitLabel => _zh ? '提交邮箱' : 'Submit email';
+  String get accountSubmitLabel => _zh ? '提交账号' : 'Submit';
 
-  /// A05 输入框下方的切换入口：进 A06 用密码登录（老用户）。
+  /// 登录标识输入阶段下方的切换入口：进 A06 用密码登录（老用户）。
   String get usePasswordInstead => _zh ? '改用密码登录' : 'Use password instead';
 
   String get verifyTitle => _zh ? '验证码' : 'Verify code';
@@ -147,11 +153,26 @@ class AppStrings {
   String get verifyDescription =>
       _zh ? '输入我们刚发给你的 6 位验证码。' : 'Enter the 6-digit code we just sent you.';
 
+  String verifySentTo(String target) =>
+      _zh ? '验证码已发送到 $target' : 'Code sent to $target';
+
   String get resendIn => _zh ? '重新发送' : 'Resend in';
+
+  String get resendCode => _zh ? '重新发送验证码' : 'Resend code';
+
+  String get codeResent => _zh ? '验证码已重新发送' : 'Code sent again';
 
   String get verifyInvalid => _zh ? '验证码不正确，请重试' : 'Incorrect code. Try again.';
 
   String get codeInputLabel => _zh ? '6 位验证码' : '6-digit code';
+
+  String get sendCode => _zh ? '发送验证码' : 'Send code';
+
+  String get sendingCode => _zh ? '正在发送…' : 'Sending…';
+
+  String get requestFailed => _zh ? '网络异常，请稍后重试' : 'Network error. Try again.';
+
+  String get codeTooShort => _zh ? '请输入 6 位验证码' : 'Enter the 6-digit code';
 
   // ── A06 Log in：邮箱 / 手机号 + 密码（从 A05 的入口进入） ────────────────────
 
@@ -174,9 +195,6 @@ class AppStrings {
 
   String get passwordRequired => _zh ? '请输入密码' : 'Enter your password';
 
-  String get passwordTooShort =>
-      _zh ? '密码至少 6 位' : 'Password must be 6+ characters';
-
   String get loginSubmitLabel => _zh ? '登录' : 'Log in';
 
   String get showPassword => _zh ? '显示密码' : 'Show password';
@@ -197,8 +215,94 @@ class AppStrings {
 
   String get resetPasswordSend => _zh ? '发送验证码' : 'Send code';
 
-  String resetPasswordSent(String identifier) =>
-      _zh ? '重置验证码已发送到 $identifier' : 'Reset code sent to $identifier';
+  String get resetCodeLabel => _zh ? '验证码' : 'Code';
+
+  String get newPassword => _zh ? '新密码' : 'New password';
+
+  String get confirmPassword => _zh ? '确认新密码' : 'Confirm new password';
+
+  String get passwordsDoNotMatch =>
+      _zh ? '两次输入的密码不一致' : 'Passwords do not match';
+
+  String get resetPasswordSubmit => _zh ? '重置密码' : 'Reset password';
+
+  String get resetPasswordDone =>
+      _zh ? '密码已重置，请用新密码登录' : 'Password reset. Log in with your new password.';
+
+  String get emailCodeChannel => _zh ? '邮箱验证码' : 'Email code';
+
+  String get smsCodeChannel => _zh ? '短信验证码' : 'SMS code';
+
+  String resetPasswordSent(String target) =>
+      _zh ? '重置验证码已发送到 $target' : 'Reset code sent to $target';
+
+  String get invalidCurrentPassword =>
+      _zh ? '请输入当前密码' : 'Enter your current password';
+
+  String get setPassword => _zh ? '设置登录密码' : 'Set password';
+
+  String get changePassword => _zh ? '修改登录密码' : 'Change password';
+
+  String get passwordNotSet => _zh ? '未设置' : 'Not set';
+
+  String get passwordSet => _zh ? '已设置' : 'Set';
+
+  String get currentPassword => _zh ? '当前密码' : 'Current password';
+
+  String get passwordUpdated => _zh ? '密码已更新' : 'Password updated';
+
+  String get passwordPolicyHint => _zh
+      ? '密码要求由服务端策略控制；通常需 12 位以上并同时包含字母和数字。'
+      : 'Password rules follow the server policy: usually 12+ characters with letters and digits.';
+
+  // ── A08 You：昵称 / 年龄 / 性别 ──────────────────────────────────────────
+
+  String get identityTitle => _zh ? '关于你' : 'About you';
+
+  String get identityDescription => _zh
+      ? '让我们知道怎么称呼你，并据此调整建议。'
+      : 'Tell us how to address you and what fits you.';
+
+  String get nicknameLabel => _zh ? '昵称' : 'Nickname';
+
+  String get nicknameHint => _zh ? '2–24 个字符' : '2–24 characters';
+
+  String get nicknameInvalid =>
+      _zh ? '昵称需为 2–24 个字符' : 'Nickname must be 2–24 characters';
+
+  String get ageLabel => _zh ? '年龄' : 'Age';
+
+  String get ageHint => _zh ? '14–100' : '14–100';
+
+  String get ageInvalid =>
+      _zh ? '请输入 14–100 之间的年龄' : 'Enter an age from 14 to 100';
+
+  String get genderLabel => _zh ? '性别' : 'Gender';
+
+  String get genderRequired => _zh ? '请选择性别' : 'Select a gender';
+
+  String get focusRequired =>
+      _zh ? '请至少选择一个专注领域' : 'Pick at least one focus area';
+
+  String get calendarComingSoon => _zh
+      ? '日历连接即将开放，可先继续完成引导'
+      : 'Calendar connections are coming soon. You can continue for now.';
+
+  String get setupSaving => _zh ? '正在保存…' : 'Saving…';
+
+  String get workHoursInvalid =>
+      _zh ? '结束时间需晚于开始时间' : 'End time must be after start time';
+
+  List<String> get genderOptions => _zh
+      ? const <String>['男', '女', '其他', '不便透露']
+      : const <String>['Male', 'Female', 'Other', 'Prefer not to say'];
+
+  List<String> get genderCodes => const <String>[
+    'male',
+    'female',
+    'other',
+    'undisclosed',
+  ];
 
   // ── A08 Focus ──────────────────────────────────────────────────────────────
 
@@ -289,9 +393,9 @@ class AppStrings {
   ];
 
   List<String> get calendarSubtitles => _zh
-      ? const <String>['riley.carter@gmail.com', '工作或个人', 'iPhone 上的日历']
+      ? const <String>['只读读取你的日程', '工作或个人', 'iPhone 上的日历']
       : const <String>[
-          'riley.carter@gmail.com',
+          'Read your events (read-only)',
           'Work or personal',
           'Calendars on your iPhone',
         ];
@@ -345,6 +449,18 @@ class AppStrings {
 
   String get todayDate => _zh ? '11 月 12 日，星期三' : 'Wednesday, Nov 12';
   String get todayGreeting => _zh ? '早上好，Riley' : 'Good morning, Riley';
+
+  String todayGreetingFor(String name, int hour) {
+    if (_zh) {
+      if (hour < 12) return '早上好，$name';
+      if (hour < 18) return '下午好，$name';
+      return '晚上好，$name';
+    }
+    if (hour < 12) return 'Good morning, $name';
+    if (hour < 18) return 'Good afternoon, $name';
+    return 'Good evening, $name';
+  }
+
   String get firstRunDate => _zh ? '11 月 10 日，星期一' : 'Monday, Nov 10';
   String get firstRunGreeting => _zh ? '欢迎，Riley' : 'Welcome, Riley';
 
@@ -625,9 +741,6 @@ class AppStrings {
 
   // ── L01 Profile ────────────────────────────────────────────────────────────
   String get avatarLabel => _zh ? '个人资料' : 'Profile';
-  String get profileName => 'Riley Carter';
-  String get profileEmail => 'riley.carter@gmail.com · Portland, OR';
-  String get profileEmailAddress => 'riley.carter@gmail.com';
   String get profileTasksDone => _zh ? '完成任务' : 'Tasks done';
   String get profileDayStreak => _zh ? '连续天数' : 'Day streak';
   String get profileFocus => _zh ? '专注' : 'Focus';
@@ -665,40 +778,53 @@ class AppStrings {
   String get signOutLabel => _zh ? '退出登录' : 'Log out';
   String get signOutConfirmTitle => _zh ? '要退出登录吗？' : 'Log out?';
   String get signOutConfirmDescription => _zh
-      ? '退出后需要用邮箱验证码或密码重新登录。'
-      : 'You\'ll need to log in again with a code or password.';
+      ? '退出后需要用邮箱或手机号的验证码或密码重新登录。'
+      : 'You\'ll need to log in again with an email or phone code or password.';
   String get signOutConfirmPrimary => signOutLabel;
 
   // ── 安全中心 ───────────────────────────────────────────────────────────────
   String get settingsAccount => _zh ? '账号与安全' : 'ACCOUNT & SECURITY';
   String get securityCenter => _zh ? '安全中心' : 'Security center';
   String get securityCenterSub =>
-      _zh ? '个人信息、密保手机与账号注销' : 'Personal info, recovery phone and deletion';
+      _zh ? '个人信息、密保手机与登录密码' : 'Personal info, recovery phone and password';
   String get personalInfo => _zh ? '个人信息' : 'Personal info';
   String get personalInfoSub =>
       _zh ? '昵称、邮箱与注册时间' : 'Name, email and sign-up date';
   String get securityPhone => _zh ? '密保手机' : 'Recovery phone';
   String get securityPhoneSub =>
       _zh ? '用于登录验证与找回账号' : 'Used for verification and account recovery';
+  String get securityPasswordSub =>
+      _zh ? '用于邮箱 / 手机号密码登录' : 'Used for email / phone password sign-in';
   String get securityPhoneCurrent => _zh ? '当前绑定' : 'Current number';
-  String get securityPhoneChange => _zh ? '更换手机号' : 'Change number';
-  String get securityPhoneSheetTitle =>
-      _zh ? '更换密保手机' : 'Change recovery phone';
-  String get securityPhoneHint => _zh ? '11 位手机号' : '11-digit phone number';
-  String get securityPhoneInvalid =>
-      _zh ? '请输入 11 位手机号' : 'Enter an 11-digit phone number';
-  String get securityPhoneSaved => _zh ? '密保手机已更新' : 'Recovery phone updated';
-  String get securityPhoneUnbound => _zh ? '未绑定' : 'Not set';
   String get securityPhoneNote => _zh
-      ? '密保手机用于登录验证和找回账号，请保持号码可用。'
-      : 'Your recovery phone is used for verification and account recovery.';
+      ? '密保手机来自当前账号绑定，暂不支持在 App 内直接更换。'
+      : 'Your recovery phone comes from this account. Changing it in the app is not available yet.';
   String get personalName => _zh ? '昵称' : 'Name';
   String get personalEmail => _zh ? '邮箱' : 'Email';
   String get personalSignUp => _zh ? '注册时间' : 'Signed up';
-  String get personalSignUpValue => _zh ? '2026 年 3 月' : 'March 2026';
   String get personalInfoNote => _zh
-      ? '当前为演示账号，接入账号服务后可编辑资料。'
-      : 'Demo account. Details become editable once the account service is connected.';
+      ? '这些资料来自你的 Anchor 账号。'
+      : 'These details come from your Anchor account.';
+  String get accountNotBound => _zh ? '未绑定' : 'Not linked';
+
+  String signedUpDate(DateTime date) {
+    if (_zh) return '${date.year} 年 ${date.month} 月';
+    const List<String> months = <String>[
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    return '${months[date.month - 1]} ${date.year}';
+  }
 
   /// 注销账号：不可恢复的破坏性操作，和退出登录分开放在安全中心。
   String get deleteAccount => _zh ? '注销账号' : 'Delete account';
