@@ -25,6 +25,7 @@ import 'package:anchor_app/features/auth/widgets/email_step.dart';
 import 'package:anchor_app/features/auth/widgets/forgot_password_sheet.dart';
 import 'package:anchor_app/features/auth/widgets/verify_step.dart';
 import 'package:anchor_app/features/calendar/calendar_page.dart';
+import 'package:anchor_app/features/calendar/plan_week_page.dart';
 import 'package:anchor_app/features/capture/capture_parser.dart';
 import 'package:anchor_app/features/capture/priority_labels_sheet.dart';
 import 'package:anchor_app/features/capture/repeat_sheet.dart';
@@ -72,6 +73,7 @@ import 'package:anchor_app/features/setup/widgets/time_picker_sheet.dart';
 import 'package:anchor_app/features/sharing/assign_task_sheet.dart';
 import 'package:anchor_app/features/sharing/invite_page.dart';
 import 'package:anchor_app/features/sharing/members_page.dart';
+import 'package:anchor_app/features/sharing/shared_projects_page.dart';
 import 'package:anchor_app/features/splash/splash_page.dart';
 import 'package:anchor_app/features/splash/widgets/splash_logo.dart';
 import 'package:anchor_app/features/today/all_done_page.dart';
@@ -2471,6 +2473,121 @@ void main() {
     expect(find.byType(ProfilePage), findsOneWidget);
   });
 
+  // L01 的五个入口都要能进：头像 → 个人信息、Planning → Settings 的 PLANNING
+  // 分组、Goals → E06、Shared projects → D03、Help and feedback → 意见反馈。
+  testWidgets('L01 头像 / 规划 / 目标 / 共享项目 / 帮助与反馈都能进入对应页面', (tester) async {
+    await _pumpDesign(tester, const ProfilePage(), settings: AppSettings());
+
+    await tester.tap(find.byKey(ProfilePage.avatarKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(PersonalInfoPage), findsOneWidget);
+    await tester.tap(find.byKey(SettingsPageScaffold.leadingKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfilePage), findsOneWidget);
+
+    // 规划不是「进 Settings 顶部」，落地后直接滚到 Work hours / Morning brief。
+    await tester.tap(find.byKey(ProfilePage.planningRowKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsPage), findsOneWidget);
+    final ScrollableState settingsScroll = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byType(SettingsPage),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(
+      settingsScroll.position.pixels,
+      greaterThan(0),
+      reason: 'Planning 应滚到 PLANNING 分组',
+    );
+    await tester.tap(find.byKey(SettingsPageScaffold.leadingKey));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Goals'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Goals'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PlanWeekPage), findsOneWidget);
+    Navigator.of(tester.element(find.byType(PlanWeekPage))).pop();
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Shared projects'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Shared projects'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SharedProjectsPage), findsOneWidget);
+    Navigator.of(tester.element(find.byType(SharedProjectsPage))).pop();
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Help and feedback'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Help and feedback'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FeedbackPage), findsOneWidget);
+    await tester.tap(find.byKey(FeedbackPage.submitKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(FeedbackPage.errorKey), findsOneWidget);
+    await tester.enterText(
+      find.byKey(FeedbackPage.messageKey),
+      'Calendar sync is slow',
+    );
+    await tester.tap(find.byKey(FeedbackPage.submitKey));
+    await tester.pumpAndSettle();
+    expect(find.text('Thanks — we\'ve received your feedback'), findsOneWidget);
+  });
+
+  // 共享项目页只列 members > 1 的项目；个人项目（members = 1）不出现，
+  // 行尾数字与列表同源，保证「2」不是写死的。
+  testWidgets('L01 Shared projects 只列多人项目，数字与列表同源', (tester) async {
+    final InboxStore store = InboxStore();
+    store.createProject(
+      name: 'Side Hustle',
+      color: InboxProjectColor.green,
+      icon: InboxProjectIcon.hash,
+      view: InboxProjectView.list,
+      shareWith: 'team',
+    );
+    store.createProject(
+      name: 'Solo',
+      color: InboxProjectColor.green,
+      icon: InboxProjectIcon.hash,
+      view: InboxProjectView.list,
+    );
+    await _pumpDesign(
+      tester,
+      ProfilePage(inboxStore: store),
+      settings: AppSettings(),
+    );
+
+    await tester.ensureVisible(find.text('Shared projects'));
+    await tester.pumpAndSettle();
+    expect(find.text('3'), findsOneWidget, reason: 'L01 数字应随 store 变化');
+    await tester.tap(find.text('Shared projects'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SharedProjectsPage), findsOneWidget);
+    expect(find.text('3 shared projects'), findsOneWidget);
+    for (final String name in const <String>[
+      'Q4 Launch',
+      'Studio',
+      'Side Hustle',
+    ]) {
+      expect(find.text(name), findsOneWidget, reason: '缺少共享项目 $name');
+    }
+    for (final String name in const <String>[
+      'Personal',
+      'Home',
+      'Health',
+      'Solo',
+    ]) {
+      expect(find.text(name), findsNothing, reason: '个人项目 $name 不该出现');
+    }
+
+    await tester.tap(find.text('Q4 Launch'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProjectPage), findsOneWidget);
+  });
+
   testWidgets('L02 当前值来自 AppSettings，选项抽屉能改值', (tester) async {
     final AppSettings settings = AppSettings();
     await _pumpDesign(tester, const SettingsPage(), settings: settings);
@@ -2683,9 +2800,9 @@ void main() {
     expect(find.text('Recovery phone updated'), findsOneWidget);
   });
 
-  // 关于与支持：隐私设置开关写回 AppSettings，意见反馈校验后提示，
-  // 关于页与两份合规文档都能打开。
-  testWidgets('L02 隐私设置 / 意见反馈 / 关于 / 隐私政策 / 用户协议', (tester) async {
+  // 关于与支持：隐私设置开关写回 AppSettings，关于页与两份合规文档都能打开。
+  // 意见反馈入口只在 L01 的 Help and feedback，L02 不再重复放一份。
+  testWidgets('L02 隐私设置 / 关于 / 隐私政策 / 用户协议', (tester) async {
     final AppSettings settings = AppSettings();
     await _pumpDesign(
       tester,
@@ -2703,24 +2820,6 @@ void main() {
     await tester.tap(find.byType(AnchorSwitch).at(1));
     await tester.pumpAndSettle();
     expect(settings.usageAnalytics, isFalse);
-    await tester.tap(find.byKey(SettingsPageScaffold.leadingKey));
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(find.byKey(SettingsPage.feedbackRowKey));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(SettingsPage.feedbackRowKey));
-    await tester.pumpAndSettle();
-    expect(find.byType(FeedbackPage), findsOneWidget);
-    await tester.tap(find.byKey(FeedbackPage.submitKey));
-    await tester.pumpAndSettle();
-    expect(find.byKey(FeedbackPage.errorKey), findsOneWidget);
-    await tester.enterText(
-      find.byKey(FeedbackPage.messageKey),
-      'Calendar sync is slow',
-    );
-    await tester.tap(find.byKey(FeedbackPage.submitKey));
-    await tester.pumpAndSettle();
-    expect(find.text('Thanks — we\'ve received your feedback'), findsOneWidget);
     await tester.tap(find.byKey(SettingsPageScaffold.leadingKey));
     await tester.pumpAndSettle();
 

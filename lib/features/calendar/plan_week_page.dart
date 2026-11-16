@@ -12,10 +12,25 @@ import 'package:anchor_app/features/calendar/calendar_data.dart';
 ///
 /// 柱状图的数字不是写死的：按每天的日程 + 专注时长算；`Fix` 会把最重那天
 /// 没完成的任务挪到相邻工作日（真实改数据），挪完柱子会立刻变。
-class PlanWeekPage extends StatelessWidget {
-  const PlanWeekPage({super.key, required this.store});
+class PlanWeekPage extends StatefulWidget {
+  const PlanWeekPage({super.key, this.store});
 
-  final CalendarStore store;
+  /// 日历 Tab 传自己的 store，规划结果与日历共用一份；从 Profile 的 Goals
+  /// 直接进来时为空，由页面自己创建并释放。
+  final CalendarStore? store;
+
+  @override
+  State<PlanWeekPage> createState() => _PlanWeekPageState();
+}
+
+class _PlanWeekPageState extends State<PlanWeekPage> {
+  late final CalendarStore _store = widget.store ?? CalendarStore();
+
+  @override
+  void dispose() {
+    if (widget.store == null) _store.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -25,11 +40,11 @@ class PlanWeekPage extends StatelessWidget {
     final double systemBottom = MediaQuery.viewPaddingOf(context).bottom;
 
     return AnimatedBuilder(
-      animation: store,
+      animation: _store,
       builder: (BuildContext context, Widget? _) {
-        final WeekPlan plan = store.planWeek();
-        final DateTime monday = weekDays(store.focusDate).first;
-        final bool nextWeek = !isSameDay(weekStart(store.today), monday);
+        final WeekPlan plan = _store.planWeek();
+        final DateTime monday = weekDays(_store.focusDate).first;
+        final bool nextWeek = !isSameDay(weekStart(_store.today), monday);
         final DateTime friday = addDays(monday, 4);
 
         return Scaffold(
@@ -104,7 +119,7 @@ class PlanWeekPage extends StatelessWidget {
                           strings: s,
                           colors: c,
                           onFix: () {
-                            final int moved = store.applyPlanFix();
+                            final int moved = _store.applyPlanFix();
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
@@ -128,7 +143,7 @@ class PlanWeekPage extends StatelessWidget {
                 child: GestureDetector(
                   key: const Key('plan_lock_in'),
                   onTap: () {
-                    final int moved = store.lockInWeek();
+                    final int moved = _store.lockInWeek();
                     // 先拿到 messenger 再 pop：pop 之后这一页的 Scaffold 已经
                     // 从树上摘掉，提示要落在下面那层（日历页）的 Scaffold 上。
                     final ScaffoldMessengerState messenger =
@@ -240,7 +255,8 @@ class _LoadCard extends StatelessWidget {
                       maxMinutes: maxMinutes,
                       // 只有「确实偏重」时才标红：挪完任务进入平衡状态后，
                       // 最高的那根柱子仍是最大值，但已经不该报警了。
-                      heaviest: !plan.balanced &&
+                      heaviest:
+                          !plan.balanced &&
                           plan.heaviest != null &&
                           isSameDay(plan.heaviest!.date, load.date),
                       strings: strings,
@@ -296,7 +312,9 @@ class _LoadBar extends StatelessWidget {
     // 柱区可用高度 = 140 − 数值(16) − 间距(6+6) − 星期(16)。
     const double maxBar = 96;
     final double ratio = maxMinutes == 0 ? 0 : load.minutes / maxMinutes;
-    final double height = load.minutes == 0 ? 4 : (ratio * maxBar).clamp(6, maxBar);
+    final double height = load.minutes == 0
+        ? 4
+        : (ratio * maxBar).clamp(6, maxBar);
 
     return Column(
       mainAxisAlignment: MainAxisAlignment.end,
@@ -373,11 +391,7 @@ class _InsightRow extends StatelessWidget {
               borderRadius: BorderRadius.circular(7),
             ),
             alignment: Alignment.center,
-            child: Icon(
-              Icons.bolt,
-              size: 14,
-              color: colors.highlightOnMarker,
-            ),
+            child: Icon(Icons.bolt, size: 14, color: colors.highlightOnMarker),
           ),
           const SizedBox(width: 10),
           Expanded(

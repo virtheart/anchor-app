@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
+import 'package:anchor_app/features/calendar/calendar_data.dart';
 import 'package:anchor_app/features/calendar/calendar_page.dart';
 import 'package:anchor_app/features/habits/habits_page.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
@@ -32,37 +33,39 @@ String _nav(String name) => 'assets/icons/nav/$name.png';
 List<HomeDestination> homeDestinations(
   AppStrings s, {
   InboxStore? inboxStore,
+  CalendarStore? calendarStore,
 }) => <HomeDestination>[
-      HomeDestination(
-        tab: AnchorTabSpec(
-          label: s.todayTitle,
-          icon: _nav('today'),
-          activeIcon: _nav('today_fill'),
-        ),
-        page: (_) => TodayPage(inboxStore: inboxStore),
-      ),
-      HomeDestination(
-        tab: AnchorTabSpec(
-          label: s.inboxTitle,
-          icon: _nav('inbox'),
-          activeIcon: _nav('inbox_fill'),
-        ),
-        page: (_) => InboxPage(store: inboxStore),
-      ),
-      HomeDestination(
-        tab: AnchorTabSpec(
-          label: s.calendarTitle,
-          icon: _nav('calendar'),
-          activeIcon: _nav('calendar_fill'),
-        ),
-        page: (_) => const CalendarPage(),
-      ),
-      HomeDestination(
-        tab: AnchorTabSpec(
-          label: s.habitsTitle,
-          icon: _nav('habits'),
-          activeIcon: _nav('habits_fill'),
-        ),
-        page: (_) => const HabitsPage(),
-      ),
-    ];
+  HomeDestination(
+    tab: AnchorTabSpec(
+      label: s.todayTitle,
+      icon: _nav('today'),
+      activeIcon: _nav('today_fill'),
+    ),
+    page: (_) =>
+        TodayPage(inboxStore: inboxStore, calendarStore: calendarStore),
+  ),
+  HomeDestination(
+    tab: AnchorTabSpec(
+      label: s.inboxTitle,
+      icon: _nav('inbox'),
+      activeIcon: _nav('inbox_fill'),
+    ),
+    page: (_) => InboxPage(store: inboxStore),
+  ),
+  HomeDestination(
+    tab: AnchorTabSpec(
+      label: s.calendarTitle,
+      icon: _nav('calendar'),
+      activeIcon: _nav('calendar_fill'),
+    ),
+    page: (_) => CalendarPage(store: calendarStore),
+  ),
+  HomeDestination(
+    tab: AnchorTabSpec(
+      label: s.habitsTitle,
+      icon: _nav('habits'),
+      activeIcon: _nav('habits_fill'),
+    ),
+    page: (_) => const HabitsPage(),
+  ),
+];

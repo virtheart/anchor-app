@@ -1016,6 +1016,18 @@ class AppStrings {
   String get boardDoing => _zh ? '进行中' : 'Doing';
   String get projectProgress => _zh ? '完成进度' : 'Progress';
 
+  // L01 → Shared projects（设计稿没有这一页：只列有多名成员的项目）
+  String sharedProjectsCount(int n) =>
+      _zh ? '共 $n 个共享项目' : '$n shared projects';
+  String sharedProjectMeta(int done, int total, int members) => _zh
+      ? '已完成 $done/$total · $members 名成员'
+      : '$done/$total done · $members members';
+  String get sharedProjectsEmptyTitle =>
+      _zh ? '还没有共享项目' : 'No shared projects yet';
+  String get sharedProjectsEmptyBody => _zh
+      ? '邀请成员加入项目，或被邀请加入别人的项目后，会出现在这里。'
+      : 'Projects you share with others, or join through an invite, will show up here.';
+
   String memberName(String key) => switch (key) {
     'riley' => 'Riley',
     'jonah' => 'Jonah',

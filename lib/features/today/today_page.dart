@@ -5,6 +5,7 @@ import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/features/assistant/assistant_data.dart';
 import 'package:anchor_app/features/assistant/assistant_home_page.dart';
+import 'package:anchor_app/features/calendar/calendar_data.dart';
 import 'package:anchor_app/features/capture/task_detail_data.dart';
 import 'package:anchor_app/features/capture/task_detail_page.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
@@ -38,6 +39,7 @@ class TodayPage extends StatefulWidget {
     this.banner,
     this.onAvatar,
     this.inboxStore,
+    this.calendarStore,
   });
 
   final List<TodayTask>? initialTasks;
@@ -51,6 +53,9 @@ class TodayPage extends StatefulWidget {
 
   /// H05 的 Brain dump 写入 Inbox 时复用主页面持有的同一份数据。
   final InboxStore? inboxStore;
+
+  /// L01 的项目 / 规划入口复用主页面持有的 store，跳转后数据保持一致。
+  final CalendarStore? calendarStore;
 
   @override
   State<TodayPage> createState() => _TodayPageState();
@@ -105,9 +110,14 @@ class _TodayPageState extends State<TodayPage> {
       widget.onAvatar!();
       return Future<void>.value();
     }
-    return Navigator.of(
-      context,
-    ).push<void>(MaterialPageRoute<void>(builder: (_) => const ProfilePage()));
+    return Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ProfilePage(
+          inboxStore: widget.inboxStore,
+          calendarStore: widget.calendarStore,
+        ),
+      ),
+    );
   }
 
   /// B01 的 Ask → H01 Ask Docket。接受计划时把 H03 保留的任务追加到 Today；

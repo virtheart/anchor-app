@@ -125,6 +125,10 @@ class InboxProject {
 
   double get progress => total == 0 ? 0 : done / total;
 
+  /// 共享项目 = 通过邀请加入、有多名成员的项目；只有自己的项目 members 为 1。
+  /// 新建时选了「共享给 Team」的项目也先按共享算，成员还没真正加入。
+  bool get isShared => members > 1 || shareWith != null;
+
   InboxProject copyWith({
     int? done,
     int? total,
@@ -268,6 +272,11 @@ class InboxStore extends ChangeNotifier {
   List<InboxTask> get projectItems =>
       List<InboxTask>.unmodifiable(_projectItems);
   List<InboxProject> get projects => List<InboxProject>.unmodifiable(_projects);
+
+  /// L01 的 Shared projects：只保留多人项目，个人项目不出现。
+  List<InboxProject> get sharedProjects => List<InboxProject>.unmodifiable(
+    _projects.where((InboxProject p) => p.isShared),
+  );
 
   /// D07 优先级矩阵看「所有还开着的任务」，Inbox 与项目一起算。
   List<InboxTask> get allOpenTasks => <InboxTask>[
@@ -433,7 +442,8 @@ class InboxStore extends ChangeNotifier {
       done: 0,
       total: 0,
       defaultView: view,
-      members: 1,
+      // 共享给 Team 的项目先占上团队人数，L01 的共享项目列表才不会漏。
+      members: shareWith == null ? 1 : 3,
       shareWith: shareWith,
     );
     _projects = <InboxProject>[..._projects, project];
@@ -584,6 +594,8 @@ List<InboxProject> inboxSampleProjects() => const <InboxProject>[
     done: 15,
     total: 22,
   ),
+  // 下面三个是只有自己的项目：L01 的「Shared projects 2」只数 Q4 Launch
+  // 与 Studio 这类多人项目，个人项目不进共享列表。
   InboxProject(
     id: 'personal',
     name: 'Personal',
@@ -591,6 +603,7 @@ List<InboxProject> inboxSampleProjects() => const <InboxProject>[
     color: InboxProjectColor.green,
     done: 4,
     total: 11,
+    members: 1,
   ),
   InboxProject(
     id: 'home',
@@ -599,6 +612,7 @@ List<InboxProject> inboxSampleProjects() => const <InboxProject>[
     color: InboxProjectColor.orange,
     done: 6,
     total: 9,
+    members: 1,
   ),
   InboxProject(
     id: 'health',
@@ -607,6 +621,7 @@ List<InboxProject> inboxSampleProjects() => const <InboxProject>[
     color: InboxProjectColor.red,
     done: 2,
     total: 6,
+    members: 1,
   ),
 ];
 

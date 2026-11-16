@@ -3,11 +3,17 @@ import 'package:flutter/material.dart';
 import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/features/calendar/calendar_data.dart';
+import 'package:anchor_app/features/calendar/plan_week_page.dart';
+import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/features/insights/weekly_insights_page.dart';
+import 'package:anchor_app/features/profile/feedback_page.dart';
 import 'package:anchor_app/features/profile/manage_plan_page.dart';
+import 'package:anchor_app/features/profile/personal_info_page.dart';
 import 'package:anchor_app/features/profile/pro_paywall_page.dart';
 import 'package:anchor_app/features/profile/settings_page.dart';
 import 'package:anchor_app/features/profile/widgets/settings_kit.dart';
+import 'package:anchor_app/features/sharing/shared_projects_page.dart';
 
 /// L01 Profile（node 2031:6551 / 2044:14274）。
 ///
@@ -15,37 +21,62 @@ import 'package:anchor_app/features/profile/widgets/settings_kit.dart';
 /// 左上返回回 Today，右上齿轮进 L02 Settings。
 ///
 /// 流程（8 张 L 稿里唯一自洽的一份，节点树没有 prototype reactions）：
-///   B01 头像 → L01
+///   B01 头像 → L01；L01 头像 → 个人信息
 ///   L01 齿轮 / Planning → L02 Settings → L03 / L04 / L05
 ///   L01 Pro 横幅「Try free」→ L06 Paywall（x 关闭回 L01）
 ///   L06 开始试用 → L07 Pro welcome → 回主页面（pop 到根）
 ///   试用中 L01 横幅改为「Manage」→ L08 Your plan；L08 Cancel trial → 回 L01
 ///
 /// Planning 对应 L02 的 PLANNING 分组（副标题就是 Work hours, morning brief），
-/// 所以跳 Settings 是稿内能确认的映射。Goals / Insights / Shared projects /
-/// Help and feedback 在 L 分区没有对应画框，属于 I / J / D 等其它分区，
-/// 本轮不臆造跳转，保留静态行（含箭头，视觉与稿一致）。
-class ProfilePage extends StatelessWidget {
-  const ProfilePage({super.key, this.onBack});
+/// 所以跳 Settings 并在落地后滚到这一组。其余行在 L 分区没有对应画框，
+/// 按业务挂到已有页面：Goals → E06 本周规划（本周前三）、Shared projects →
+/// 只列多人项目的共享项目页（邀请加入即共享）、Help and feedback → 意见反馈。
+class ProfilePage extends StatefulWidget {
+  const ProfilePage({
+    super.key,
+    this.onBack,
+    this.inboxStore,
+    this.calendarStore,
+  });
 
   static const Key settingsGearKey = Key('profile_settings_gear');
   static const Key proBannerKey = Key('profile_pro_banner');
   static const Key planningRowKey = Key('profile_planning_row');
+  static const Key avatarKey = Key('profile_avatar');
 
   final VoidCallback? onBack;
 
-  Future<void> _openSettings(BuildContext context) => Navigator.of(
-    context,
-  ).push<void>(MaterialPageRoute<void>(builder: (_) => const SettingsPage()));
+  /// 主页面持有的项目数据；共享项目入口复用同一份，项目页里的改动
+  /// 回到 Inbox Tab 不会失真。不传时页面自己建一份。
+  final InboxStore? inboxStore;
 
-  Future<void> _openPro(BuildContext context, AppSettings settings) =>
-      Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(
-          builder: (_) => settings.proTrial
-              ? const ManagePlanPage()
-              : const ProPaywallPage(),
-        ),
-      );
+  /// 日历 Tab 的 store；Goals 打开的 E06 与日历共用同一周负载。
+  final CalendarStore? calendarStore;
+
+  @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> {
+  late final InboxStore _inbox = widget.inboxStore ?? InboxStore();
+
+  @override
+  void dispose() {
+    if (widget.inboxStore == null) _inbox.dispose();
+    super.dispose();
+  }
+
+  void _push(BuildContext context, Widget page) =>
+      Navigator.of(context)
+          .push<void>(MaterialPageRoute<void>(builder: (_) => page));
+
+  void _openSettings(BuildContext context, {bool focusPlanning = false}) =>
+      _push(context, SettingsPage(focusPlanning: focusPlanning));
+
+  void _openPro(BuildContext context, AppSettings settings) => _push(
+    context,
+    settings.proTrial ? const ManagePlanPage() : const ProPaywallPage(),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -54,12 +85,12 @@ class ProfilePage extends StatelessWidget {
     final AppSettings settings = AppSettingsScope.of(context);
 
     return SettingsPageScaffold(
-      onLeading: onBack,
+      onLeading: widget.onBack,
       trailing: Semantics(
         button: true,
         label: s.profileSettingsGear,
         child: GestureDetector(
-          key: settingsGearKey,
+          key: ProfilePage.settingsGearKey,
           onTap: () => _openSettings(context),
           child: Container(
             width: 40,
@@ -78,7 +109,11 @@ class ProfilePage extends StatelessWidget {
         ),
       ),
       children: <Widget>[
-        _ProfileHeader(strings: s, colors: c),
+        _ProfileHeader(
+          strings: s,
+          colors: c,
+          onAvatar: () => _push(context, const PersonalInfoPage()),
+        ),
         const SizedBox(height: 16),
         _ProfileStats(strings: s, colors: c),
         const SizedBox(height: 16),
@@ -94,13 +129,13 @@ class ProfilePage extends StatelessWidget {
           showLabel: false,
           rows: <Widget>[
             SettingsRow(
-              key: planningRowKey,
+              key: ProfilePage.planningRowKey,
               icon: Icons.calendar_month_outlined,
               title: s.profilePlanning,
               subtitle: s.profilePlanningSub,
               height: 62,
               showChevron: true,
-              onTap: () => _openSettings(context),
+              onTap: () => _openSettings(context, focusPlanning: true),
             ),
             SettingsRow(
               icon: Icons.track_changes,
@@ -108,6 +143,8 @@ class ProfilePage extends StatelessWidget {
               subtitle: s.profileGoalsSub,
               height: 62,
               showChevron: true,
+              onTap: () =>
+                  _push(context, PlanWeekPage(store: widget.calendarStore)),
             ),
             SettingsRow(
               icon: Icons.bar_chart,
@@ -126,16 +163,22 @@ class ProfilePage extends StatelessWidget {
           label: '',
           showLabel: false,
           rows: <Widget>[
-            SettingsRow(
-              icon: Icons.group_outlined,
-              title: s.profileSharedProjects,
-              value: '2',
-              showChevron: true,
+            // 数字与共享项目页同源（members > 1），删改项目后回来不会失真。
+            AnimatedBuilder(
+              animation: _inbox,
+              builder: (BuildContext context, Widget? _) => SettingsRow(
+                icon: Icons.group_outlined,
+                title: s.profileSharedProjects,
+                value: '${_inbox.sharedProjects.length}',
+                showChevron: true,
+                onTap: () => _push(context, SharedProjectsPage(store: _inbox)),
+              ),
             ),
             SettingsRow(
               icon: Icons.help_outline,
               title: s.profileHelp,
               showChevron: true,
+              onTap: () => _push(context, const FeedbackPage()),
             ),
           ],
         ),
@@ -145,22 +188,36 @@ class ProfilePage extends StatelessWidget {
 }
 
 class _ProfileHeader extends StatelessWidget {
-  const _ProfileHeader({required this.strings, required this.colors});
+  const _ProfileHeader({
+    required this.strings,
+    required this.colors,
+    required this.onAvatar,
+  });
 
   final AppStrings strings;
   final AppSemanticColors colors;
+  final VoidCallback onAvatar;
 
   @override
   Widget build(BuildContext context) => SizedBox(
     height: 156,
     child: Column(
       children: <Widget>[
-        ClipOval(
-          child: Image.asset(
-            'assets/images/profile_avatar.png',
-            width: 88,
-            height: 88,
-            fit: BoxFit.cover,
+        Semantics(
+          button: true,
+          label: strings.personalInfo,
+          child: GestureDetector(
+            key: ProfilePage.avatarKey,
+            onTap: onAvatar,
+            behavior: HitTestBehavior.opaque,
+            child: ClipOval(
+              child: Image.asset(
+                'assets/images/profile_avatar.png',
+                width: 88,
+                height: 88,
+                fit: BoxFit.cover,
+              ),
+            ),
           ),
         ),
         const SizedBox(height: 10),

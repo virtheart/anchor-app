@@ -7,7 +7,6 @@ import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
 import 'package:anchor_app/features/profile/about_page.dart';
 import 'package:anchor_app/features/profile/appearance_page.dart';
-import 'package:anchor_app/features/profile/feedback_page.dart';
 import 'package:anchor_app/features/profile/integrations_page.dart';
 import 'package:anchor_app/features/profile/legal_page.dart';
 import 'package:anchor_app/features/profile/notifications_page.dart';
@@ -25,7 +24,11 @@ import 'package:anchor_app/widgets/anchor_dialog.dart';
 /// L03 Appearance / L04 Notifications / L05 Integrations。
 /// 所有值都读写 [AppSettings]，返回 L01 后横幅 / 数量不会失真。
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key});
+  const SettingsPage({super.key, this.focusPlanning = false});
+
+  /// L01 的 Planning 行进来时直接滚到 PLANNING 分组：
+  /// 那一行的副标题就是 Work hours, morning brief，落在这里才不像「点错页面」。
+  final bool focusPlanning;
 
   static const Key appearanceRowKey = Key('settings_appearance_row');
   static const Key notificationsRowKey = Key('settings_notifications_row');
@@ -34,7 +37,6 @@ class SettingsPage extends StatelessWidget {
   static const Key signOutKey = Key('settings_sign_out');
   static const Key securityCenterRowKey = Key('settings_security_center_row');
   static const Key privacySettingsRowKey = Key('settings_privacy_row');
-  static const Key feedbackRowKey = Key('settings_feedback_row');
   static const Key aboutRowKey = Key('settings_about_row');
   static const Key privacyPolicyRowKey = Key('settings_privacy_policy_row');
   static const Key termsRowKey = Key('settings_terms_row');
@@ -176,41 +178,44 @@ class SettingsPage extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 10),
-        SettingsSection(
-          label: s.settingsPlanning,
-          rows: <Widget>[
-            SettingsRow(
-              icon: Icons.wb_sunny_outlined,
-              title: s.settingMorningBrief,
-              value: s.time(settings.morningBriefTime),
-              showChevron: true,
-              onTap: () => _pickTime(
-                context,
+        _ScrollToSection(
+          focus: focusPlanning,
+          child: SettingsSection(
+            label: s.settingsPlanning,
+            rows: <Widget>[
+              SettingsRow(
+                icon: Icons.wb_sunny_outlined,
                 title: s.settingMorningBrief,
-                value: settings.morningBriefTime,
-                onPicked: settings.setMorningBriefTime,
+                value: s.time(settings.morningBriefTime),
+                showChevron: true,
+                onTap: () => _pickTime(
+                  context,
+                  title: s.settingMorningBrief,
+                  value: settings.morningBriefTime,
+                  onPicked: settings.setMorningBriefTime,
+                ),
               ),
-            ),
-            SettingsRow(
-              icon: Icons.bedtime_outlined,
-              title: s.settingEveningReview,
-              value: s.time(settings.eveningReviewTime),
-              showChevron: true,
-              onTap: () => _pickTime(
-                context,
+              SettingsRow(
+                icon: Icons.bedtime_outlined,
                 title: s.settingEveningReview,
-                value: settings.eveningReviewTime,
-                onPicked: settings.setEveningReviewTime,
+                value: s.time(settings.eveningReviewTime),
+                showChevron: true,
+                onTap: () => _pickTime(
+                  context,
+                  title: s.settingEveningReview,
+                  value: settings.eveningReviewTime,
+                  onPicked: settings.setEveningReviewTime,
+                ),
               ),
-            ),
-            SettingsRow(
-              icon: Icons.work_outline,
-              title: s.settingWorkHours,
-              value: workHours,
-              showChevron: true,
-              onTap: () => _pickWorkHours(context, settings),
-            ),
-          ],
+              SettingsRow(
+                icon: Icons.work_outline,
+                title: s.settingWorkHours,
+                value: workHours,
+                showChevron: true,
+                onTap: () => _pickWorkHours(context, settings),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 10),
         SettingsSection(
@@ -290,13 +295,6 @@ class SettingsPage extends StatelessWidget {
               onTap: () => _open(context, const PrivacySettingsPage()),
             ),
             SettingsRow(
-              key: feedbackRowKey,
-              icon: Icons.chat_bubble_outline,
-              title: s.feedbackLabel,
-              showChevron: true,
-              onTap: () => _open(context, const FeedbackPage()),
-            ),
-            SettingsRow(
               key: aboutRowKey,
               icon: Icons.info_outline,
               title: s.aboutAnchor,
@@ -345,4 +343,34 @@ class SettingsPage extends StatelessWidget {
       ],
     );
   }
+}
+
+/// 第一帧后把目标分组滚到视口顶部；只在从 L01 的 Planning 行进来时启用。
+class _ScrollToSection extends StatefulWidget {
+  const _ScrollToSection({required this.focus, required this.child});
+
+  final bool focus;
+  final Widget child;
+
+  @override
+  State<_ScrollToSection> createState() => _ScrollToSectionState();
+}
+
+class _ScrollToSectionState extends State<_ScrollToSection> {
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.focus) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Scrollable.ensureVisible(
+        context,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

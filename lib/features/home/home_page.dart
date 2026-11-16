@@ -5,6 +5,7 @@ import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/features/capture/capture_page.dart';
 import 'package:anchor_app/features/capture/capture_parser.dart';
+import 'package:anchor_app/features/calendar/calendar_data.dart';
 import 'package:anchor_app/features/home/home_destinations.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/features/today/all_done_page.dart';
@@ -37,6 +38,16 @@ class _HomePageState extends State<HomePage> {
   /// 两处共用同一份 store（InboxPage 内部不再自己建一份）。
   final InboxStore _inbox = InboxStore();
 
+  /// Calendar 同理：L01 的 Goals 打开的 E06 与日历 Tab 共用周负载，
+  /// 在规划页里点 Fix 挪过的任务，切回日历不会失真。
+  final CalendarStore _calendar = CalendarStore();
+
+  @override
+  void dispose() {
+    _calendar.dispose();
+    super.dispose();
+  }
+
   void _select(int index) => setState(() => _index = index);
 
   /// 长按 Today Tab 的开发预览：把尚未接入真实时间 / 网络状态的流程页
@@ -48,21 +59,16 @@ class _HomePageState extends State<HomePage> {
     switch (choice) {
       case 0: // B03 Morning brief
         await Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => const MorningBriefPage(),
-          ),
+          MaterialPageRoute<void>(builder: (_) => const MorningBriefPage()),
         );
       case 1: // B05 Overdue reschedule
         await OverdueRescheduleSheet.show(context, strings: s);
       case 2: // B07 All done
-        await Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => const AllDonePage()),
-        );
+        await Navigator.of(context)
+            .push(MaterialPageRoute<void>(builder: (_) => const AllDonePage()));
       case 3: // B08 Evening review
         await Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => const EveningReviewPage(),
-          ),
+          MaterialPageRoute<void>(builder: (_) => const EveningReviewPage()),
         );
       case 4: // M01 Offline：B01 + 离线横幅
         await Navigator.of(context).push(
@@ -83,9 +89,7 @@ class _HomePageState extends State<HomePage> {
         );
       case 6: // M03 Loading
         await Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => LoadingStatePage(strings: s),
-          ),
+          MaterialPageRoute<void>(builder: (_) => LoadingStatePage(strings: s)),
         );
     }
   }
@@ -140,6 +144,7 @@ class _HomePageState extends State<HomePage> {
     final List<HomeDestination> destinations = homeDestinations(
       s,
       inboxStore: _inbox,
+      calendarStore: _calendar,
     );
 
     // 设计稿 402 × 874：胶囊底边 834 = 底部 34 的 Home Indicator 区 + 6 留白。
@@ -156,34 +161,34 @@ class _HomePageState extends State<HomePage> {
       child: Scaffold(
         body: Stack(
           children: <Widget>[
-          Positioned.fill(
-            child: IndexedStack(
-              index: _index,
-              children: <Widget>[
-                for (final HomeDestination d in destinations) d.page(context),
-              ],
-            ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: bottomInset,
-            height: AppTabBarMetrics.height,
-            child: Center(
-              child: AnchorTabBar(
-                tabs: <AnchorTabSpec>[
-                  for (final HomeDestination d in destinations) d.tab,
-                ],
+            Positioned.fill(
+              child: IndexedStack(
                 index: _index,
-                onSelect: _select,
-                onCapture: () => _openCapture(s),
-                onLongPress: (int i) {
-                  if (i == 0) _openFlowPreview(s);
-                },
-                captureLabel: s.captureTitle,
+                children: <Widget>[
+                  for (final HomeDestination d in destinations) d.page(context),
+                ],
               ),
             ),
-          ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: bottomInset,
+              height: AppTabBarMetrics.height,
+              child: Center(
+                child: AnchorTabBar(
+                  tabs: <AnchorTabSpec>[
+                    for (final HomeDestination d in destinations) d.tab,
+                  ],
+                  index: _index,
+                  onSelect: _select,
+                  onCapture: () => _openCapture(s),
+                  onLongPress: (int i) {
+                    if (i == 0) _openFlowPreview(s);
+                  },
+                  captureLabel: s.captureTitle,
+                ),
+              ),
+            ),
           ],
         ),
       ),
