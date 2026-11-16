@@ -1,0 +1,332 @@
+import 'package:flutter/material.dart';
+
+import 'package:anchor_app/core/app_strings.dart';
+import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/features/assistant/assistant_breakdown_page.dart';
+import 'package:anchor_app/features/assistant/assistant_brain_dump_page.dart';
+import 'package:anchor_app/features/assistant/assistant_chat_page.dart';
+import 'package:anchor_app/features/assistant/assistant_data.dart';
+import 'package:anchor_app/features/assistant/assistant_plan_flow_page.dart';
+import 'package:anchor_app/features/assistant/assistant_rebalance_page.dart';
+import 'package:anchor_app/features/assistant/widgets/assistant_bits.dart';
+import 'package:anchor_app/features/inbox/inbox_data.dart';
+import 'package:anchor_app/widgets/anchor_controls.dart';
+
+/// H01：Ask Docket 首页（node 2015:3339）。
+///
+/// 四张动作卡分别进入 H02/H03（规划）、H04（拆解）、H05（Brain dump）、
+/// H06（Rebalance）；最近对话与底部输入条进入 H07。任何子流程产生的
+/// [AssistantOutcome] 都会原样冒泡给 Today，由它决定怎么写回任务列表。
+class AssistantHomePage extends StatefulWidget {
+  const AssistantHomePage({super.key, required this.strings, this.inboxStore});
+
+  final AppStrings strings;
+
+  /// H05 的「Add tasks to Inbox」要落到主页面持有的同一份 store。
+  final InboxStore? inboxStore;
+
+  static const Key planKey = Key('assistant_action_plan');
+  static const Key breakdownKey = Key('assistant_action_breakdown');
+  static const Key brainDumpKey = Key('assistant_action_brain_dump');
+  static const Key rebalanceKey = Key('assistant_action_rebalance');
+  static const Key seeAllKey = Key('assistant_see_all');
+
+  static Future<AssistantOutcome?> show(
+    BuildContext context, {
+    required AppStrings strings,
+    InboxStore? inboxStore,
+  }) => Navigator.of(context).push<AssistantOutcome>(
+    MaterialPageRoute<AssistantOutcome>(
+      builder: (BuildContext _) =>
+          AssistantHomePage(strings: strings, inboxStore: inboxStore),
+    ),
+  );
+
+  @override
+  State<AssistantHomePage> createState() => _AssistantHomePageState();
+}
+
+class _AssistantHomePageState extends State<AssistantHomePage> {
+  bool _showAllRecents = false;
+
+  Future<AssistantOutcome?> _run(AssistantActionType type) {
+    final AppStrings s = widget.strings;
+    return switch (type) {
+      AssistantActionType.planDay => AssistantPlanFlowPage.show(
+        context,
+        strings: s,
+      ),
+      AssistantActionType.breakDown => AssistantBreakdownPage.show(
+        context,
+        strings: s,
+      ),
+      AssistantActionType.brainDump => AssistantBrainDumpPage.show(
+        context,
+        strings: s,
+        inboxStore: widget.inboxStore,
+      ),
+      AssistantActionType.rebalance => AssistantRebalancePage.show(
+        context,
+        strings: s,
+      ),
+    };
+  }
+
+  Future<void> _start(AssistantActionType type) async {
+    final AssistantOutcome? outcome = await _run(type);
+    if (!mounted || outcome == null) return;
+    Navigator.of(context).pop(outcome);
+  }
+
+  Future<void> _openChat(String question, {bool rich = false}) {
+    return Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext _) => AssistantChatPage(
+          strings: widget.strings,
+          question: question,
+          rich: rich,
+        ),
+      ),
+    );
+  }
+
+  void _showTodaySummary() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(widget.strings.assistantText('plan_summary')),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppStrings s = widget.strings;
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    final List<AssistantRecent> recents = _showAllRecents
+        ? assistantRecents
+        : assistantRecents.take(2).toList();
+
+    return Scaffold(
+      backgroundColor: c.bgCanvas,
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: <Widget>[
+            AssistantTopBar(
+              trailing: AnchorRoundIconButton(
+                icon: Icons.schedule_rounded,
+                label: s.focusToday,
+                size: 40,
+                iconSize: 20,
+                onTap: _showTodaySummary,
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+                children: <Widget>[
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: DocketMark(size: 56, radius: 16),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    s.assistantHomeTitle,
+                    style: AppTextStyles.headingH1.copyWith(
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    s.assistantHomeSubtitle,
+                    style: AppTextStyles.bodyLargeRegular.copyWith(
+                      color: c.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: _actionCard(AssistantActionType.planDay, s, c),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _actionCard(AssistantActionType.breakDown, s, c),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: _actionCard(AssistantActionType.brainDump, s, c),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _actionCard(AssistantActionType.rebalance, s, c),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    height: 20,
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            s.assistantText('recent'),
+                            style: AppTextStyles.headingH5.copyWith(
+                              color: c.textPrimary,
+                            ),
+                          ),
+                        ),
+                        GestureDetector(
+                          key: AssistantHomePage.seeAllKey,
+                          onTap: () => setState(
+                            () => _showAllRecents = !_showAllRecents,
+                          ),
+                          child: Text(
+                            _showAllRecents
+                                ? s.assistantShowLess
+                                : s.assistantSeeAll,
+                            style: AppTextStyles.bodyMediumMedium.copyWith(
+                              color: c.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  for (final AssistantRecent recent in recents)
+                    _recentRow(recent, s, c),
+                ],
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                8,
+                16,
+                MediaQuery.paddingOf(context).bottom + 12,
+              ),
+              child: AssistantComposer(
+                strings: s,
+                hint: s.assistantAskHint,
+                onSend: (String text) => _openChat(text),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _actionCard(
+    AssistantActionType type,
+    AppStrings s,
+    AppSemanticColors c,
+  ) {
+    final Key key = switch (type) {
+      AssistantActionType.planDay => AssistantHomePage.planKey,
+      AssistantActionType.breakDown => AssistantHomePage.breakdownKey,
+      AssistantActionType.brainDump => AssistantHomePage.brainDumpKey,
+      AssistantActionType.rebalance => AssistantHomePage.rebalanceKey,
+    };
+    return Semantics(
+      button: true,
+      label: assistantTitleOf(s, type),
+      child: GestureDetector(
+        key: key,
+        onTap: () => _start(type),
+        child: Container(
+          height: 118,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: c.bgSurface,
+            borderRadius: BorderRadius.circular(AppRadius.xl),
+            border: Border.all(color: c.borderSubtle),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: c.borderSubtle),
+                ),
+                alignment: Alignment.center,
+                child: Icon(type.icon, size: 18, color: c.textPrimary),
+              ),
+              const Spacer(),
+              Text(
+                assistantTitleOf(s, type),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.headingH5.copyWith(color: c.textPrimary),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                assistantSubtitleOf(s, type),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.bodySmallRegular.copyWith(
+                  color: c.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _recentRow(AssistantRecent recent, AppStrings s, AppSemanticColors c) {
+    return SizedBox(
+      height: 40,
+      child: Row(
+        children: <Widget>[
+          Icon(
+            Icons.chat_bubble_outline_rounded,
+            size: 20,
+            color: c.textTertiary,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: GestureDetector(
+              onTap: () => _openChat(
+                s.assistantText(recent.questionKey),
+                rich: recent.rich,
+              ),
+              behavior: HitTestBehavior.opaque,
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      s.assistantText(recent.questionKey),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.bodyLargeRegular.copyWith(
+                        color: c.textPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    s.assistantText(recent.timeKey),
+                    style: AppTextStyles.bodyMediumRegular.copyWith(
+                      color: c.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

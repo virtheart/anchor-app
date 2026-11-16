@@ -1,0 +1,269 @@
+import 'package:flutter/material.dart';
+
+import 'package:anchor_app/core/app_strings.dart';
+import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/features/capture/task_detail_data.dart';
+import 'package:anchor_app/features/capture/widgets/capture_sheet.dart';
+import 'package:anchor_app/widgets/anchor_sheet.dart';
+
+/// C05 Repeat：重复方式单选 + 自定义星期 + 结束条件 + 接下来三次。
+class RepeatSheet extends StatefulWidget {
+  const RepeatSheet({
+    super.key,
+    required this.strings,
+    required this.initial,
+    this.now,
+  });
+
+  final AppStrings strings;
+  final RepeatSetting initial;
+  final DateTime? now;
+
+  static const Key customCardKey = Key('repeat_custom_card');
+  static const Key endsKey = Key('repeat_ends');
+  static const Key nextKey = Key('repeat_next');
+
+  static Future<RepeatSetting?> show(
+    BuildContext context, {
+    required AppStrings strings,
+    required RepeatSetting initial,
+    DateTime? now,
+  }) => AnchorSheet.show<RepeatSetting>(
+    context,
+    height: CaptureSheetScaffold.sheetHeight(context, 640),
+    child: RepeatSheet(strings: strings, initial: initial, now: now),
+  );
+
+  @override
+  State<RepeatSheet> createState() => _RepeatSheetState();
+}
+
+class _RepeatSheetState extends State<RepeatSheet> {
+  late RepeatKind _kind = widget.initial.kind;
+  late final Set<int> _weekdays = Set<int>.of(widget.initial.weekdays);
+  late RepeatEnd _end = widget.initial.end;
+
+  DateTime get _today {
+    final DateTime base = widget.now ?? DateTime.now();
+    return DateTime(base.year, base.month, base.day);
+  }
+
+  RepeatSetting get _value =>
+      RepeatSetting(kind: _kind, weekdays: _weekdays, end: _end);
+
+  void _done() => Navigator.of(context).pop(_value);
+
+  @override
+  Widget build(BuildContext context) {
+    final AppStrings s = widget.strings;
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    final List<DateTime> next = _nextOccurrences(_value, _today);
+
+    return CaptureSheetScaffold(
+      strings: s,
+      title: s.captureRepeatTitle,
+      onDone: _done,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          _row(RepeatKind.never, s.taskDetailText('repeat_never')),
+          const SizedBox(height: 8),
+          _row(RepeatKind.daily, s.taskDetailText('repeat_every_day')),
+          const SizedBox(height: 8),
+          _row(
+            RepeatKind.weekdays,
+            s.taskDetailText('repeat_every_weekday'),
+            subtitle: s.taskDetailText('repeat_sub_weekday'),
+          ),
+          const SizedBox(height: 8),
+          _row(
+            RepeatKind.weekly,
+            s.taskDetailText('repeat_every_week'),
+            subtitle: s.taskDetailText('repeat_sub_on_weekday'),
+          ),
+          const SizedBox(height: 8),
+          _row(
+            RepeatKind.monthly,
+            s.taskDetailText('repeat_every_month'),
+            subtitle: s.taskDetailText('repeat_sub_on_day'),
+          ),
+          const SizedBox(height: 12),
+          _customCard(s, c),
+          if (next.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 12),
+            Row(
+              key: RepeatSheet.nextKey,
+              children: <Widget>[
+                Icon(
+                  Icons.info_outline_rounded,
+                  size: 18,
+                  color: c.textTertiary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    s.captureRepeatNext(next),
+                    style: AppTextStyles.bodySmallRegular.copyWith(
+                      color: c.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _row(RepeatKind kind, String label, {String? subtitle}) =>
+      CaptureRadioRow(
+        key: Key('repeat_${kind.name}'),
+        label: label,
+        subtitle: subtitle,
+        selected: _kind == kind,
+        onTap: () => setState(() => _kind = kind),
+      );
+
+  Widget _customCard(AppStrings s, AppSemanticColors c) {
+    return Container(
+      key: RepeatSheet.customCardKey,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      decoration: BoxDecoration(
+        color: c.bgSurface,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: c.borderSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          GestureDetector(
+            onTap: () => setState(() => _kind = RepeatKind.custom),
+            behavior: HitTestBehavior.opaque,
+            child: Text(
+              s.captureRepeatCustom,
+              style: AppTextStyles.bodyLargeMedium.copyWith(
+                color: c.textPrimary,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: <Widget>[
+              for (int day = 1; day <= 7; day++) ...<Widget>[
+                if (day > 1) const SizedBox(width: 6),
+                Expanded(child: _weekdayChip(day, s, c)),
+              ],
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text(
+            s.captureRepeatEnds,
+            style: AppTextStyles.bodyLargeRegular.copyWith(
+              color: c.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          _endsSegment(s, c),
+        ],
+      ),
+    );
+  }
+
+  Widget _weekdayChip(int day, AppStrings s, AppSemanticColors c) {
+    final bool selected = _weekdays.contains(day);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: s.weekdayShort(DateTime(2025, 1, 5 + day)),
+      child: GestureDetector(
+        onTap: () => setState(() {
+          _kind = RepeatKind.custom;
+          if (!_weekdays.remove(day)) _weekdays.add(day);
+        }),
+        child: Container(
+          height: 40,
+          decoration: BoxDecoration(
+            color: selected ? c.bgPrimary : c.bgSubtle,
+            borderRadius: BorderRadius.circular(AppRadius.sm + 2),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            s.weekdayLetter(day),
+            style: AppTextStyles.bodyMediumMedium.copyWith(
+              color: selected ? c.textOnPrimary : c.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _endsSegment(AppStrings s, AppSemanticColors c) {
+    final List<(RepeatEnd, String)> options = <(RepeatEnd, String)>[
+      (RepeatEnd.never, s.taskDetailText('repeat_never')),
+      (RepeatEnd.onDate, s.captureRepeatEndsOnDate),
+      (RepeatEnd.afterCount, s.captureRepeatEndsAfter),
+    ];
+
+    return Container(
+      key: RepeatSheet.endsKey,
+      height: 40,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: c.bgSubtle,
+        borderRadius: BorderRadius.circular(AppRadius.full),
+      ),
+      child: Row(
+        children: <Widget>[
+          for (final (RepeatEnd value, String label) in options)
+            Expanded(
+              child: GestureDetector(
+                onTap: () => setState(() => _end = value),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  decoration: BoxDecoration(
+                    color: _end == value ? c.bgSurface : null,
+                    borderRadius: BorderRadius.circular(AppRadius.full),
+                  ),
+                  alignment: Alignment.center,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: AppTextStyles.bodySmallMedium.copyWith(
+                        color: _end == value ? c.textPrimary : c.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 今天之后按重复规则取三次；「从不」返回空，调用方据此隐藏 Next 行。
+List<DateTime> _nextOccurrences(RepeatSetting repeat, DateTime today) {
+  final List<DateTime> result = <DateTime>[];
+  if (repeat.kind == RepeatKind.never) return result;
+
+  DateTime cursor = today;
+  // 最多找 400 天：覆盖每月 31 日跨过 2 月的情况。
+  for (int i = 0; i < 400 && result.length < 3; i++) {
+    cursor = cursor.add(const Duration(days: 1));
+    final bool match = switch (repeat.kind) {
+      RepeatKind.never => false,
+      RepeatKind.daily => true,
+      RepeatKind.weekdays => cursor.weekday <= DateTime.friday,
+      RepeatKind.weekly => cursor.weekday == today.weekday,
+      RepeatKind.monthly => cursor.day == today.day,
+      RepeatKind.custom => repeat.weekdays.contains(cursor.weekday),
+    };
+    if (match) result.add(cursor);
+  }
+  return result;
+}

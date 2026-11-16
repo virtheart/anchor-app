@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/features/calendar/calendar_page.dart';
 import 'package:anchor_app/features/habits/habits_page.dart';
+import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/features/inbox/inbox_page.dart';
 import 'package:anchor_app/features/today/today_page.dart';
 import 'package:anchor_app/widgets/anchor_tab_spec.dart';
@@ -24,14 +25,21 @@ String _nav(String name) => 'assets/icons/nav/$name.png';
 ///
 /// 图标是单色透明 PNG：未激活用描边版、激活用实心版，颜色由组件按设计 token
 /// 运行时着色，所以这里只负责「哪个 Tab 用哪张图、跳哪个页」。
-List<HomeDestination> homeDestinations(AppStrings s) => <HomeDestination>[
+///
+/// [inboxStore] 由主页面持有并传进来：C01 记录卡提交的任务要立刻出现在
+/// Inbox Tab 里，两处必须共用同一份数据。不传时 InboxPage 自己建一份，
+/// 单页测试照旧。
+List<HomeDestination> homeDestinations(
+  AppStrings s, {
+  InboxStore? inboxStore,
+}) => <HomeDestination>[
       HomeDestination(
         tab: AnchorTabSpec(
           label: s.todayTitle,
           icon: _nav('today'),
           activeIcon: _nav('today_fill'),
         ),
-        page: (_) => const TodayPage(),
+        page: (_) => TodayPage(inboxStore: inboxStore),
       ),
       HomeDestination(
         tab: AnchorTabSpec(
@@ -39,7 +47,7 @@ List<HomeDestination> homeDestinations(AppStrings s) => <HomeDestination>[
           icon: _nav('inbox'),
           activeIcon: _nav('inbox_fill'),
         ),
-        page: (_) => const InboxPage(),
+        page: (_) => InboxPage(store: inboxStore),
       ),
       HomeDestination(
         tab: AnchorTabSpec(

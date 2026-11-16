@@ -11,10 +11,31 @@ import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/email_validator.dart';
 import 'package:anchor_app/core/login_provider.dart';
+import 'package:anchor_app/features/assistant/assistant_breakdown_page.dart';
+import 'package:anchor_app/features/assistant/assistant_brain_dump_page.dart';
+import 'package:anchor_app/features/assistant/assistant_chat_page.dart';
+import 'package:anchor_app/features/assistant/assistant_home_page.dart';
+import 'package:anchor_app/features/assistant/assistant_plan_flow_page.dart';
+import 'package:anchor_app/features/assistant/assistant_rebalance_page.dart';
 import 'package:anchor_app/features/auth/email_auth_page.dart';
 import 'package:anchor_app/features/auth/widgets/email_step.dart';
 import 'package:anchor_app/features/auth/widgets/verify_step.dart';
 import 'package:anchor_app/features/calendar/calendar_page.dart';
+import 'package:anchor_app/features/capture/capture_parser.dart';
+import 'package:anchor_app/features/capture/priority_labels_sheet.dart';
+import 'package:anchor_app/features/capture/repeat_sheet.dart';
+import 'package:anchor_app/features/capture/schedule_sheet.dart';
+import 'package:anchor_app/features/capture/task_activity_page.dart';
+import 'package:anchor_app/features/capture/task_detail_data.dart';
+import 'package:anchor_app/features/capture/task_detail_page.dart';
+import 'package:anchor_app/features/capture/task_subtasks_page.dart';
+import 'package:anchor_app/features/capture/time_reminder_sheet.dart';
+import 'package:anchor_app/features/capture/voice_capture_sheet.dart';
+import 'package:anchor_app/features/capture/widgets/capture_card.dart';
+import 'package:anchor_app/features/capture/widgets/capture_input.dart';
+import 'package:anchor_app/features/capture/widgets/capture_sheet.dart';
+import 'package:anchor_app/features/capture/widgets/task_subtasks_card.dart';
+import 'package:anchor_app/features/capture/widgets/voice_waveform.dart';
 import 'package:anchor_app/features/home/home_destinations.dart';
 import 'package:anchor_app/features/habits/habits_page.dart';
 import 'package:anchor_app/features/home/home_page.dart';
@@ -39,6 +60,7 @@ import 'package:anchor_app/features/today/evening_review_page.dart';
 import 'package:anchor_app/features/today/loading_state_page.dart';
 import 'package:anchor_app/features/today/morning_brief_page.dart';
 import 'package:anchor_app/features/today/overdue_reschedule_sheet.dart';
+import 'package:anchor_app/features/today/today_data.dart';
 import 'package:anchor_app/features/today/today_flow_preview.dart';
 import 'package:anchor_app/features/today/today_page.dart';
 import 'package:anchor_app/features/today/today_task.dart';
@@ -129,7 +151,9 @@ Future<void> _pumpDesign(
   await tester.pumpWidget(
     _app(
       locale,
-      home,
+      // 设计稿里的弹层在运行时由 BottomSheet 提供 Material；测试直接挂载
+      // 弹层内容时补一层透明 Material，供 TextField 等组件查找祖先。
+      Material(type: MaterialType.transparency, child: home),
       disableAnimations: disableAnimations,
       brightness: brightness,
       settings: settings,
@@ -686,7 +710,9 @@ void main() {
     expect(find.text('Today page placeholder'), findsNothing);
   });
 
-  testWidgets('Capture（+）弹出占位抽屉；中文只显示激活 Tab 的文字', (WidgetTester tester) async {
+  testWidgets('Capture（+）打开 C01 记录卡；中文只显示激活 Tab 的文字', (
+    WidgetTester tester,
+  ) async {
     await _pumpDesign(tester, const HomePage(), locale: const Locale('zh'));
     expect(
       find.descendant(of: find.byType(AnchorTabBar), matching: find.text('今天')),
@@ -696,8 +722,73 @@ void main() {
 
     await tester.tap(find.byKey(AnchorTabBar.captureKey));
     await tester.pumpAndSettle();
-    expect(find.byKey(HomePage.captureSheetKey), findsOneWidget);
-    expect(find.text('记录页面占位'), findsOneWidget);
+
+    // C01：卡片 16 边距、浮在页面之上（背后仍能看到 Today），底边贴屏幕下方。
+    final Rect card = tester.getRect(find.byKey(CaptureCard.cardKey));
+    expect(card.left, closeTo(16, 0.5));
+    expect(card.right, closeTo(402 - 16, 0.5));
+    expect(find.byType(TodayPage), findsOneWidget);
+    // 空输入：没有识别结果，发送键禁用。
+    expect(find.text('还没有识别结果'), findsOneWidget);
+    expect(find.text('自然输入：明天、!1、#项目'), findsOneWidget);
+  });
+
+  testWidgets('记录卡识别日期 / 优先级 / 项目，发送后落到 Inbox 列表', (WidgetTester tester) async {
+    await _pumpDesign(tester, const HomePage());
+
+    await tester.tap(find.byKey(AnchorTabBar.captureKey));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(CaptureInput.fieldKey),
+      'Call Maya about the venue tmrw 4pm !1 #Studio',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('3 details found'), findsOneWidget);
+    expect(find.byKey(const Key('capture_chip_date')), findsOneWidget);
+    expect(find.byKey(const Key('capture_chip_priority')), findsOneWidget);
+    expect(find.byKey(const Key('capture_chip_project')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('capture_send')));
+    await tester.pumpAndSettle();
+
+    // 记录卡关闭，任务进 Inbox（标题是用户原文，日期进「本周」）。
+    expect(find.byKey(CaptureCard.cardKey), findsNothing);
+    await tester.tap(find.byKey(AnchorTabItem.keyFor(1)));
+    await tester.pumpAndSettle();
+    expect(find.text('Call Maya about the venue'), findsOneWidget);
+  });
+
+  testWidgets('C02 语音抽屉：计时与转写逐段出现，确认后回填输入框', (WidgetTester tester) async {
+    await _pumpDesign(tester, const HomePage());
+
+    await tester.tap(find.byKey(AnchorTabBar.captureKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('capture_voice')));
+    // 声波是一直循环的动画，这里不能 pumpAndSettle（永远不静止）。
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.byKey(VoiceCaptureSheet.sheetKey), findsOneWidget);
+    expect(find.text('Listening'), findsOneWidget);
+    expect(find.byKey(const Key('voice_timer')), findsOneWidget);
+
+    // 4 段示例每隔 900ms 出现一段。
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.byType(VoiceWaveform), findsOneWidget);
+
+    await tester.tap(find.byKey(VoiceCaptureSheet.confirmKey));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(VoiceCaptureSheet.sheetKey), findsNothing);
+    // 转写回填进 C01 的输入框，后续解析仍走同一套规则（Friday 被识别成日期）。
+    expect(
+      find.text('Pick up dry cleaning Friday after work and remind me at 5'),
+      findsOneWidget,
+    );
+    expect(find.text('1 detail found'), findsOneWidget);
   });
 
   testWidgets('AnchorTabBar 与页面解耦：只传两个 Tab 也能独立复用', (
@@ -2516,6 +2607,617 @@ void main() {
     expect(find.text('个人资料'), findsNothing); // 头像语义标签不是可见文字
     expect(find.textContaining('Docket'), findsNothing);
     expect(const AppStrings(Locale('zh')).askLabel, 'Ask');
+  });
+
+  // ── C01 记录卡的自然语言解析（纯函数） ──────────────────────────────────────
+
+  group('C01 解析', () {
+    // 2026-11-11 是周三。设计稿的示例写的是「Wednesday, Nov 12」，但稿上的
+    // 日期是虚构的（2026-11-12 实际是周四），所以基准日取真实的周三。
+    final DateTime wed = DateTime(2026, 11, 11);
+
+    test('英文：日期 / 时间 / 优先级 / 项目，日期与时间算一项', () {
+      final CaptureDraft d = CaptureParser.parse(
+        'Call Maya about the venue tmrw 4pm !1 #Studio',
+        now: wed,
+      );
+      expect(d.title, 'Call Maya about the venue');
+      expect(d.date, DateTime(2026, 11, 12));
+      expect(d.time, const TimeOfDay(hour: 16, minute: 0));
+      expect(d.priority, 1);
+      expect(d.project, 'Studio');
+      expect(d.detailCount, 3);
+    });
+
+    test('中文：明天下午4点半，标题只留动作', () {
+      final CaptureDraft d = CaptureParser.parse('明天下午4点半给妈妈打电话', now: wed);
+      expect(d.title, '给妈妈打电话');
+      expect(d.date, DateTime(2026, 11, 12));
+      expect(d.time, const TimeOfDay(hour: 16, minute: 30));
+      expect(d.detailCount, 1);
+    });
+
+    test('说当天的星期几算下周（与日历 App 一致）', () {
+      expect(CaptureParser.parse('wed', now: wed).date, DateTime(2026, 11, 18));
+      expect(CaptureParser.parse('周五', now: wed).date, DateTime(2026, 11, 13));
+      expect(
+        CaptureParser.parse('next week', now: wed).date,
+        DateTime(2026, 11, 16),
+      );
+    });
+
+    test('没有识别结果时标题就是原文，不会吞字', () {
+      final CaptureDraft d = CaptureParser.parse('买咖啡滤纸', now: wed);
+      expect(d.title, '买咖啡滤纸');
+      expect(d.detailCount, 0);
+      expect(d.tokens, isEmpty);
+    });
+
+    test('token 位置可用于高亮：按顺序、不重叠', () {
+      final CaptureDraft d = CaptureParser.parse(
+        'tmrw 4pm !2 #Studio',
+        now: wed,
+      );
+      expect(d.tokens.map((CaptureToken t) => t.field).toList(), <CaptureField>[
+        CaptureField.date,
+        CaptureField.time,
+        CaptureField.priority,
+        CaptureField.project,
+      ]);
+      for (int i = 1; i < d.tokens.length; i++) {
+        expect(d.tokens[i].start, greaterThanOrEqualTo(d.tokens[i - 1].end));
+      }
+      expect(d.title, isEmpty);
+    });
+
+    test('不把 sp4 / p10 误判成优先级', () {
+      expect(CaptureParser.parse('sp4 p10', now: wed).priority, isNull);
+      expect(CaptureParser.parse('!4', now: wed).priority, 4);
+    });
+  });
+
+  // ── C03–C09：安排 / 时间 / 重复 / 优先级 / 任务详情 ──────────────────────
+
+  group('C03–C09', () {
+    final DateTime wed = DateTime(2025, 11, 12);
+    final AppStrings en = AppStrings(const Locale('en'));
+
+    testWidgets('C03 安排：快捷行 / 真实月历 / 摘要联动', (WidgetTester tester) async {
+      await _pumpDesign(
+        tester,
+        ScheduleSheet(
+          strings: en,
+          now: wed,
+          initial: ScheduleSelection(
+            date: wed,
+            time: const TimeOfDay(hour: 16, minute: 0),
+          ),
+        ),
+      );
+
+      expect(find.text('Schedule'), findsOneWidget);
+      expect(find.text('Wed 4pm for 1h'), findsOneWidget);
+      expect(find.text('November'), findsOneWidget);
+      expect(find.text('Next week'), findsOneWidget);
+      expect(find.text('Mon, Nov 17'), findsOneWidget);
+
+      // 顶栏的 Cancel / Done 必须贴到抽屉左右边缘（Stack 不能收缩到标题宽度）。
+      final Rect sheet = tester.getRect(find.byType(CaptureSheetScaffold));
+      final Rect cancel = tester.getRect(
+        find.byKey(CaptureSheetScaffold.cancelKey),
+      );
+      final Rect done = tester.getRect(
+        find.byKey(CaptureSheetScaffold.doneKey),
+      );
+      expect(cancel.left - sheet.left, lessThan(30));
+      expect(sheet.right - done.right, lessThan(30));
+
+      // 过去的日子划线；选中的 12 号是黑底白字。
+      expect(
+        tester.widget<Text>(find.text('10')).style?.decoration,
+        TextDecoration.lineThrough,
+      );
+      final Container selected = tester.widget<Container>(
+        find
+            .ancestor(of: find.text('12'), matching: find.byType(Container))
+            .first,
+      );
+      expect(
+        (selected.decoration! as BoxDecoration).color,
+        AppSemanticColors.light.bgPrimary,
+      );
+
+      await tester.tap(find.byKey(ScheduleSheet.tomorrowKey));
+      await tester.pumpAndSettle();
+      expect(find.text('Thu 4pm for 1h'), findsOneWidget);
+
+      // 时间行打开 C04，选 30m 后回到 C03 摘要。
+      await tester.ensureVisible(find.byKey(ScheduleSheet.timeRowKey));
+      await tester.tap(find.byKey(ScheduleSheet.timeRowKey));
+      await tester.pumpAndSettle();
+      expect(find.byType(TimeReminderSheet), findsOneWidget);
+      await tester.tap(find.text('30m'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(TimeReminderSheet),
+          matching: find.byKey(CaptureSheetScaffold.doneKey),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Thu 4pm for 30m'), findsOneWidget);
+    });
+
+    testWidgets('C04 时间与提醒：滚轮、时长胶囊、提醒单选与地点行', (WidgetTester tester) async {
+      await _pumpDesign(
+        tester,
+        TimeReminderSheet(
+          strings: en,
+          time: const TimeOfDay(hour: 13, minute: 0),
+          durationMinutes: 60,
+          reminder: ReminderOption.tenMinutesBefore,
+          remindAtPlace: false,
+        ),
+      );
+
+      expect(find.text('Time & reminder'), findsOneWidget);
+      expect(find.byKey(TimeReminderSheet.timeWheelKey), findsOneWidget);
+      expect(find.text('1:00 - 2:00 PM'), findsOneWidget);
+
+      // 五枚时长胶囊按内容宽度排成多行，不能被 Wrap 拉满整行。
+      final Rect chip = tester.getRect(
+        find
+            .ancestor(of: find.text('15m'), matching: find.byType(Container))
+            .first,
+      );
+      expect(chip.width, lessThan(120));
+
+      await tester.tap(find.text('30m'));
+      await tester.pumpAndSettle();
+      expect(find.text('1:00 - 1:30 PM'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('1 hour before'));
+      await tester.tap(find.text('1 hour before'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<CaptureRadioRow>(
+              find.widgetWithText(CaptureRadioRow, '1 hour before'),
+            )
+            .selected,
+        isTrue,
+      );
+
+      await tester.ensureVisible(find.byKey(TimeReminderSheet.placeRowKey));
+      await tester.tap(find.byKey(TimeReminderSheet.placeRowKey));
+      await tester.pumpAndSettle();
+      expect(find.text('When I arrive at the office'), findsOneWidget);
+    });
+
+    testWidgets('C05 重复：工作日选中，接下来三次跳过周末', (WidgetTester tester) async {
+      await _pumpDesign(
+        tester,
+        RepeatSheet(
+          strings: en,
+          now: wed,
+          initial: const RepeatSetting(kind: RepeatKind.weekdays),
+        ),
+      );
+
+      expect(find.text('Every weekday'), findsOneWidget);
+      expect(find.text('Mon to Fri'), findsOneWidget);
+      expect(find.byKey(RepeatSheet.customCardKey), findsOneWidget);
+      expect(
+        find.text('Next: Thu Nov 13, Fri Nov 14, Mon Nov 17'),
+        findsOneWidget,
+      );
+
+      // Custom 卡片里 7 颗周几；默认周一至周五选中。
+      for (final String day in <String>['M', 'T', 'W', 'T', 'F', 'S', 'S']) {
+        expect(find.text(day), findsWidgets);
+      }
+
+      await tester.tap(find.text('Every day'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Next: Thu Nov 13, Fri Nov 14, Sat Nov 15'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('C06 优先级与标签：默认两枚选中，可搜索与新建', (WidgetTester tester) async {
+      await _pumpDesign(
+        tester,
+        PriorityLabelsSheet(
+          strings: en,
+          priority: TaskPriority.p1,
+          labels: <String>['deep-work', 'writing'],
+        ),
+      );
+
+      expect(find.text('Priority & labels'), findsOneWidget);
+      expect(find.text('Urgent'), findsOneWidget);
+      expect(find.text('2 selected'), findsOneWidget);
+
+      await tester.tap(find.text('calls'));
+      await tester.pumpAndSettle();
+      expect(find.text('3 selected'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(PriorityLabelsSheet.filterKey),
+        'focus',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Create “focus”'), findsOneWidget);
+      await tester.tap(find.byKey(PriorityLabelsSheet.createKey));
+      await tester.pumpAndSettle();
+      expect(find.text('4 selected'), findsOneWidget);
+      expect(find.text('focus'), findsOneWidget);
+    });
+
+    testWidgets('C06 键盘弹起时弹层整体上移，不遮挡标签搜索', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(402, 874);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(
+          const Locale('en'),
+          Builder(
+            builder: (BuildContext context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => PriorityLabelsSheet.show(
+                    context,
+                    strings: en,
+                    priority: TaskPriority.p1,
+                    labels: <String>['deep-work', 'writing'],
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pumpAndSettle();
+
+      // CaptureSheetScaffold 自带一层 AnchorSheet，show 里还有一层外壳；
+      // 取外层，它决定弹层贴在键盘上方的位置。
+      final Rect sheet = tester.getRect(find.byKey(AnchorSheet.sheetKey).first);
+      expect(sheet.bottom, lessThanOrEqualTo(874 - 300));
+      expect(
+        tester.getRect(find.byKey(PriorityLabelsSheet.filterKey)).bottom,
+        lessThanOrEqualTo(874 - 300),
+      );
+    });
+
+    testWidgets('C07 任务详情：属性卡、子任务、操作栏，勾选写回 store', (WidgetTester tester) async {
+      final TodayTask task = todaySampleTasks().first;
+      final TaskDetailStore store = TaskDetailStore(now: wed);
+      await _pumpDesign(
+        tester,
+        TaskDetailPage(task: task, store: store, now: wed),
+      );
+
+      expect(find.text('Draft Q4 launch brief'), findsOneWidget);
+      expect(find.textContaining('One page for the team'), findsOneWidget);
+      expect(find.text('Today, 1:00 PM'), findsOneWidget);
+      expect(find.text('10 minutes before'), findsOneWidget);
+      expect(find.text('P1 Urgent'), findsOneWidget);
+      expect(find.text('deep-work'), findsOneWidget);
+      expect(find.text('writing'), findsOneWidget);
+      expect(find.text('2/4'), findsOneWidget);
+      expect(find.text('Collect goals from Jonah'), findsOneWidget);
+      expect(find.text('Focus for 25 min'), findsOneWidget);
+
+      await tester.tap(find.byKey(TaskDetailPage.checkboxKey));
+      await tester.pumpAndSettle();
+      expect(store.detailFor(task).done, isTrue);
+
+      // 点 Subtasks 标题进入 C08。
+      await tester.tap(find.text('Subtasks'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TaskSubtasksPage), findsOneWidget);
+      expect(find.text('Files & links'), findsOneWidget);
+    });
+
+    testWidgets('C08 子任务与文件：接受建议、行内新增子任务', (WidgetTester tester) async {
+      final TodayTask task = todaySampleTasks().first;
+      final TaskDetailStore store = TaskDetailStore(now: wed);
+      await _pumpDesign(
+        tester,
+        TaskSubtasksPage(task: task, store: store, now: wed),
+      );
+
+      expect(find.text('Suggested by Docket'), findsOneWidget);
+      expect(find.text('Add launch timeline table'), findsOneWidget);
+      expect(find.text('Q4 launch brief'), findsOneWidget);
+      expect(find.text('Brand guidelines 2025.pdf'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('suggestion_add_0')));
+      await tester.pumpAndSettle();
+      expect(store.detailFor(task).subtasks.length, 5);
+      expect(find.text('2/5'), findsOneWidget);
+
+      await tester.tap(find.byKey(TaskSubtasksFullCard.addRowKey));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(TaskSubtasksFullCard.addFieldKey),
+        'Send recap email',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(store.detailFor(task).subtasks.length, 6);
+      expect(find.text('Send recap email'), findsOneWidget);
+      expect(find.text('2/6'), findsOneWidget);
+    });
+
+    testWidgets('C09 动态：事件 + 评论，点赞与发评论都写回 store', (WidgetTester tester) async {
+      final TodayTask task = todaySampleTasks().first;
+      final TaskDetailStore store = TaskDetailStore(now: wed);
+      await _pumpDesign(tester, TaskActivityPage(task: task, store: store));
+
+      expect(find.text('Activity'), findsOneWidget);
+      expect(find.text('Riley set priority to P1'), findsOneWidget);
+      expect(find.text('Jonah Price'), findsOneWidget);
+      expect(find.textContaining('Goals are in the doc'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('activity_like_1')));
+      await tester.pumpAndSettle();
+      expect(store.detailFor(task).activity[1].likes, 3);
+
+      await tester.enterText(
+        find.byKey(TaskActivityPage.commentFieldKey),
+        'Looks good to me',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(TaskActivityPage.sendKey));
+      await tester.pumpAndSettle();
+      expect(find.text('You'), findsOneWidget);
+      expect(find.text('Looks good to me'), findsOneWidget);
+      expect(store.detailFor(task).activity.last.mine, isTrue);
+    });
+
+    testWidgets('C09 键盘弹起时评论框与发送按钮仍在键盘上方', (WidgetTester tester) async {
+      final TodayTask task = todaySampleTasks().first;
+      final TaskDetailStore store = TaskDetailStore(now: wed);
+      await _pumpDesign(tester, TaskActivityPage(task: task, store: store));
+
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pumpAndSettle();
+
+      const double keyboardTop = 874 - 300;
+      final Rect field = tester.getRect(
+        find.byKey(TaskActivityPage.commentFieldKey),
+      );
+      final Rect send = tester.getRect(find.byKey(TaskActivityPage.sendKey));
+      expect(field.bottom, lessThanOrEqualTo(keyboardTop));
+      expect(send.bottom, lessThanOrEqualTo(keyboardTop));
+    });
+
+    testWidgets('C01 点「Schedule」chip 打开 C03，选完日期回填 chip', (
+      WidgetTester tester,
+    ) async {
+      await _pumpDesign(tester, const HomePage());
+
+      await tester.tap(find.byKey(AnchorTabBar.captureKey));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('capture_chip_schedule')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('capture_chip_schedule')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ScheduleSheet), findsOneWidget);
+
+      await tester.tap(find.byKey(ScheduleSheet.todayKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(CaptureSheetScaffold.doneKey));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('capture_chip_date')), findsOneWidget);
+      expect(find.text('1 detail found'), findsOneWidget);
+    });
+
+    testWidgets('B01 点任务卡进入 C07，勾选完成后返回同步 Today', (WidgetTester tester) async {
+      await _pumpDesign(tester, const TodayPage());
+
+      await tester.tap(find.text('Draft Q4 launch brief'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TaskDetailPage), findsOneWidget);
+
+      await tester.tap(find.byKey(TaskDetailPage.checkboxKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TodayPage), findsOneWidget);
+      final Text title = tester.widget<Text>(
+        find.text('Draft Q4 launch brief'),
+      );
+      expect(title.style?.decoration, TextDecoration.lineThrough);
+    });
+  });
+
+  group('H · AI Assistant', () {
+    Future<void> openAssistant(WidgetTester tester) async {
+      await tester.tap(
+        find.descendant(
+          of: find.byType(TodayHeader),
+          matching: find.text('Ask'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(AssistantHomePage), findsOneWidget);
+    }
+
+    testWidgets('B01 Ask 打开 H01：四张动作卡、最近对话与 See all 展开', (
+      WidgetTester tester,
+    ) async {
+      await _pumpDesign(tester, const HomePage());
+      await openAssistant(tester);
+
+      expect(find.text('What should we sort out, Riley?'), findsOneWidget);
+      expect(find.byKey(AssistantHomePage.planKey), findsOneWidget);
+      expect(find.byKey(AssistantHomePage.breakdownKey), findsOneWidget);
+      expect(find.byKey(AssistantHomePage.brainDumpKey), findsOneWidget);
+      expect(find.byKey(AssistantHomePage.rebalanceKey), findsOneWidget);
+      expect(find.text('What can I push to next week?'), findsOneWidget);
+      expect(find.text('Move standup to 10'), findsNothing);
+
+      await tester.tap(find.byKey(AssistantHomePage.seeAllKey));
+      await tester.pumpAndSettle();
+      expect(find.text('Move standup to 10'), findsOneWidget);
+      expect(find.text('Show less'), findsOneWidget);
+
+      await tester.tap(find.byKey(AssistantHomePage.seeAllKey));
+      await tester.pumpAndSettle();
+      expect(find.text('Move standup to 10'), findsNothing);
+    });
+
+    testWidgets('H02 生成后进入 H03，接受计划写回 Today', (WidgetTester tester) async {
+      final TodayTask first = todaySampleTasks().first;
+      await _pumpDesign(
+        tester,
+        Scaffold(body: TodayPage(initialTasks: <TodayTask>[first])),
+      );
+      await openAssistant(tester);
+
+      await tester.tap(find.byKey(AssistantHomePage.planKey));
+      // 生成页在 850ms 后自动切到提案，不能用 pumpAndSettle 等它稳定。
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Planning Wednesday'), findsOneWidget);
+      expect(find.text('Draft plan'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Here is your Wednesday'), findsOneWidget);
+      expect(find.text('Deep work: Q4 launch brief'), findsOneWidget);
+
+      await tester.tap(find.byKey(AssistantPlanFlowPage.acceptKey));
+      await tester.pumpAndSettle();
+      expect(find.text('Plan accepted'), findsOneWidget);
+      expect(find.text('Deep work: Q4 launch brief'), findsOneWidget);
+      expect(find.text('Review homepage copy'), findsOneWidget);
+    });
+
+    testWidgets('H04 精简步骤 / 隐藏时间联动总结与按钮条数', (WidgetTester tester) async {
+      await _pumpDesign(tester, const HomePage());
+      await openAssistant(tester);
+
+      await tester.tap(find.byKey(AssistantHomePage.breakdownKey));
+      await tester.pumpAndSettle();
+      expect(find.byType(AssistantBreakdownPage), findsOneWidget);
+      expect(
+        find.text(
+          '5 steps, about 1h 25m in total. '
+          'Booking first, since Saturday tables go fast.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Add 4 subtasks'), findsOneWidget);
+
+      await tester.tap(find.byKey(AssistantBreakdownPage.fewerKey));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('3 steps, about 30 min'), findsOneWidget);
+      expect(find.text('Add 3 subtasks'), findsOneWidget);
+
+      await tester.tap(find.byKey(AssistantBreakdownPage.timesKey));
+      await tester.pumpAndSettle();
+      expect(find.text('Add times'), findsOneWidget);
+      expect(find.text('15 min · Today'), findsNothing);
+
+      await tester.tap(find.byKey(AssistantBreakdownPage.addKey));
+      await tester.pumpAndSettle();
+      expect(find.text('3 subtasks added'), findsOneWidget);
+    });
+
+    testWidgets('H05 Select all 与写入 Inbox 走同一份 store', (
+      WidgetTester tester,
+    ) async {
+      await _pumpDesign(tester, const HomePage());
+      await openAssistant(tester);
+
+      await tester.tap(find.byKey(AssistantHomePage.brainDumpKey));
+      await tester.pumpAndSettle();
+      expect(find.byType(AssistantBrainDumpPage), findsOneWidget);
+      expect(find.text('Found 5 tasks'), findsOneWidget);
+      expect(find.text('Add 5 tasks to Inbox'), findsOneWidget);
+
+      await tester.tap(find.byKey(AssistantBrainDumpPage.selectAllKey));
+      await tester.pumpAndSettle();
+      expect(find.text('Add 0 tasks to Inbox'), findsOneWidget);
+
+      await tester.tap(find.byKey(AssistantBrainDumpPage.addKey));
+      await tester.pumpAndSettle();
+      expect(find.text('Select at least one task'), findsOneWidget);
+      // 等提示条消失，否则它盖住底部按钮，下一次点击会打到提示条上。
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(AssistantBrainDumpPage.selectAllKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(AssistantBrainDumpPage.addKey));
+      await tester.pumpAndSettle();
+      expect(find.text('5 tasks added to Inbox'), findsOneWidget);
+
+      await tester.tap(find.byKey(AnchorTabItem.keyFor(1)));
+      await tester.pumpAndSettle();
+      // Inbox 示例数据里本来就有一条同名任务，dump 再加一条 → 两条。
+      expect(find.text('Call landlord about the sink'), findsNWidgets(2));
+    });
+
+    testWidgets('H06 开关联动条数，Move 4 tasks 回执', (WidgetTester tester) async {
+      await _pumpDesign(tester, const HomePage());
+      await openAssistant(tester);
+
+      await tester.tap(find.byKey(AssistantHomePage.rebalanceKey));
+      await tester.pumpAndSettle();
+      expect(find.text('Move 3 tasks'), findsOneWidget);
+      expect(
+        find.text('Thursday drops to 5h and fits your free time'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(AssistantRebalancePage.toggleKey(3)));
+      await tester.pumpAndSettle();
+      expect(find.text('Move 4 tasks'), findsOneWidget);
+
+      await tester.tap(find.byKey(AssistantRebalancePage.moveKey));
+      await tester.pumpAndSettle();
+      expect(find.text('4 tasks moved'), findsOneWidget);
+    });
+
+    testWidgets('H07 对话：Move to Monday 与继续提问', (WidgetTester tester) async {
+      await _pumpDesign(tester, const HomePage());
+      await openAssistant(tester);
+
+      await tester.tap(find.text('What can I push to next week?'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AssistantChatPage), findsOneWidget);
+      expect(
+        find.text(
+          'These 3 have no deadline this week and nobody is waiting on them:',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(AssistantChatPage.moveMondayKey));
+      await tester.pumpAndSettle();
+      expect(find.text('Moved to Monday'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'Plan Friday');
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('On it. I will keep everything unchanged until you accept.'),
+        findsOneWidget,
+      );
+      expect(find.text('Plan Friday'), findsOneWidget);
+    });
   });
 }
 

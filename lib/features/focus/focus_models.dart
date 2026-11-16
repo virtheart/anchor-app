@@ -1,0 +1,45 @@
+import 'package:anchor_app/core/app_strings.dart';
+
+/// F05 的六种专注音效。
+enum FocusSound { rain, lofi, waves, brownNoise, cafe, off }
+
+extension FocusSoundX on FocusSound {
+  String label(AppStrings s) => switch (this) {
+    FocusSound.rain => s.focusSoundRain,
+    FocusSound.lofi => s.focusSoundLofi,
+    FocusSound.waves => s.focusSoundWaves,
+    FocusSound.brownNoise => s.focusSoundBrownNoise,
+    FocusSound.cafe => s.focusSoundCafe,
+    FocusSound.off => s.focusSoundOff,
+  };
+}
+
+/// F 分区需要的任务摘要；F01 的任务胶囊、F02 的下一项、F04 的任务卡共用。
+class FocusTask {
+  const FocusTask({
+    required this.title,
+    this.highlighted = false,
+    this.timeLabel = '',
+    this.projectLabel = '',
+    this.priorityLabel,
+    this.nextSubtask,
+    this.subtaskProgress = '',
+  });
+
+  final String title;
+  final bool highlighted;
+  final String timeLabel;
+  final String projectLabel;
+  final String? priorityLabel;
+  final String? nextSubtask;
+
+  /// `3/4`，F04 任务卡第三段。
+  final String subtaskProgress;
+}
+
+/// F04 关闭时回传：用户是否顺手把任务标记完成了。
+class FocusOutcome {
+  const FocusOutcome({this.taskDone = false});
+
+  final bool taskDone;
+}

@@ -30,6 +30,7 @@ class AppSemanticColors {
   const AppSemanticColors({
     required this.bgCanvas,
     required this.bgSurface,
+    required this.bgElevated,
     required this.bgSubtle,
     required this.bgMuted,
     required this.bgContrast,
@@ -84,6 +85,11 @@ class AppSemanticColors {
   // bg/*
   final Color bgCanvas;
   final Color bgSurface;
+
+  /// 浮在页面之上的表面（C01 记录卡、C02 语音抽屉、M02 对话框）。
+  /// Light 与 `bgSurface` 同色（#FFFFFF），Dark 是 #24252C —— 比 `bgSurface`
+  /// 亮一档，卡片压在深色页面上才分得出来。
+  final Color bgElevated;
   final Color bgSubtle;
   final Color bgMuted;
   final Color bgContrast;
@@ -149,6 +155,7 @@ class AppSemanticColors {
   static const AppSemanticColors light = AppSemanticColors(
     bgCanvas: Color(0xFFF7F7F8),
     bgSurface: Color(0xFFFFFFFF),
+    bgElevated: Color(0xFFFFFFFF),
     bgSubtle: Color(0xFFF1F1F3),
     bgMuted: Color(0xFFE7E7EA),
     bgContrast: Color(0xFF15161B),
@@ -203,6 +210,7 @@ class AppSemanticColors {
   static const AppSemanticColors dark = AppSemanticColors(
     bgCanvas: Color(0xFF15161B),
     bgSurface: Color(0xFF1D1E24),
+    bgElevated: Color(0xFF24252C),
     bgSubtle: Color(0xFF2D2E36),
     bgMuted: Color(0xFF44454F),
     bgContrast: Color(0xFFFFFFFF),

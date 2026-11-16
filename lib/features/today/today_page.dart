@@ -3,6 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/features/assistant/assistant_data.dart';
+import 'package:anchor_app/features/assistant/assistant_home_page.dart';
+import 'package:anchor_app/features/capture/task_detail_data.dart';
+import 'package:anchor_app/features/capture/task_detail_page.dart';
+import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/features/profile/profile_page.dart';
 import 'package:anchor_app/features/search/notifications_page.dart';
 import 'package:anchor_app/features/today/today_data.dart';
@@ -27,7 +32,13 @@ import 'package:anchor_app/widgets/anchor_dialog.dart';
 ///
 /// [initialTasks] 只用于测试 / 预览：null = 设计稿示例数据，空列表 = B06 空态。
 class TodayPage extends StatefulWidget {
-  const TodayPage({super.key, this.initialTasks, this.banner, this.onAvatar});
+  const TodayPage({
+    super.key,
+    this.initialTasks,
+    this.banner,
+    this.onAvatar,
+    this.inboxStore,
+  });
 
   final List<TodayTask>? initialTasks;
 
@@ -38,6 +49,9 @@ class TodayPage extends StatefulWidget {
   /// 点击头像进入 L01 Profile；不传就用默认路由，方便主页面与预览共用。
   final VoidCallback? onAvatar;
 
+  /// H05 的 Brain dump 写入 Inbox 时复用主页面持有的同一份数据。
+  final InboxStore? inboxStore;
+
   @override
   State<TodayPage> createState() => _TodayPageState();
 }
@@ -46,10 +60,25 @@ class _TodayPageState extends State<TodayPage> {
   late List<TodayTask> _tasks;
   int _sequence = 0;
 
+  /// C07–C09 的详情缓存：从 Today 打开后改的完成态 / 子任务都留在这里。
+  final TaskDetailStore _details = TaskDetailStore();
+
   @override
   void initState() {
     super.initState();
     _tasks = widget.initialTasks ?? todaySampleTasks();
+  }
+
+  Future<void> _openDetail(TodayTask task) async {
+    await TaskDetailPage.push(context, task: task, store: _details);
+    if (!mounted || !_details.hasDetails(task.id)) return;
+    final bool done = _details.detailFor(task).done;
+    setState(() {
+      _tasks = <TodayTask>[
+        for (final TodayTask t in _tasks)
+          if (t.id == task.id) t.copyWith(done: done) else t,
+      ];
+    });
   }
 
   void _toggle(String id) => setState(() {
@@ -79,6 +108,48 @@ class _TodayPageState extends State<TodayPage> {
     return Navigator.of(
       context,
     ).push<void>(MaterialPageRoute<void>(builder: (_) => const ProfilePage()));
+  }
+
+  /// B01 的 Ask → H01 Ask Docket。接受计划时把 H03 保留的任务追加到 Today；
+  /// 其余效果（拆子任务 / 写 Inbox / 移动任务）由对应页面自己落数据，
+  /// 这里只负责用一条 SnackBar 告诉用户发生了什么。
+  Future<void> _openAssistant(AppStrings s) async {
+    final AssistantOutcome? outcome = await AssistantHomePage.show(
+      context,
+      strings: s,
+      inboxStore: widget.inboxStore,
+    );
+    if (!mounted || outcome == null) return;
+
+    if (outcome.effect == AssistantEffect.planAccepted &&
+        outcome.titles.isNotEmpty) {
+      setState(() {
+        _tasks = <TodayTask>[
+          ..._tasks,
+          for (final String title in outcome.titles)
+            TodayTask(
+              id: 'plan${_sequence++}',
+              titleKey: title,
+              group: TodayGroup.later,
+              project: TodayProject.q4Launch,
+            ),
+        ];
+      });
+    }
+
+    final String message = switch (outcome.effect) {
+      AssistantEffect.planAccepted => s.assistantPlanAccepted,
+      AssistantEffect.subtasksAdded => s.assistantSubtasksAdded(outcome.count),
+      AssistantEffect.inboxAdded => s.assistantTasksAdded(outcome.count),
+      AssistantEffect.rebalanced => s.assistantMoved(outcome.count),
+    };
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   /// B04：左滑「Tomorrow」= 改期到明天，先按「不再属于今天」从列表移除；
@@ -111,6 +182,7 @@ class _TodayPageState extends State<TodayPage> {
         onReschedule: () => _reschedule(tasks[i].id),
         confirmDelete: () => _confirmDelete(tasks[i]),
         onDelete: () => _remove(tasks[i].id),
+        onTap: () => _openDetail(tasks[i]),
       ),
       if (i < tasks.length - 1) const SizedBox(height: 8),
     ],
@@ -177,6 +249,7 @@ class _TodayPageState extends State<TodayPage> {
               date: s.todayDate,
               greeting: s.todayGreeting,
               onAvatar: () => _openProfile(context),
+              onAsk: () => _openAssistant(s),
               onNotifications: () => Navigator.of(context).push<void>(
                 MaterialPageRoute<void>(
                   builder: (_) => const NotificationsCenterPage(),

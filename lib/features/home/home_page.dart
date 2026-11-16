@@ -3,7 +3,10 @@ import 'package:flutter/services.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/features/capture/capture_page.dart';
+import 'package:anchor_app/features/capture/capture_parser.dart';
 import 'package:anchor_app/features/home/home_destinations.dart';
+import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/features/today/all_done_page.dart';
 import 'package:anchor_app/features/today/evening_review_page.dart';
 import 'package:anchor_app/features/today/loading_state_page.dart';
@@ -15,7 +18,6 @@ import 'package:anchor_app/features/today/widgets/offline_banner.dart';
 import 'package:anchor_app/widgets/anchor_dialog.dart';
 import 'package:anchor_app/widgets/anchor_tab_bar.dart';
 import 'package:anchor_app/widgets/anchor_tab_spec.dart';
-import 'package:anchor_app/widgets/page_placeholder.dart';
 
 /// 主页面：四个页面用 [IndexedStack] 常驻，切 Tab 不丢各自状态。
 ///
@@ -24,15 +26,16 @@ import 'package:anchor_app/widgets/page_placeholder.dart';
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
-  /// Capture 占位抽屉的 key，便于测试定位。
-  static const Key captureSheetKey = Key('home_capture_sheet');
-
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage> {
   int _index = 0;
+
+  /// Inbox 的数据由主页面持有：C01 记录卡提交的任务要立刻出现在 Inbox Tab，
+  /// 两处共用同一份 store（InboxPage 内部不再自己建一份）。
+  final InboxStore _inbox = InboxStore();
 
   void _select(int index) => setState(() => _index = index);
 
@@ -87,28 +90,57 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  /// Capture（+）暂时弹一个占位抽屉；真实记录流程接上后只换这里。
-  Future<void> _openCapture(AppStrings s) => showModalBottomSheet<void>(
-        context: context,
-        backgroundColor: AppSemanticColors.of(context).bgSurface,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(AppRadius.xl),
-          ),
-        ),
-        builder: (_) => SizedBox(
-          height: 240,
-          child: PagePlaceholder(
-            key: HomePage.captureSheetKey,
-            text: s.placeholder(s.captureTitle),
-          ),
-        ),
-      );
+  /// C01 记录卡：浮在页面上、底边贴着键盘。提交后落到 Inbox（或用户选的项目），
+  /// Inbox Tab 立刻能看到 —— 与设计稿 C01 的 `Inbox` 目的地胶囊一致。
+  Future<void> _openCapture(AppStrings s) async {
+    final CaptureResult? result = await CapturePage.show(
+      context,
+      projects: _inbox.projects,
+    );
+    if (result == null || !mounted) return;
+
+    final CaptureDraft draft = result.draft;
+    _inbox.addCaptured(
+      title: draft.title,
+      dueLabel: _dueLabel(draft, s),
+      priority: _priority(draft.priority),
+      projectId: result.projectId,
+    );
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(s.captureAdded),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  /// `Wed, Nov 12 · 4:00 PM`；只有日期或只有时间时只写一半。
+  static String? _dueLabel(CaptureDraft draft, AppStrings s) {
+    final DateTime? date = draft.date;
+    final TimeOfDay? time = draft.time;
+    if (date == null && time == null) return null;
+    return <String>[
+      if (date != null) s.captureDateChip(date),
+      if (time != null) s.time(time),
+    ].join(' · ');
+  }
+
+  /// 设计稿 C06 的 P4 就是 `None`，所以 4 与未指定都落到 p3。
+  static InboxPriority _priority(int? value) => switch (value) {
+    1 => InboxPriority.p1,
+    2 => InboxPriority.p2,
+    _ => InboxPriority.p3,
+  };
 
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
-    final List<HomeDestination> destinations = homeDestinations(s);
+    final List<HomeDestination> destinations = homeDestinations(
+      s,
+      inboxStore: _inbox,
+    );
 
     // 设计稿 402 × 874：胶囊底边 834 = 底部 34 的 Home Indicator 区 + 6 留白。
     // 没有系统安全区（部分 Android）时也保留这 34，避免胶囊贴到屏幕底。

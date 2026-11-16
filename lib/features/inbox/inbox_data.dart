@@ -354,6 +354,33 @@ class InboxStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// C01 记录卡提交：把识别出来的标题 / 日期 / 优先级 / 项目落成一条 Inbox 任务。
+  ///
+  /// 标题与日期直接用**用户输入的原文**：它们不在
+  /// [AppStrings.inboxTaskTitle] / [AppStrings.inboxDue] 的映射表里，查不到时
+  /// 原样返回，所以「key 即文案」这条路是通的 —— 用户写什么就显示什么，
+  /// 不该被翻译。带日期的进「本周」，不带的进「以后」；新任务还没 triage，
+  /// 会自然出现在 D01 的 triage 提示里。
+  InboxTask addCaptured({
+    required String title,
+    String? dueLabel,
+    InboxPriority priority = InboxPriority.p3,
+    String? projectId,
+  }) {
+    final InboxTask task = InboxTask(
+      id: 'c${DateTime.now().microsecondsSinceEpoch}',
+      titleKey: title,
+      priority: priority,
+      bucket: dueLabel == null ? InboxBucket.someday : InboxBucket.thisWeek,
+      projectId: projectId,
+      dueKey: dueLabel,
+      sourceKey: dueLabel == null ? 'addedToday' : null,
+    );
+    _tasks = <InboxTask>[task, ..._tasks];
+    notifyListeners();
+    return task;
+  }
+
   /// Triage 的六个动作最终只落到三种归宿：本周某天、Someday、删除。
   /// 排期后不再显示「Added today」这类来源文案，日期取而代之。
   void schedule(String id, InboxBucket bucket, {String? dueKey}) {

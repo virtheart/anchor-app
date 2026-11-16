@@ -19,12 +19,16 @@ class SwipeableTaskCard extends StatefulWidget {
     required this.onReschedule,
     required this.confirmDelete,
     required this.onDelete,
+    this.onTap,
   });
 
   final TodayTask task;
   final AppStrings strings;
   final VoidCallback onToggleDone;
   final VoidCallback onReschedule;
+
+  /// 卡片正文的点击（C07 任务详情）；滑动打开时点卡片只负责收起。
+  final VoidCallback? onTap;
 
   /// 删除前的二次确认，由页面层提供（M02 对话框规格）。
   /// 返回 false 时卡片回弹归位，不调用 [onDelete]。
@@ -162,7 +166,9 @@ class _SwipeableTaskCardState extends State<SwipeableTaskCard>
                             _drag(d.delta.dx),
                         onHorizontalDragEnd: (DragEndDetails details) =>
                             _settle(),
-                        onTap: _offset.value < -10 ? () => _animateTo(0) : null,
+                        onTap: _offset.value < -10
+                            ? () => _animateTo(0)
+                            : widget.onTap,
                         child: TaskCard(
                           task: widget.task,
                           strings: s,

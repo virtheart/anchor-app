@@ -63,7 +63,14 @@ class AnchorSheet extends StatelessWidget {
         backgroundColor: Colors.transparent,
         barrierColor: scrim,
         isScrollControlled: true,
-        builder: (BuildContext _) => AnchorSheet(height: height, child: child),
+        // 弹层是固定高度、贴底渲染的，键盘弹起时会被整个盖住；
+        // 按 inset 把弹层抬到键盘上方（如 C06 的标签搜索）。
+        builder: (BuildContext context) => Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: AnchorSheet(height: height, child: child),
+        ),
       );
 }
 

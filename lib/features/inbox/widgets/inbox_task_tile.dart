@@ -199,7 +199,16 @@ class _Meta extends StatelessWidget {
         if (task.dueKey != null) ...<Widget>[
           Icon(Icons.schedule, size: 14, color: colors.textTertiary),
           const SizedBox(width: 4),
-          Text(strings.inboxDue(task.dueKey!), style: style),
+          // 日期可能很长（C01 记录的是 `Wed, Nov 12 · 4:00 PM` 这种带时间的
+          // 完整写法），不给弹性就会把这一行撑爆，后面的项目名被挤出卡片。
+          Flexible(
+            child: Text(
+              strings.inboxDue(task.dueKey!),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+          ),
         ],
         if (task.projectId != null) ...<Widget>[
           if (task.dueKey != null) const SizedBox(width: 8),
