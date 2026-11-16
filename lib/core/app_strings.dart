@@ -869,6 +869,7 @@ class AppStrings {
   String get projectProgress => _zh ? '完成进度' : 'Progress';
 
   String memberName(String key) => switch (key) {
+    'riley' => 'Riley',
     'jonah' => 'Jonah',
     'maya' => 'Maya',
     _ => key,
@@ -897,6 +898,57 @@ class AppStrings {
   String get priorityLaterHint => _zh ? '都不算' : 'Neither';
   String get priorityDragHint =>
       _zh ? '拖动任务到别的象限即可改优先级' : 'Drag tasks between boxes to change priority';
+
+  // ── J · Sharing ────────────────────────────────────────────────────────────
+
+  String sharingMembersTitle(String project) =>
+      _zh ? '$project成员' : '$project members';
+  String get sharingInvitePeople => _zh ? '邀请成员' : 'Invite people';
+  String sharingYou(String name) => _zh ? '$name（你）' : '$name (you)';
+  String sharingRoleLabel(String role) => switch (role) {
+    'owner' => _zh ? '所有者' : 'Owner',
+    'editor' => _zh ? '编辑者' : 'Editor',
+    'viewer' => _zh ? '查看者' : 'Viewer',
+    _ => role,
+  };
+  String get sharingPending => _zh ? '待接受' : 'Pending';
+  String sharingPendingMeta(int days, String role) => _zh
+      ? (days == 0 ? '刚刚邀请 · $role' : '$days 天前邀请 · $role')
+      : (days == 0 ? 'Just invited · $role' : 'Invited $days days ago · $role');
+  String get sharingResend => _zh ? '重发' : 'Resend';
+  String get sharingInviteResent => _zh ? '已重新发送邀请' : 'Invite resent';
+  String get sharingAnyoneLink => _zh ? '获得链接的任何人' : 'Anyone with the link';
+  String get sharingLinkCanView => _zh ? '可查看' : 'Can view';
+  String get sharingLinkCanEdit => _zh ? '可编辑' : 'Can edit';
+  String get sharingLinkAccessTitle => _zh ? '链接权限' : 'Link access';
+  String get sharingCopied => _zh ? '已复制邀请链接' : 'Invite link copied';
+
+  String sharingInviteTitle(String project) =>
+      _zh ? '邀请加入 $project' : 'Invite to $project';
+  String get sharingEmailHint => _zh ? '添加邮箱或姓名' : 'Add email or name';
+  String get sharingRole => _zh ? '角色' : 'Role';
+  String get sharingRoleTitle => _zh ? '选择角色' : 'Change role';
+  String sharingInviteMessage(String name, String project) => _zh
+      ? '嗨 $name，邀请你加入 $project，方便你直接接手任务。'
+      : 'Hey $name, adding you to $project so you can grab tasks.';
+  String get sharingSuggested => _zh ? '推荐' : 'Suggested';
+  String get sharingInviteLink => _zh ? '邀请链接' : 'Invite link';
+  String get sharingCopy => _zh ? '复制' : 'Copy';
+  String get sharingSendInvite => _zh ? '发送邀请' : 'Send invite';
+  String sharingInviteSent(int n) =>
+      _zh ? '已发送 $n 份邀请' : 'Sent $n invite${n == 1 ? '' : 's'}';
+  String get sharingAddOneFirst =>
+      _zh ? '先添加一位成员' : 'Add at least one person first';
+
+  String get sharingAssignTitle => _zh ? '分配任务' : 'Assign task';
+  String sharingTasksToday(int n) =>
+      _zh ? '今天 $n 项任务' : '$n tasks today';
+  String get sharingNotifySlack => _zh ? '在 Slack 中通知' : 'Notify in Slack';
+  String get sharingSlackChannel => _zh ? '#launch 频道' : '#launch channel';
+  String sharingAssignTo(String name) =>
+      _zh ? '分配给 $name' : 'Assign to $name';
+  String sharingAssignedTo(String name) =>
+      _zh ? '已分配给 $name' : 'Assigned to $name';
 
   // ── G · Habits ─────────────────────────────────────────────────────────────
 

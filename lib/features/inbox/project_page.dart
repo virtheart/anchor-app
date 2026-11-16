@@ -4,6 +4,8 @@ import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/features/inbox/widgets/inbox_task_tile.dart';
+import 'package:anchor_app/features/sharing/assign_task_sheet.dart';
+import 'package:anchor_app/features/sharing/members_page.dart';
 import 'package:anchor_app/widgets/anchor_controls.dart';
 
 /// D04 / D05 Project：同一个页面的三种视图（List / Board / Timeline）。
@@ -38,6 +40,30 @@ class _ProjectPageState extends State<ProjectPage> {
 
   final Set<InboxSection> _collapsed = <InboxSection>{};
 
+  Future<void> _openMembers() => MembersPage.show(
+    context,
+    store: widget.store,
+    projectId: widget.projectId,
+  );
+
+  Future<void> _openAssign(InboxProject project, InboxTask task) async {
+    final AppStrings s = AppStrings.of(context);
+    final String? name = await AssignTaskSheet.show(
+      context,
+      store: widget.store,
+      task: task,
+      project: project,
+    );
+    if (name == null || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(s.sharingAssignedTo(name)),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
@@ -67,9 +93,10 @@ class _ProjectPageState extends State<ProjectPage> {
                   onBack: () => Navigator.of(context).maybePop(),
                   trailing: <Widget>[
                     AnchorRoundIconButton(
+                      key: const Key('project_members'),
                       icon: Icons.person_add_alt,
                       label: s.projectAddMember,
-                      onTap: () {},
+                      onTap: _openMembers,
                     ),
                     AnchorRoundIconButton(
                       icon: Icons.more_horiz,
@@ -85,6 +112,7 @@ class _ProjectPageState extends State<ProjectPage> {
                   project: project,
                   strings: s,
                   store: widget.store,
+                  onMembersTap: _openMembers,
                 ),
               ),
               const SizedBox(height: 20),
@@ -103,6 +131,7 @@ class _ProjectPageState extends State<ProjectPage> {
                     projectId: project.id,
                     strings: s,
                     collapsed: _collapsed,
+                    onTaskTap: (InboxTask task) => _openAssign(project, task),
                     onToggleSection: (InboxSection section) => setState(() {
                       if (!_collapsed.remove(section)) _collapsed.add(section);
                     }),
@@ -111,11 +140,13 @@ class _ProjectPageState extends State<ProjectPage> {
                     store: widget.store,
                     projectId: project.id,
                     strings: s,
+                    onTaskTap: (InboxTask task) => _openAssign(project, task),
                   ),
                   InboxProjectView.timeline => _TimelineView(
                     store: widget.store,
                     projectId: project.id,
                     strings: s,
+                    onTaskTap: (InboxTask task) => _openAssign(project, task),
                   ),
                 },
               ),
@@ -135,11 +166,13 @@ class _Header extends StatelessWidget {
     required this.project,
     required this.strings,
     required this.store,
+    required this.onMembersTap,
   });
 
   final InboxProject project;
   final AppStrings strings;
   final InboxStore store;
+  final VoidCallback onMembersTap;
 
   @override
   Widget build(BuildContext context) {
@@ -194,7 +227,7 @@ class _Header extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            _AvatarStack(members: project.members),
+            _AvatarStack(members: project.members, onTap: onMembersTap),
           ],
         ),
         const SizedBox(height: 16),
@@ -220,9 +253,10 @@ class _Header extends StatelessWidget {
 /// 成员头像：设计稿是照片，仓库里没有这些人的头像资源，用首字母圆代替，
 /// 颜色取 accent 语义色，深色下自动提亮。
 class _AvatarStack extends StatelessWidget {
-  const _AvatarStack({required this.members});
+  const _AvatarStack({required this.members, required this.onTap});
 
   final int members;
+  final VoidCallback onTap;
 
   static const List<String> _initials = <String>['J', 'M', 'R'];
 
@@ -234,36 +268,41 @@ class _AvatarStack extends StatelessWidget {
       c.accentOrange,
       c.accentSky,
     ];
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        for (int i = 0; i < members.clamp(0, 3); i++)
-          Transform.translate(
-            offset: Offset(i == 0 ? 0 : -10.0 * i, 0),
-            child: Container(
-              width: 34,
-              height: 34,
-              padding: const EdgeInsets.all(2),
-              decoration: BoxDecoration(
-                color: c.bgSurface,
-                shape: BoxShape.circle,
-              ),
+    return GestureDetector(
+      key: const Key('project_avatars'),
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          for (int i = 0; i < members.clamp(0, 3); i++)
+            Transform.translate(
+              offset: Offset(i == 0 ? 0 : -10.0 * i, 0),
               child: Container(
+                width: 34,
+                height: 34,
+                padding: const EdgeInsets.all(2),
                 decoration: BoxDecoration(
-                  color: colors[i % colors.length].withValues(alpha: 0.18),
+                  color: c.bgSurface,
                   shape: BoxShape.circle,
                 ),
-                alignment: Alignment.center,
-                child: Text(
-                  _initials[i % _initials.length],
-                  style: AppTextStyles.labelSmall.copyWith(
-                    color: colors[i % colors.length],
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: colors[i % colors.length].withValues(alpha: 0.18),
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    _initials[i % _initials.length],
+                    style: AppTextStyles.labelSmall.copyWith(
+                      color: colors[i % colors.length],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -355,6 +394,7 @@ class _ListView extends StatelessWidget {
     required this.projectId,
     required this.strings,
     required this.collapsed,
+    required this.onTaskTap,
     required this.onToggleSection,
   });
 
@@ -362,6 +402,7 @@ class _ListView extends StatelessWidget {
   final String projectId;
   final AppStrings strings;
   final Set<InboxSection> collapsed;
+  final ValueChanged<InboxTask> onTaskTap;
   final ValueChanged<InboxSection> onToggleSection;
 
   @override
@@ -416,6 +457,7 @@ class _ListView extends StatelessWidget {
                 child: InboxTaskTile(
                   task: task,
                   strings: strings,
+                  onTap: () => onTaskTap(task),
                   onToggle: () => store.toggleProjectTaskDone(task.id),
                 ),
               ),
@@ -432,11 +474,13 @@ class _BoardView extends StatelessWidget {
     required this.store,
     required this.projectId,
     required this.strings,
+    required this.onTaskTap,
   });
 
   final InboxStore store;
   final String projectId;
   final AppStrings strings;
+  final ValueChanged<InboxTask> onTaskTap;
 
   @override
   Widget build(BuildContext context) {
@@ -457,9 +501,19 @@ class _BoardView extends StatelessWidget {
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       children: <Widget>[
-        _BoardColumn(title: strings.boardToDo, tasks: todo, strings: strings),
+        _BoardColumn(
+          title: strings.boardToDo,
+          tasks: todo,
+          strings: strings,
+          onTaskTap: onTaskTap,
+        ),
         const SizedBox(width: 12),
-        _BoardColumn(title: strings.boardDoing, tasks: doing, strings: strings),
+        _BoardColumn(
+          title: strings.boardDoing,
+          tasks: doing,
+          strings: strings,
+          onTaskTap: onTaskTap,
+        ),
       ],
     );
   }
@@ -470,11 +524,13 @@ class _BoardColumn extends StatelessWidget {
     required this.title,
     required this.tasks,
     required this.strings,
+    required this.onTaskTap,
   });
 
   final String title;
   final List<InboxTask> tasks;
   final AppStrings strings;
+  final ValueChanged<InboxTask> onTaskTap;
 
   @override
   Widget build(BuildContext context) {
@@ -518,7 +574,11 @@ class _BoardColumn extends StatelessWidget {
             for (final InboxTask task in tasks)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: _BoardCard(task: task, strings: strings),
+                child: _BoardCard(
+                  task: task,
+                  strings: strings,
+                  onTap: () => onTaskTap(task),
+                ),
               ),
           ],
         ),
@@ -528,82 +588,91 @@ class _BoardColumn extends StatelessWidget {
 }
 
 class _BoardCard extends StatelessWidget {
-  const _BoardCard({required this.task, required this.strings});
+  const _BoardCard({
+    required this.task,
+    required this.strings,
+    required this.onTap,
+  });
 
   final InboxTask task;
   final AppStrings strings;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final AppSemanticColors c = AppSemanticColors.of(context);
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: c.bgSurface,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-        border: Border.all(color: c.borderSubtle),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
-              color: c.bgSubtle,
-              borderRadius: BorderRadius.circular(AppRadius.full),
-            ),
-            child: Text(
-              (task.section ?? InboxSection.brief).label,
-              style: AppTextStyles.labelSmall.copyWith(
-                color: c.textPrimary,
-                fontWeight: FontWeight.w600,
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: c.bgSurface,
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+          border: Border.all(color: c.borderSubtle),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: c.bgSubtle,
+                borderRadius: BorderRadius.circular(AppRadius.full),
               ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            strings.inboxTaskTitle(task.titleKey),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.bodyMediumMedium.copyWith(
-              color: c.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: <Widget>[
-              Icon(
-                Icons.calendar_today_outlined,
-                size: 14,
-                color: c.textTertiary,
-              ),
-              const SizedBox(width: 4),
-              Text(
-                task.dueKey == null ? '' : strings.inboxDue(task.dueKey!),
+              child: Text(
+                (task.section ?? InboxSection.brief).label,
                 style: AppTextStyles.labelSmall.copyWith(
-                  color: c.textSecondary,
+                  color: c.textPrimary,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              const Spacer(),
-              if (task.assigneeKey != null)
-                Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    color: c.accentPurple.withValues(alpha: 0.18),
-                    shape: BoxShape.circle,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              strings.inboxTaskTitle(task.titleKey),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.bodyMediumMedium.copyWith(
+                color: c.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: <Widget>[
+                Icon(
+                  Icons.calendar_today_outlined,
+                  size: 14,
+                  color: c.textTertiary,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  task.dueKey == null ? '' : strings.inboxDue(task.dueKey!),
+                  style: AppTextStyles.labelSmall.copyWith(
+                    color: c.textSecondary,
                   ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    strings.memberName(task.assigneeKey!).characters.first,
-                    style: AppTextStyles.captionMicro.copyWith(
-                      color: c.accentPurple,
+                ),
+                const Spacer(),
+                if (task.assigneeKey != null)
+                  Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: c.accentPurple.withValues(alpha: 0.18),
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      strings.memberName(task.assigneeKey!).characters.first,
+                      style: AppTextStyles.captionMicro.copyWith(
+                        color: c.accentPurple,
+                      ),
                     ),
                   ),
-                ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -615,11 +684,13 @@ class _TimelineView extends StatelessWidget {
     required this.store,
     required this.projectId,
     required this.strings,
+    required this.onTaskTap,
   });
 
   final InboxStore store;
   final String projectId;
   final AppStrings strings;
+  final ValueChanged<InboxTask> onTaskTap;
 
   @override
   Widget build(BuildContext context) {
@@ -673,7 +744,11 @@ class _TimelineView extends StatelessWidget {
                 for (final InboxTask task in byDate[date]!)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
-                    child: _BoardCard(task: task, strings: strings),
+                    child: _BoardCard(
+                      task: task,
+                      strings: strings,
+                      onTap: () => onTaskTap(task),
+                    ),
                   ),
               ],
             ),

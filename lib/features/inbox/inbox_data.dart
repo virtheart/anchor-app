@@ -206,6 +206,7 @@ class InboxTask {
     InboxPriority? priority,
     String? projectId,
     String? dueKey,
+    String? assigneeKey,
 
     /// true 时把 [dueKey] 直接写进去（含写成 null），用于「排期后清掉相对时间」。
     bool replaceDue = false,
@@ -221,7 +222,7 @@ class InboxTask {
     noteKey: noteKey,
     section: section,
     subtaskProgress: subtaskProgress,
-    assigneeKey: assigneeKey,
+    assigneeKey: assigneeKey ?? this.assigneeKey,
     done: done ?? this.done,
     highlighted: highlighted,
     triaged: triaged ?? this.triaged,
@@ -483,6 +484,20 @@ class InboxStore extends ChangeNotifier {
       if (t.id == id) return t;
     }
     return null;
+  }
+
+  /// J03 Assign：把任务负责人改成指定成员。两处列表都改，因为 D07 的
+  /// 优先级矩阵会把项目任务混进来显示。
+  void assignTask(String taskId, String memberKey) {
+    _projectItems = <InboxTask>[
+      for (final InboxTask t in _projectItems)
+        if (t.id == taskId) t.copyWith(assigneeKey: memberKey) else t,
+    ];
+    _tasks = <InboxTask>[
+      for (final InboxTask t in _tasks)
+        if (t.id == taskId) t.copyWith(assigneeKey: memberKey) else t,
+    ];
+    notifyListeners();
   }
 
   /// D07 勾选：两组任务都可能被勾，哪组命中就改哪组。
