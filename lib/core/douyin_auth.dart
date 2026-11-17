@@ -40,7 +40,8 @@ class DouyinSdkAuthorizer implements DouyinAuthorizer {
     );
 
     try {
-      await _douyin.authorLogin(scopeKey: 'user_info');
+      // 测试应用阶段必须在 scope 中带上 trial.whitelist，否则抖音直接拒绝授权。
+      await _douyin.authorLogin(scopeKey: 'trial.whitelist,user_info');
     } on PlatformException catch (error) {
       throw DouyinAuthException(DouyinAuthFailure.failed, error.message);
     } on Exception catch (error) {
