@@ -59,11 +59,34 @@ class MainActivity : FlutterActivity() {
             }
         }
         if (name.isNullOrEmpty()) name = uri.lastPathSegment ?: "file"
+        if (size != null && size!! > MAX_FILE_BYTES) {
+            result.error("too_large", "附件不能超过 20 MB", null)
+            return
+        }
 
-        result.success(mapOf("name" to name, "size" to size))
+        val bytes = try {
+            contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        } catch (error: Exception) {
+            result.error("read_failed", "无法读取所选文件", null)
+            return
+        }
+        if (bytes == null) {
+            result.error("read_failed", "无法读取所选文件", null)
+            return
+        }
+
+        result.success(
+            mapOf(
+                "name" to name,
+                "size" to bytes.size.toLong(),
+                "mime" to (contentResolver.getType(uri) ?: "application/octet-stream"),
+                "bytes" to bytes,
+            )
+        )
     }
 
     companion object {
         private const val PICK_FILE_REQUEST = 0xA11
+        private const val MAX_FILE_BYTES = 20L * 1024 * 1024
     }
 }

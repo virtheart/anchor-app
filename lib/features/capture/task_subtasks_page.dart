@@ -1,8 +1,18 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/auth_api.dart';
+import 'package:anchor_app/core/auth_repository.dart';
+import 'package:anchor_app/core/auth_scope.dart';
+import 'package:anchor_app/core/collaboration_api.dart';
 import 'package:anchor_app/features/capture/add_file_sheet.dart';
+import 'package:anchor_app/features/capture/file_pick_service.dart';
 import 'package:anchor_app/features/capture/schedule_sheet.dart';
 import 'package:anchor_app/features/capture/task_activity_page.dart';
 import 'package:anchor_app/features/capture/task_detail_data.dart';
@@ -23,11 +33,15 @@ class TaskSubtasksPage extends StatefulWidget {
     required this.task,
     required this.store,
     this.now,
+    this.api,
   });
 
   final TodayTask task;
   final TaskDetailStore store;
   final DateTime? now;
+
+  /// 测试注入；真机上从 AuthScope 构造 Dio 实现。
+  final CollaborationApi? api;
 
   static const Key moreKey = Key('task_subtasks_more');
   static const Key moreActivityKey = Key('task_subtasks_more_activity');
@@ -50,6 +64,56 @@ class TaskSubtasksPage extends StatefulWidget {
 
 class _TaskSubtasksPageState extends State<TaskSubtasksPage> {
   late TaskDetail _detail = widget.store.detailFor(widget.task);
+  CollaborationApi? _api;
+  List<TaskAttachmentData> _attachments = const <TaskAttachmentData>[];
+  bool _filesLoading = false;
+  bool _filesFailed = false;
+  bool _uploading = false;
+  String? _downloadingId;
+
+  @override
+  void initState() {
+    super.initState();
+    _api = widget.api;
+    if (_api != null) {
+      unawaited(_loadAttachments());
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final AuthRepository? auth = AuthScope.maybeOf(context);
+    if (_api == null && auth != null) {
+      _api = DioCollaborationApi(auth);
+      unawaited(_loadAttachments());
+    }
+  }
+
+  Future<void> _loadAttachments() async {
+    final CollaborationApi? api = _api;
+    if (api == null) return;
+    setState(() {
+      _filesLoading = true;
+      _filesFailed = false;
+    });
+    try {
+      final List<TaskAttachmentData> items = await api.listAttachments(
+        widget.task.id,
+      );
+      if (!mounted) return;
+      setState(() {
+        _attachments = items;
+        _filesLoading = false;
+      });
+    } on ApiException {
+      if (!mounted) return;
+      setState(() {
+        _filesLoading = false;
+        _filesFailed = true;
+      });
+    }
+  }
 
   void _save(TaskDetail next) {
     widget.store.save(next);
@@ -125,11 +189,7 @@ class _TaskSubtasksPageState extends State<TaskSubtasksPage> {
   }
 
   Future<void> _openActivity() async {
-    await TaskActivityPage.push(
-      context,
-      task: widget.task,
-      store: widget.store,
-    );
+    await TaskActivityPage.push(context, task: widget.task);
     if (!mounted) return;
     setState(() => _detail = widget.store.detailFor(widget.task));
   }
@@ -171,25 +231,117 @@ class _TaskSubtasksPageState extends State<TaskSubtasksPage> {
   }
 
   Future<void> _openAddFile() async {
-    final TaskFileItem? file = await AddFileSheet.show(
+    final AppStrings s = AppStrings.of(context);
+    final PickedLocalFile? picked = await AddFileSheet.show(
       context,
-      strings: AppStrings.of(context),
+      strings: s,
     );
-    if (!mounted || file == null) return;
-    _save(_detail.copyWith(files: <TaskFileItem>[..._detail.files, file]));
+    if (!mounted || picked == null) return;
+    final CollaborationApi? api = _api;
+    if (api == null) return;
+    setState(() => _uploading = true);
+    try {
+      final TaskAttachmentData uploaded = await api.uploadAttachment(
+        taskId: widget.task.id,
+        name: picked.name,
+        bytes: picked.bytes,
+      );
+      if (!mounted) return;
+      setState(() {
+        _attachments = <TaskAttachmentData>[uploaded, ..._attachments];
+        _uploading = false;
+        _filesFailed = false;
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _uploading = false);
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(error.detail ?? s.captureAttachmentFailed),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+    }
   }
 
-  void _openFile(TaskFileItem file) {
+  Future<void> _deleteFile(TaskAttachmentData file) async {
     final AppStrings s = AppStrings.of(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          '${s.captureOpenFile}: '
-          '${file.name ?? s.taskDetailText(file.nameKey)}',
-        ),
-        behavior: SnackBarBehavior.floating,
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: Text(s.captureAttachmentDeleteConfirm),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(s.cancelLabel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(s.captureDelete),
+          ),
+        ],
       ),
     );
+    if (confirmed != true || !mounted) return;
+    final CollaborationApi? api = _api;
+    if (api == null) return;
+    try {
+      await api.deleteAttachment(file.id);
+      if (!mounted) return;
+      setState(() {
+        _attachments = _attachments
+            .where((TaskAttachmentData item) => item.id != file.id)
+            .toList(growable: false);
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.detail ?? s.networkErrorTitle),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  Future<void> _openFile(TaskAttachmentData file) async {
+    final CollaborationApi? api = _api;
+    if (api == null || _downloadingId != null) return;
+    final AppStrings s = AppStrings.of(context);
+    setState(() => _downloadingId = file.id);
+    try {
+      final List<int> bytes = await api.downloadAttachment(file);
+      final Directory dir = await getTemporaryDirectory();
+      final File local = File('${dir.path}/${file.id}_${file.name}');
+      await local.writeAsBytes(bytes, flush: true);
+      if (!mounted) return;
+      setState(() => _downloadingId = null);
+      final Size size = MediaQuery.sizeOf(context);
+      await SharePlus.instance.share(
+        ShareParams(
+          files: <XFile>[
+            XFile(local.path, mimeType: file.contentType, name: file.name),
+          ],
+          sharePositionOrigin: Rect.fromCenter(
+            center: Offset(size.width / 2, size.height / 2),
+            width: 1,
+            height: 1,
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _downloadingId = null);
+      final String? detail = error is ApiException ? error.detail : null;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(detail ?? s.captureAttachmentDownloading),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   @override
@@ -265,9 +417,14 @@ class _TaskSubtasksPageState extends State<TaskSubtasksPage> {
           const SizedBox(height: 16),
           TaskFilesCard(
             strings: s,
-            files: _detail.files,
+            files: _attachments,
+            loading: _filesLoading,
+            failed: _filesFailed,
+            uploading: _uploading,
             onOpen: _openFile,
             onAdd: _openAddFile,
+            onDelete: _deleteFile,
+            onRetry: _loadAttachments,
           ),
         ],
       ),

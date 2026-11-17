@@ -120,67 +120,6 @@ class TaskSubtask {
       TaskSubtask(id: id, key: key, done: done ?? this.done);
 }
 
-enum TaskFileKind { docs, pdf, link }
-
-/// C08 `Files & links` 的一行。
-///
-/// 示例数据只存 key；用户自己选的本地文件 / 粘贴的链接没有多语言文案，
-/// 直接存字面量，读取时优先使用 [name] / [meta]。
-class TaskFileItem {
-  const TaskFileItem({
-    this.nameKey = '',
-    this.metaKey = '',
-    this.name,
-    this.meta,
-    required this.kind,
-  });
-
-  final String nameKey;
-  final String metaKey;
-  final String? name;
-  final String? meta;
-  final TaskFileKind kind;
-}
-
-/// C09 活动流：系统事件与评论混排。
-enum TaskActivityKind { event, comment }
-
-class TaskActivityEntry {
-  TaskActivityEntry({
-    required this.kind,
-    required this.textKey,
-    required this.timeKey,
-    this.author,
-    this.likes = 0,
-    this.liked = false,
-    this.mine = false,
-  });
-
-  final TaskActivityKind kind;
-
-  /// 事件文案 / 评论正文。
-  final String textKey;
-  final String timeKey;
-
-  /// 评论作者；事件为 null。
-  final String? author;
-  int likes;
-  bool liked;
-
-  /// 当前用户刚发的评论：头像与气泡用强调色。
-  final bool mine;
-
-  TaskActivityEntry copyWith({int? likes, bool? liked}) => TaskActivityEntry(
-    kind: kind,
-    textKey: textKey,
-    timeKey: timeKey,
-    author: author,
-    likes: likes ?? this.likes,
-    liked: liked ?? this.liked,
-    mine: mine,
-  );
-}
-
 /// C07–C09 共同的任务详情。设计稿只给了 `Draft Q4 launch brief` 的完整内容，
 /// 其他任务由 [taskDetailFor] 按 Today 卡片字段生成空骨架。
 class TaskDetail {
@@ -197,8 +136,6 @@ class TaskDetail {
     this.labels = const <String>[],
     this.subtasks = const <TaskSubtask>[],
     this.suggestions = const <TaskSubtask>[],
-    this.files = const <TaskFileItem>[],
-    this.activity = const <TaskActivityEntry>[],
     this.repeat = const RepeatSetting(),
     this.done = false,
   });
@@ -217,8 +154,6 @@ class TaskDetail {
 
   /// C08 `Suggested by Docket` 的两条建议；点 Add 后移进 [subtasks]。
   final List<TaskSubtask> suggestions;
-  final List<TaskFileItem> files;
-  final List<TaskActivityEntry> activity;
   final RepeatSetting repeat;
   final bool done;
 
@@ -236,8 +171,6 @@ class TaskDetail {
     List<String>? labels,
     List<TaskSubtask>? subtasks,
     List<TaskSubtask>? suggestions,
-    List<TaskFileItem>? files,
-    List<TaskActivityEntry>? activity,
     RepeatSetting? repeat,
     bool? done,
   }) => TaskDetail(
@@ -253,8 +186,6 @@ class TaskDetail {
     labels: labels ?? this.labels,
     subtasks: subtasks ?? this.subtasks,
     suggestions: suggestions ?? this.suggestions,
-    files: files ?? this.files,
-    activity: activity ?? this.activity,
     repeat: repeat ?? this.repeat,
     done: done ?? this.done,
   );
@@ -306,53 +237,6 @@ class TaskDetailStore {
               TaskSubtask(key: 'q4_suggest_legal'),
             ]
           : const <TaskSubtask>[],
-      files: isQ4
-          ? const <TaskFileItem>[
-              TaskFileItem(
-                nameKey: 'q4_file_docs',
-                metaKey: 'q4_file_docs_meta',
-                kind: TaskFileKind.docs,
-              ),
-              TaskFileItem(
-                nameKey: 'q4_file_pdf',
-                metaKey: 'q4_file_pdf_meta',
-                kind: TaskFileKind.pdf,
-              ),
-            ]
-          : const <TaskFileItem>[],
-      activity: isQ4
-          ? <TaskActivityEntry>[
-              TaskActivityEntry(
-                kind: TaskActivityKind.event,
-                textKey: 'q4_event_priority',
-                timeKey: 'day_mon',
-              ),
-              TaskActivityEntry(
-                kind: TaskActivityKind.comment,
-                textKey: 'q4_comment_goals',
-                timeKey: 'time_0912',
-                author: 'Jonah Price',
-                likes: 2,
-              ),
-              TaskActivityEntry(
-                kind: TaskActivityKind.event,
-                textKey: 'q4_event_subtasks',
-                timeKey: 'time_1004',
-              ),
-              TaskActivityEntry(
-                kind: TaskActivityKind.comment,
-                textKey: 'q4_comment_pricing',
-                timeKey: 'time_1020',
-                author: 'Riley Carter',
-              ),
-              TaskActivityEntry(
-                kind: TaskActivityKind.comment,
-                textKey: 'q4_comment_timeline',
-                timeKey: 'time_1031',
-                author: 'Maya Lin',
-              ),
-            ]
-          : const <TaskActivityEntry>[],
       done: task.done,
     );
   }

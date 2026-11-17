@@ -2685,6 +2685,25 @@ class AppStrings {
   String get captureNewSubtaskHint => _zh ? '子任务内容' : 'Subtask';
   String get captureNewCommentHint => _zh ? '写下评论' : 'Write a comment';
   String get captureOpenFile => _zh ? '正在打开文件' : 'Opening file';
+  String get captureFileSizeHint => _zh ? '最大 20 MB' : 'Up to 20 MB';
+  String get captureAttachmentUploading => _zh ? '正在上传附件…' : 'Uploading attachment…';
+  String get captureAttachmentFailed =>
+      _zh ? '附件上传失败，请重试' : 'Upload failed, please retry';
+  String get captureActivityLoadFailed =>
+      _zh ? '动态加载失败，请重试' : 'Could not load activity';
+  String get captureDelete => _zh ? '删除' : 'Delete';
+  String get captureCommentDeleteConfirm =>
+      _zh ? '删除这条评论？' : 'Delete this comment?';
+  String get captureAttachmentDeleteConfirm =>
+      _zh ? '删除这个附件？' : 'Delete this attachment?';
+  String get captureAttachmentDownloading =>
+      _zh ? '正在准备附件…' : 'Preparing attachment…';
+  String captureAttachmentMeta(int bytes, String? uploader) {
+    final String size = _fileSize(bytes);
+    return uploader == null || uploader.isEmpty
+        ? size
+        : '$size · $uploader';
+  }
   String get captureDoneTasks => _zh ? '任务已完成' : 'Task completed';
 
   /// 其他任务没有设计稿里的完整示例内容时，详情页不画空段落。
@@ -2713,23 +2732,6 @@ class AppStrings {
     'q4_sub_share' => _zh ? '在 #launch 分享草稿' : 'Share draft in #launch',
     'q4_suggest_timeline' => _zh ? '添加发布时间表' : 'Add launch timeline table',
     'q4_suggest_legal' => _zh ? '列出待法务确认的问题' : 'List open questions for legal',
-    'q4_file_docs' => _zh ? 'Q4 发布简报' : 'Q4 launch brief',
-    'q4_file_docs_meta' =>
-      _zh ? 'Word 文档 · 2 小时前编辑' : 'Word document · Edited 2h ago',
-    'q4_file_pdf' => _zh ? '品牌规范 2025.pdf' : 'Brand guidelines 2025.pdf',
-    'q4_file_pdf_meta' => '4.2 MB',
-    'q4_event_priority' => _zh ? 'Riley 把优先级设为 P1' : 'Riley set priority to P1',
-    'q4_event_subtasks' =>
-      _zh ? 'Riley 完成了 2 个子任务' : 'Riley finished 2 subtasks',
-    'q4_comment_goals' => _zh ? '目标都写在文档里了。发布节点能保持三个吗？法务对定价那页有疑问。' : 'Goals are in the doc. Can we keep the launch moments to three? Legal flagged the pricing slide.',
-    'q4_comment_pricing' => _zh ? '可以，就三个节点。我会把定价移到附录，2 点前发出草稿。' : 'Yes, three moments. I will move pricing to the appendix and send the draft by 2.',
-    'q4_comment_timeline' => _zh ? '很好。我可以把时间线做成一页幻灯片，3:30 评审时用。' : 'Love it. I can turn the timeline into a slide for the review at 3:30.',
-    'day_mon' => _zh ? '周一' : 'Mon',
-    'time_0912' => _zh ? '09:12' : '9:12 AM',
-    'time_1004' => _zh ? '10:04' : '10:04 AM',
-    'time_1020' => _zh ? '10:20' : '10:20 AM',
-    'time_1031' => _zh ? '10:31' : '10:31 AM',
-    'time_now' => _zh ? '刚刚' : 'Just now',
     _ => key,
   };
 

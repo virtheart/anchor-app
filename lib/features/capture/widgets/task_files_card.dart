@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
-import 'package:anchor_app/features/capture/task_detail_data.dart';
+import 'package:anchor_app/core/collaboration_api.dart';
 
-/// C08 的 `Files & links` 卡片。
+/// C08 的 `Files & links` 卡片：展示服务端附件。
 class TaskFilesCard extends StatelessWidget {
   const TaskFilesCard({
     super.key,
@@ -12,16 +12,25 @@ class TaskFilesCard extends StatelessWidget {
     required this.files,
     required this.onOpen,
     required this.onAdd,
+    required this.onDelete,
+    required this.onRetry,
+    this.loading = false,
+    this.uploading = false,
+    this.failed = false,
   });
 
   static const Key addKey = Key('task_files_add');
+  static const Key retryKey = Key('task_files_retry');
 
   final AppStrings strings;
-  final List<TaskFileItem> files;
-  final void Function(TaskFileItem file) onOpen;
-
-  /// 顶栏回形针：打开「上传文件 / 添加链接」弹层。
+  final List<TaskAttachmentData> files;
+  final void Function(TaskAttachmentData file) onOpen;
   final VoidCallback onAdd;
+  final void Function(TaskAttachmentData file) onDelete;
+  final VoidCallback onRetry;
+  final bool loading;
+  final bool uploading;
+  final bool failed;
 
   @override
   Widget build(BuildContext context) {
@@ -44,27 +53,69 @@ class TaskFilesCard extends StatelessWidget {
                 style: AppTextStyles.headingH4.copyWith(color: c.textPrimary),
               ),
               const Spacer(),
-              Semantics(
-                button: true,
-                label: strings.captureAddFileLink,
-                child: GestureDetector(
-                  key: TaskFilesCard.addKey,
-                  onTap: onAdd,
-                  behavior: HitTestBehavior.opaque,
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: Icon(
-                      Icons.attach_file_rounded,
-                      size: 20,
-                      color: c.textTertiary,
+              if (uploading)
+                const Padding(
+                  padding: EdgeInsets.all(6),
+                  child: SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              else
+                Semantics(
+                  button: true,
+                  label: strings.captureAddFileLink,
+                  child: GestureDetector(
+                    key: TaskFilesCard.addKey,
+                    onTap: onAdd,
+                    behavior: HitTestBehavior.opaque,
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: Icon(
+                        Icons.attach_file_rounded,
+                        size: 20,
+                        color: c.textTertiary,
+                      ),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: 8),
-          if (files.isEmpty)
+          if (loading)
+            const SizedBox(
+              height: 52,
+              child: Center(
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            )
+          else if (failed)
+            SizedBox(
+              height: 52,
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      strings.captureActivityLoadFailed,
+                      style: AppTextStyles.bodyMediumRegular.copyWith(
+                        color: c.textSecondary,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    key: TaskFilesCard.retryKey,
+                    onPressed: onRetry,
+                    child: Text(strings.taskDetailText('retry')),
+                  ),
+                ],
+              ),
+            )
+          else if (files.isEmpty && !uploading)
             GestureDetector(
               onTap: onAdd,
               behavior: HitTestBehavior.opaque,
@@ -85,12 +136,13 @@ class TaskFilesCard extends StatelessWidget {
               ),
             )
           else
-            for (final TaskFileItem file in files)
+            for (final TaskAttachmentData file in files)
               Semantics(
                 button: true,
-                label: _name(file),
+                label: file.name,
                 child: GestureDetector(
                   onTap: () => onOpen(file),
+                  onLongPress: () => onDelete(file),
                   behavior: HitTestBehavior.opaque,
                   child: SizedBox(
                     height: 64,
@@ -104,7 +156,7 @@ class TaskFilesCard extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
                               Text(
-                                _name(file),
+                                file.name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppTextStyles.bodyLargeRegular.copyWith(
@@ -113,7 +165,10 @@ class TaskFilesCard extends StatelessWidget {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                _meta(file),
+                                strings.captureAttachmentMeta(
+                                  file.sizeBytes,
+                                  file.uploader?.displayName,
+                                ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppTextStyles.bodyMediumRegular.copyWith(
@@ -125,7 +180,7 @@ class TaskFilesCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 8),
                         Icon(
-                          Icons.open_in_new_rounded,
+                          Icons.file_download_outlined,
                           size: 20,
                           color: c.textTertiary,
                         ),
@@ -139,27 +194,12 @@ class TaskFilesCard extends StatelessWidget {
     );
   }
 
-  String _name(TaskFileItem file) =>
-      file.name ?? strings.taskDetailText(file.nameKey);
-
-  String _meta(TaskFileItem file) =>
-      file.meta ?? strings.taskDetailText(file.metaKey);
-
-  Widget _fileIcon(TaskFileItem file, AppSemanticColors c) {
-    if (file.kind == TaskFileKind.link) {
-      return Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          color: c.bgSubtle,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: c.borderSubtle),
-        ),
-        alignment: Alignment.center,
-        child: Icon(Icons.link_rounded, size: 22, color: c.accentSky),
-      );
+  Widget _fileIcon(TaskAttachmentData file, AppSemanticColors c) {
+    final String type = file.contentType.toLowerCase();
+    if (type.startsWith('image/')) {
+      return _badge(c, Icons.image_outlined);
     }
-    if (file.kind == TaskFileKind.pdf) {
+    if (type == 'application/pdf') {
       return Container(
         width: 44,
         height: 44,
@@ -176,16 +216,18 @@ class TaskFilesCard extends StatelessWidget {
         ),
       );
     }
-    return Container(
-      width: 44,
-      height: 44,
-      decoration: BoxDecoration(
-        color: c.bgSubtle,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: c.borderSubtle),
-      ),
-      alignment: Alignment.center,
-      child: Icon(Icons.description_outlined, size: 22, color: c.accentSky),
-    );
+    return _badge(c, Icons.description_outlined);
   }
+
+  Widget _badge(AppSemanticColors c, IconData icon) => Container(
+    width: 44,
+    height: 44,
+    decoration: BoxDecoration(
+      color: c.bgSubtle,
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: c.borderSubtle),
+    ),
+    alignment: Alignment.center,
+    child: Icon(icon, size: 22, color: c.accentSky),
+  );
 }

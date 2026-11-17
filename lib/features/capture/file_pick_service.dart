@@ -2,18 +2,21 @@ import 'package:flutter/services.dart';
 
 /// 用户在系统文件选择器里挑的本地文件。
 class PickedLocalFile {
-  const PickedLocalFile({required this.name, this.size});
+  const PickedLocalFile({
+    required this.name,
+    required this.bytes,
+    this.mimeType = 'application/octet-stream',
+  });
 
   final String name;
+  final Uint8List bytes;
+  final String mimeType;
 
-  /// 系统没有返回大小时为 null。
-  final int? size;
+  int get size => bytes.length;
 }
 
-/// 文件选择的平台桥：Android 端走 `ACTION_OPEN_DOCUMENT`。
-///
-/// 工程目前没有文件选择插件，这里用一个最小的 MethodChannel 实现；其他平台
-/// 或测试环境没有注册实现时返回 null，由调用方提示「无法打开选择器」。
+/// 文件选择的平台桥：Android 端走 `ACTION_OPEN_DOCUMENT`，直接读回字节，
+/// 由 CollaborationApi 上传。其他平台或测试环境没有注册实现时返回 null。
 class FilePickService {
   const FilePickService._();
 
@@ -25,9 +28,13 @@ class FilePickService {
           .invokeMethod<Map<Object?, Object?>>('pickFile');
       if (result == null) return null;
       final Object? name = result['name'];
-      if (name is! String || name.isEmpty) return null;
-      final Object? size = result['size'];
-      return PickedLocalFile(name: name, size: size is int ? size : null);
+      final Object? bytes = result['bytes'];
+      if (name is! String || name.isEmpty || bytes is! Uint8List) return null;
+      return PickedLocalFile(
+        name: name,
+        bytes: bytes,
+        mimeType: result['mime'] as String? ?? 'application/octet-stream',
+      );
     } on PlatformException {
       return null;
     } on MissingPluginException {

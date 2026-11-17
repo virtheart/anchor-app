@@ -173,11 +173,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
   }
 
   Future<void> _openActivity() async {
-    await TaskActivityPage.push(
-      context,
-      task: widget.task,
-      store: widget.store,
-    );
+    await TaskActivityPage.push(context, task: widget.task);
     if (!mounted) return;
     setState(() => _detail = widget.store.detailFor(widget.task));
   }

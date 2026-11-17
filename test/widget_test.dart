@@ -12,6 +12,7 @@ import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
+import 'package:anchor_app/core/collaboration_api.dart';
 import 'package:anchor_app/core/email_validator.dart';
 import 'package:anchor_app/core/insights_api.dart';
 import 'package:anchor_app/core/insights_store.dart';
@@ -489,6 +490,79 @@ Future<AuthRepository> _signedInAuth() async {
   final AuthRepository auth = await _auth();
   await _signIn(auth);
   return auth;
+}
+
+class _FakeCollaborationApi implements CollaborationApi {
+  _FakeCollaborationApi({
+    List<TaskCommentData>? comments,
+    List<TaskActivityData>? activity,
+    List<TaskAttachmentData>? attachments,
+  }) : comments = <TaskCommentData>[...?comments],
+       activity = <TaskActivityData>[...?activity],
+       attachments = <TaskAttachmentData>[...?attachments];
+
+  final List<TaskCommentData> comments;
+  final List<TaskActivityData> activity;
+  final List<TaskAttachmentData> attachments;
+  int _sequence = 0;
+
+  @override
+  Future<List<TaskCommentData>> listComments(String taskId) async =>
+      List<TaskCommentData>.unmodifiable(comments);
+
+  @override
+  Future<TaskCommentData> addComment(String taskId, String body) async {
+    final TaskCommentData comment = TaskCommentData(
+      id: 'comment-${_sequence++}',
+      taskId: taskId,
+      body: body,
+      author: const CommentAuthorData(id: 'user-1', displayName: 'Riley Carter'),
+      createdAt: DateTime(2026, 3, 2, 10, 30),
+    );
+    comments.add(comment);
+    return comment;
+  }
+
+  @override
+  Future<void> deleteComment(String taskId, String commentId) async {
+    comments.removeWhere((TaskCommentData item) => item.id == commentId);
+  }
+
+  @override
+  Future<List<TaskActivityData>> listActivity(String taskId) async =>
+      List<TaskActivityData>.unmodifiable(activity);
+
+  @override
+  Future<List<TaskAttachmentData>> listAttachments(String taskId) async =>
+      List<TaskAttachmentData>.unmodifiable(attachments);
+
+  @override
+  Future<TaskAttachmentData> uploadAttachment({
+    required String taskId,
+    required String name,
+    required Uint8List bytes,
+  }) async {
+    final TaskAttachmentData item = TaskAttachmentData(
+      id: 'attachment-${_sequence++}',
+      taskId: taskId,
+      name: name,
+      contentType: 'application/octet-stream',
+      sizeBytes: bytes.length,
+      downloadPath: '/app/attachments/mock',
+      createdAt: DateTime(2026, 3, 2, 10, 30),
+    );
+    attachments.insert(0, item);
+    return item;
+  }
+
+  @override
+  Future<void> deleteAttachment(String attachmentId) async {
+    attachments.removeWhere((TaskAttachmentData item) => item.id == attachmentId);
+  }
+
+  @override
+  Future<Uint8List> downloadAttachment(TaskAttachmentData attachment) async =>
+      Uint8List.fromList(<int>[1, 2, 3]);
 }
 
 void main() {
@@ -4024,18 +4098,55 @@ void main() {
       expect(skipped, 1);
     });
 
-    testWidgets('C08 子任务与文件：接受建议、行内新增子任务', (WidgetTester tester) async {
+    testWidgets('C08 子任务与文件：服务端附件、接受建议、行内新增子任务', (WidgetTester tester) async {
       final TodayTask task = todaySampleTasks().first;
       final TaskDetailStore store = TaskDetailStore(now: wed);
+      final _FakeCollaborationApi api = _FakeCollaborationApi(
+        attachments: <TaskAttachmentData>[
+          TaskAttachmentData(
+            id: 'a1',
+            taskId: task.id,
+            name: 'launch-brief.docx',
+            contentType:
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            sizeBytes: 2048,
+            downloadPath: '/app/attachments/a1',
+            createdAt: DateTime(2026, 3, 2, 9),
+            uploader: const CommentAuthorData(
+              id: 'user-2',
+              displayName: 'Jonah Price',
+            ),
+          ),
+          TaskAttachmentData(
+            id: 'a2',
+            taskId: task.id,
+            name: 'brand-guidelines.pdf',
+            contentType: 'application/pdf',
+            sizeBytes: 4404019,
+            downloadPath: '/app/attachments/a2',
+            createdAt: DateTime(2026, 3, 2, 9, 30),
+          ),
+        ],
+      );
       await _pumpDesign(
         tester,
-        TaskSubtasksPage(task: task, store: store, now: wed),
+        TaskSubtasksPage(task: task, store: store, now: wed, api: api),
       );
+      await tester.pumpAndSettle();
 
       expect(find.text('Suggested by Docket'), findsOneWidget);
       expect(find.text('Add launch timeline table'), findsOneWidget);
-      expect(find.text('Q4 launch brief'), findsOneWidget);
-      expect(find.text('Brand guidelines 2025.pdf'), findsOneWidget);
+      expect(find.text('launch-brief.docx'), findsOneWidget);
+      expect(find.text('brand-guidelines.pdf'), findsOneWidget);
+      expect(find.text('2 KB · Jonah Price'), findsOneWidget);
+
+      await tester.longPress(find.text('launch-brief.docx'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete this attachment?'), findsOneWidget);
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('launch-brief.docx'), findsNothing);
+      expect(api.attachments.length, 1);
 
       await tester.tap(find.byKey(const Key('suggestion_add_0')));
       await tester.pumpAndSettle();
@@ -4055,19 +4166,44 @@ void main() {
       expect(find.text('2/6'), findsOneWidget);
     });
 
-    testWidgets('C09 动态：事件 + 评论，点赞与发评论都写回 store', (WidgetTester tester) async {
+    testWidgets('C09 动态：服务端事件 + 评论，发评论写回 API', (WidgetTester tester) async {
       final TodayTask task = todaySampleTasks().first;
-      final TaskDetailStore store = TaskDetailStore(now: wed);
-      await _pumpDesign(tester, TaskActivityPage(task: task, store: store));
+      final _FakeCollaborationApi api = _FakeCollaborationApi(
+        comments: <TaskCommentData>[
+          TaskCommentData(
+            id: 'c1',
+            taskId: task.id,
+            body: 'Goals are in the doc.',
+            author: const CommentAuthorData(
+              id: 'user-2',
+              displayName: 'Jonah Price',
+            ),
+            createdAt: DateTime(2026, 3, 2, 9, 12),
+          ),
+        ],
+        activity: <TaskActivityData>[
+          TaskActivityData(
+            id: 'e1',
+            kind: 'updated',
+            summary: 'Set priority to P1',
+            actor: const CommentAuthorData(
+              id: 'user-1',
+              displayName: 'Riley Carter',
+            ),
+            createdAt: DateTime(2026, 3, 2, 9),
+          ),
+        ],
+      );
+      await _pumpDesign(
+        tester,
+        TaskActivityPage(task: task, api: api),
+      );
+      await tester.pumpAndSettle();
 
       expect(find.text('Activity'), findsOneWidget);
-      expect(find.text('Riley set priority to P1'), findsOneWidget);
+      expect(find.textContaining('Set priority to P1'), findsOneWidget);
       expect(find.text('Jonah Price'), findsOneWidget);
       expect(find.textContaining('Goals are in the doc'), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('activity_like_1')));
-      await tester.pumpAndSettle();
-      expect(store.detailFor(task).activity[1].likes, 3);
 
       await tester.enterText(
         find.byKey(TaskActivityPage.commentFieldKey),
@@ -4076,15 +4212,20 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(TaskActivityPage.sendKey));
       await tester.pumpAndSettle();
-      expect(find.text('You'), findsOneWidget);
       expect(find.text('Looks good to me'), findsOneWidget);
-      expect(store.detailFor(task).activity.last.mine, isTrue);
+      expect(find.text('Riley Carter'), findsWidgets);
+      expect(api.comments.length, 2);
     });
 
     testWidgets('C09 键盘弹起时评论框与发送按钮仍在键盘上方', (WidgetTester tester) async {
       final TodayTask task = todaySampleTasks().first;
-      final TaskDetailStore store = TaskDetailStore(now: wed);
-      await _pumpDesign(tester, TaskActivityPage(task: task, store: store));
+      await _pumpDesign(
+        tester,
+        TaskActivityPage(
+          task: task,
+          api: _FakeCollaborationApi(),
+        ),
+      );
 
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await tester.pumpAndSettle();
