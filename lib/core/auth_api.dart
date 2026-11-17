@@ -141,7 +141,8 @@ class AppProfile {
     notificationsOptIn: notificationsOptIn,
     taskRemindersEnabled: taskRemindersEnabled ?? this.taskRemindersEnabled,
     habitRemindersEnabled: habitRemindersEnabled ?? this.habitRemindersEnabled,
-    projectActivityEnabled: projectActivityEnabled ?? this.projectActivityEnabled,
+    projectActivityEnabled:
+        projectActivityEnabled ?? this.projectActivityEnabled,
   );
 
   factory AppProfile.fromJson(Map<String, dynamic> json) => AppProfile(
@@ -327,6 +328,12 @@ abstract interface class AuthApi {
     ProfilePreferencesUpdate update,
   );
 
+  Future<MeData> uploadAvatar(
+    String accessToken,
+    Uint8List bytes, {
+    required String filename,
+  });
+
   Future<CodeDelivery> sendResetCode({
     required String identifier,
     required ResetChannel channel,
@@ -368,18 +375,21 @@ class ApiConfig {
 }
 
 class DioAuthApi implements AuthApi {
-  DioAuthApi({String? baseUrl, Dio? dio, Future<String?> Function()? deviceLabel})
-    : _dio =
-          dio ??
-          Dio(
-            BaseOptions(
-              baseUrl: baseUrl ?? ApiConfig.baseUrl,
-              connectTimeout: const Duration(seconds: 15),
-              receiveTimeout: const Duration(seconds: 20),
-              headers: const <String, String>{'Accept': 'application/json'},
-            ),
-          ),
-      _deviceLabel = deviceLabel ?? currentDeviceLabel;
+  DioAuthApi({
+    String? baseUrl,
+    Dio? dio,
+    Future<String?> Function()? deviceLabel,
+  }) : _dio =
+           dio ??
+           Dio(
+             BaseOptions(
+               baseUrl: baseUrl ?? ApiConfig.baseUrl,
+               connectTimeout: const Duration(seconds: 15),
+               receiveTimeout: const Duration(seconds: 20),
+               headers: const <String, String>{'Accept': 'application/json'},
+             ),
+           ),
+       _deviceLabel = deviceLabel ?? currentDeviceLabel;
 
   final Dio _dio;
   final Future<String?> Function() _deviceLabel;
@@ -539,6 +549,24 @@ class DioAuthApi implements AuthApi {
       _dio.patch<dynamic>(
         '/app/profile',
         data: update.toJson(),
+        options: _auth(accessToken),
+      ),
+    );
+    return MeData.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<MeData> uploadAvatar(
+    String accessToken,
+    Uint8List bytes, {
+    required String filename,
+  }) async {
+    final Response<dynamic> response = await _guard(
+      _dio.post<dynamic>(
+        '/app/profile/avatar',
+        data: FormData.fromMap(<String, dynamic>{
+          'file': MultipartFile.fromBytes(bytes, filename: filename),
+        }),
         options: _auth(accessToken),
       ),
     );

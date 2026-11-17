@@ -17,6 +17,7 @@ class TodayEmptyState extends StatelessWidget {
     required this.greeting,
     required this.onAdd,
     this.onAvatar,
+    this.avatarUrl,
   });
 
   final AppStrings strings;
@@ -24,6 +25,7 @@ class TodayEmptyState extends StatelessWidget {
   final String greeting;
   final ValueChanged<String> onAdd;
   final VoidCallback? onAvatar;
+  final String? avatarUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +41,7 @@ class TodayEmptyState extends StatelessWidget {
           greeting: greeting,
           showNotificationDot: false,
           onAvatar: onAvatar,
+          avatarUrl: avatarUrl,
         ),
         const SizedBox(height: 16),
         TodayTitleRow(strings: s, done: 0, total: 0, showProgress: false),

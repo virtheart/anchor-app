@@ -899,6 +899,7 @@ class _TodayPageState extends State<TodayPage> {
               greeting: greetingLabel,
               onAdd: _add,
               onAvatar: () => _openProfile(context),
+              avatarUrl: auth?.user?.avatarUrl,
             )
           else ...<Widget>[
             TodayHeader(
@@ -907,6 +908,7 @@ class _TodayPageState extends State<TodayPage> {
               greeting: greetingLabel,
               showNotificationDot: unreadNotifications > 0,
               onAvatar: () => _openProfile(context),
+              avatarUrl: auth?.user?.avatarUrl,
               onAsk: () => _openAssistant(s),
               onNotifications: () => Navigator.of(context).push<void>(
                 MaterialPageRoute<void>(

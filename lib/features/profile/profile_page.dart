@@ -20,6 +20,7 @@ import 'package:anchor_app/features/profile/pro_paywall_page.dart';
 import 'package:anchor_app/features/profile/settings_page.dart';
 import 'package:anchor_app/features/profile/widgets/settings_kit.dart';
 import 'package:anchor_app/features/sharing/shared_projects_page.dart';
+import 'package:anchor_app/widgets/user_avatar.dart';
 
 /// L01 Profile（node 2031:6551 / 2044:14274）。
 ///
@@ -137,6 +138,7 @@ class _ProfilePageState extends State<ProfilePage> {
           colors: c,
           name: auth.displayName,
           contact: contact,
+          avatarUrl: auth.user?.avatarUrl,
           onAvatar: () => _push(context, const PersonalInfoPage()),
         ),
         const SizedBox(height: 16),
@@ -223,6 +225,7 @@ class _ProfileHeader extends StatelessWidget {
     required this.colors,
     required this.name,
     required this.contact,
+    required this.avatarUrl,
     required this.onAvatar,
   });
 
@@ -230,6 +233,7 @@ class _ProfileHeader extends StatelessWidget {
   final AppSemanticColors colors;
   final String name;
   final String contact;
+  final String? avatarUrl;
   final VoidCallback onAvatar;
 
   @override
@@ -237,22 +241,12 @@ class _ProfileHeader extends StatelessWidget {
     height: 156,
     child: Column(
       children: <Widget>[
-        Semantics(
-          button: true,
-          label: strings.personalInfo,
-          child: GestureDetector(
-            key: ProfilePage.avatarKey,
-            onTap: onAvatar,
-            behavior: HitTestBehavior.opaque,
-            child: ClipOval(
-              child: Image.asset(
-                'assets/images/profile_avatar.png',
-                width: 88,
-                height: 88,
-                fit: BoxFit.cover,
-              ),
-            ),
-          ),
+        UserAvatar(
+          key: ProfilePage.avatarKey,
+          size: 88,
+          avatarUrl: avatarUrl,
+          semanticLabel: strings.personalInfo,
+          onTap: onAvatar,
         ),
         const SizedBox(height: 10),
         Text(

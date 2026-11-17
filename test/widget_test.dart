@@ -336,6 +336,13 @@ class _FakeAuthApi implements AuthApi {
   ) async => meData;
 
   @override
+  Future<MeData> uploadAvatar(
+    String accessToken,
+    Uint8List bytes, {
+    required String filename,
+  }) async => meData;
+
+  @override
   Future<CodeDelivery> sendResetCode({
     required String identifier,
     required ResetChannel channel,
@@ -3053,6 +3060,26 @@ void main() {
     await tester.tap(find.byKey(FeedbackPage.submitKey));
     await tester.pumpAndSettle();
     expect(find.text('Thanks — we\'ve received your feedback'), findsOneWidget);
+  });
+
+  // 个人信息页点头像应弹出更换来源，而不是只能看占位图。
+  testWidgets('个人信息页点击头像可选择相册或拍照', (tester) async {
+    await _pumpDesign(
+      tester,
+      const ProfilePage(),
+      settings: AppSettings(),
+      auth: await _signedInAuth(),
+    );
+
+    await tester.tap(find.byKey(ProfilePage.avatarKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(PersonalInfoPage), findsOneWidget);
+
+    await tester.tap(find.byKey(PersonalInfoPage.avatarKey));
+    await tester.pumpAndSettle();
+    expect(find.text('Change photo'), findsOneWidget);
+    expect(find.byKey(PersonalInfoPage.galleryKey), findsOneWidget);
+    expect(find.byKey(PersonalInfoPage.cameraKey), findsOneWidget);
   });
 
   // 共享项目页只列 members > 1 的项目；个人项目（members = 1）不出现，

@@ -189,14 +189,22 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
     _applyMe(me);
   }
 
-  Future<List<AccountSession>> sessions() =>
-      _withAuth(_account.sessions);
+  Future<void> updateAvatar({
+    required Uint8List bytes,
+    required String filename,
+  }) async {
+    final MeData me = await _withAuth(
+      (String token) => _api.uploadAvatar(token, bytes, filename: filename),
+    );
+    _applyMe(me);
+  }
+
+  Future<List<AccountSession>> sessions() => _withAuth(_account.sessions);
 
   Future<void> revokeSession(String sessionId) =>
       _withAuth((String token) => _account.revokeSession(token, sessionId));
 
-  Future<void> revokeOtherSessions() =>
-      _withAuth(_account.revokeOtherSessions);
+  Future<void> revokeOtherSessions() => _withAuth(_account.revokeOtherSessions);
 
   Future<CodeDelivery> sendContactCode({
     required ContactChannel channel,

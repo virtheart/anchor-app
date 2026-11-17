@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/widgets/user_avatar.dart';
 
 /// B01 / B06 顶部头像问候行（设计稿 Header，402 画布 x=20、y=70、362×44）。
 ///
@@ -23,6 +24,7 @@ class TodayHeader extends StatelessWidget {
     this.onAsk,
     this.onNotifications,
     this.onAvatar,
+    this.avatarUrl,
   });
 
   final AppStrings strings;
@@ -34,6 +36,7 @@ class TodayHeader extends StatelessWidget {
 
   /// L · Profile 的入口：设计稿 B01 左上就是用户头像。
   final VoidCallback? onAvatar;
+  final String? avatarUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -44,23 +47,13 @@ class TodayHeader extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
-          // 设计稿是用户照片：直接复用 L01 Avatar Photo 导出的资源，
-          // 保证 B01 头像与 L01 大头像看起来是同一个人。
-          Semantics(
-            button: true,
-            label: strings.avatarLabel,
-            child: GestureDetector(
-              key: avatarKey,
-              onTap: onAvatar,
-              child: ClipOval(
-                child: Image.asset(
-                  'assets/images/profile_avatar.png',
-                  width: 44,
-                  height: 44,
-                  fit: BoxFit.cover,
-                ),
-              ),
-            ),
+          // 设计稿是用户照片：没有上传过头像时回落到 L01 的品牌头像。
+          UserAvatar(
+            key: avatarKey,
+            size: 44,
+            avatarUrl: avatarUrl,
+            semanticLabel: strings.avatarLabel,
+            onTap: onAvatar,
           ),
           const SizedBox(width: 12),
           Expanded(

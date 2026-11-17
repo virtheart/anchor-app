@@ -913,6 +913,13 @@ class AppStrings {
   String get personalInfoNote => _zh
       ? '这些资料来自你的 Anchor 账号。'
       : 'These details come from your Anchor account.';
+  String get avatarChangeTitle => _zh ? '更换头像' : 'Change photo';
+  String get avatarFromGallery => _zh ? '从相册选择' : 'Choose from library';
+  String get avatarFromCamera => _zh ? '拍照' : 'Take a photo';
+  String get avatarUploading => _zh ? '头像上传中…' : 'Uploading photo…';
+  String get avatarUploaded => _zh ? '头像已更新' : 'Photo updated';
+  String get avatarUploadFailed =>
+      _zh ? '头像上传失败，请重试' : 'Could not upload your photo. Please try again.';
   String get accountNotBound => _zh ? '未绑定' : 'Not linked';
 
   String signedUpDate(DateTime date) {
