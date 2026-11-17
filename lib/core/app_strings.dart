@@ -1142,6 +1142,7 @@ class AppStrings {
   String get notificationsReminders => _zh ? '提醒' : 'REMINDERS';
   String get notificationsPeople => _zh ? '协作' : 'PEOPLE';
   String get notificationsQuiet => _zh ? '免打扰' : 'QUIET HOURS';
+  String get notificationsSystem => _zh ? '系统' : 'SYSTEM';
   String get notifTaskReminders => _zh ? '任务提醒' : 'Task reminders';
   String get notifTaskRemindersSub =>
       _zh ? '默认提前 10 分钟' : '10 min before by default';
@@ -1163,6 +1164,40 @@ class AppStrings {
   String get notifPermissionDenied => _zh
       ? '通知权限未开启，请到系统设置里允许 Anchor 待办发送通知'
       : 'Notifications are off. Allow them in system settings to get reminders.';
+
+  // ── Android 后台自启动合规引导 ─────────────────────────────────────────────
+  String get backgroundGuideTitle =>
+      _zh ? '让提醒准时到达' : 'Keep reminders on time';
+  String get backgroundGuideBody => _zh
+      ? 'Android 可能限制后台运行。你可以在系统设置里允许 Anchor 待办自启动并关闭电池优化，提醒会更准时。App 不会自动修改这些设置。'
+      : 'Android may limit apps in the background. Allow Anchor to autostart and turn off battery optimization in system settings so reminders arrive on time. The app never changes these settings for you.';
+  String get backgroundGuideAction => _zh ? '去设置' : 'Open settings';
+  String get backgroundGuideLater => _zh ? '暂不' : 'Not now';
+  String get backgroundGuideSheetTitle =>
+      _zh ? '后台提醒设置' : 'Background reminders';
+  String get backgroundGuideSheetDesc => _zh
+      ? '以下设置由手机系统管理，需要你手动确认。'
+      : 'These settings are managed by your phone. You confirm each change yourself.';
+  String get backgroundGuideAutostart => _zh ? '允许自启动' : 'Allow autostart';
+  String get backgroundGuideAutostartSub => _zh
+      ? '打开系统的自启动管理页面'
+      : 'Open your phone’s autostart manager';
+  String get backgroundGuideAutostartFallbackSub => _zh
+      ? '在应用信息 → 电池 / 权限中允许后台活动'
+      : 'Allow background activity in App info → Battery / Permissions';
+  String get backgroundGuideBattery =>
+      _zh ? '关闭电池优化' : 'Turn off battery optimization';
+  String get backgroundGuideBatteryOn => _zh ? '已允许后台运行' : 'Allowed';
+  String get backgroundGuideBatteryOff =>
+      _zh ? '避免提醒被系统冻结' : 'Keeps reminders from being frozen';
+  String get backgroundGuideOpenFailed => _zh
+      ? '无法打开系统设置，请手动到应用信息里修改'
+      : 'Could not open system settings. Please change it in App info.';
+  String get backgroundGuideDone => _zh ? '完成' : 'Done';
+  String get settingsBackgroundRow =>
+      _zh ? '后台运行设置' : 'Background settings';
+  String get settingsBackgroundRowSub =>
+      _zh ? '自启动与电池优化' : 'Autostart and battery optimization';
 
   // ── L06 Anchor Pro paywall ─────────────────────────────────────────────────
   String get paywallPlanLess => _zh ? '少规划。' : 'Plan less.';

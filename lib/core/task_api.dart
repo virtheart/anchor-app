@@ -61,6 +61,30 @@ class ProjectData {
 
   int get openCount => taskCount - doneCount;
 
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'id': id,
+    'name': name,
+    'icon': icon,
+    'color': color,
+    'default_view': defaultView,
+    'due_on': dueOn == null ? null : formatApiDate(dueOn!),
+    'position': position,
+    'member_count': memberCount,
+    'task_count': taskCount,
+    'done_count': doneCount,
+    'sections': <Map<String, dynamic>>[
+      for (final ProjectSectionData section in sections)
+        <String, dynamic>{
+          'id': section.id,
+          'name': section.name,
+          'position': section.position,
+        },
+    ],
+    'my_role': myRole,
+    'shared': shared,
+    'pending_invite_count': pendingInviteCount,
+  };
+
   factory ProjectData.fromJson(Map<String, dynamic> json) => ProjectData(
     id: json['id'] as String,
     name: json['name'] as String,
@@ -332,6 +356,55 @@ class TaskData {
     createdAt: DateTime.tryParse(json['created_at'] as String? ?? ''),
     updatedAt: DateTime.tryParse(json['updated_at'] as String? ?? ''),
   );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'id': id,
+    'title': title,
+    'description': description,
+    'project_id': projectId,
+    'project_name': projectName,
+    'project_color': projectColor,
+    'section_id': sectionId,
+    'section_name': sectionName,
+    'priority': priority,
+    'done': done,
+    'completed_at': completedAt?.toIso8601String(),
+    'skipped': skipped,
+    'skipped_at': skippedAt?.toIso8601String(),
+    'series_id': seriesId,
+    'occurrence_on': occurrenceOn == null ? null : formatApiDate(occurrenceOn!),
+    'occurrence_index': occurrenceIndex,
+    'triaged': triaged,
+    'triaged_at': triagedAt?.toIso8601String(),
+    'today_group': todayGroup,
+    'is_highlighted': isHighlighted,
+    'scheduled_on': scheduledOn == null ? null : formatApiDate(scheduledOn!),
+    'scheduled_time': scheduledTime,
+    'duration_minutes': durationMinutes,
+    'reminder': reminder,
+    'remind_at_place': remindAtPlace,
+    'remind_at': remindAt?.toIso8601String(),
+    'repeat_kind': repeatKind,
+    'repeat_weekdays': repeatWeekdays,
+    'repeat_end': repeatEnd,
+    'repeat_end_on': repeatEndOn == null ? null : formatApiDate(repeatEndOn!),
+    'repeat_count': repeatCount,
+    'labels': labels,
+    'position': position,
+    'subtasks': <Map<String, dynamic>>[
+      for (final SubtaskData subtask in subtasks)
+        <String, dynamic>{
+          'id': subtask.id,
+          'title': subtask.title,
+          'done': subtask.done,
+          'position': subtask.position,
+        },
+    ],
+    'assignee_id': assigneeId,
+    'assignee_name': assigneeName,
+    'created_at': createdAt?.toIso8601String(),
+    'updated_at': updatedAt?.toIso8601String(),
+  };
 }
 
 DateTime? parseApiDate(String? value) {

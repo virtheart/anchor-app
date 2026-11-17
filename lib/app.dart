@@ -27,6 +27,7 @@ import 'package:anchor_app/core/sharing_api.dart';
 import 'package:anchor_app/core/sharing_scope.dart';
 import 'package:anchor_app/core/sharing_store.dart';
 import 'package:anchor_app/core/task_api.dart';
+import 'package:anchor_app/core/task_offline.dart';
 import 'package:anchor_app/core/task_scope.dart';
 import 'package:anchor_app/core/task_store.dart';
 import 'package:anchor_app/features/habits/habit_scope.dart';
@@ -70,7 +71,7 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _tasks = TaskStore(DioTaskApi(widget.auth));
+    _tasks = _createTaskStore(widget.auth);
     _notifications = _createNotifications(widget.auth);
     _insights = InsightsStore(api: DioInsightsApi(widget.auth));
     _habits = HabitsStore(api: DioHabitApi(widget.auth));
@@ -90,6 +91,12 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     // WebSocket 推送，系统通知不应该再弹一次。
     unawaited(_localNotifications.cancelAll());
   }
+
+  TaskStore _createTaskStore(AuthRepository auth) => TaskStore(
+    DioTaskApi(auth),
+    cache: TaskCache(prefs: widget.settings.prefs),
+    outbox: TaskOutbox(prefs: widget.settings.prefs),
+  );
 
   NotificationsStore _createNotifications(AuthRepository auth) =>
       NotificationsStore(
@@ -113,7 +120,7 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
       _focus.dispose();
       _sharing.dispose();
       _membership.dispose();
-      _tasks = TaskStore(DioTaskApi(widget.auth));
+      _tasks = _createTaskStore(widget.auth);
       _tasks.addListener(_scheduleCalendarSync);
       _notifications = _createNotifications(widget.auth);
       _insights = InsightsStore(api: DioInsightsApi(widget.auth));
@@ -174,6 +181,8 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
           unawaited(_habits.refresh());
           unawaited(_focus.refresh());
           _notifications.load();
+          unawaited(_tasks.flushOutbox());
+          if (_tasks.offline) unawaited(_tasks.load(force: true));
         }
         unawaited(_localNotifications.cancelAll());
         _scheduleCalendarSync();
@@ -315,27 +324,27 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
                             listenable: widget.settings,
                             builder: (BuildContext context, Widget? _) =>
                                 MaterialApp(
-                                title: 'Anchor 待办',
-                                debugShowCheckedModeBanner: false,
-                                theme: AppTheme.light,
-                                darkTheme: AppTheme.dark,
-                                themeMode: widget.settings.themeMode,
-                                // L02 的语言：null = 跟随系统；指定时强制该语言。
-                                locale: widget.settings.locale,
-                                // 只支持英文与中文；en 放首位，系统为其他语言时兜底到英文。
-                                supportedLocales: const <Locale>[
-                                  Locale('en'),
-                                  Locale('zh'),
-                                ],
-                                localizationsDelegates:
-                                    const <LocalizationsDelegate<dynamic>>[
-                                      GlobalMaterialLocalizations.delegate,
-                                      GlobalWidgetsLocalizations.delegate,
-                                      GlobalCupertinoLocalizations.delegate,
-                                    ],
-                                navigatorKey: _navigatorKey,
-                                home: SplashPage(auth: widget.auth),
-                              ),
+                                  title: 'Anchor 待办',
+                                  debugShowCheckedModeBanner: false,
+                                  theme: AppTheme.light,
+                                  darkTheme: AppTheme.dark,
+                                  themeMode: widget.settings.themeMode,
+                                  // L02 的语言：null = 跟随系统；指定时强制该语言。
+                                  locale: widget.settings.locale,
+                                  // 只支持英文与中文；en 放首位，系统为其他语言时兜底到英文。
+                                  supportedLocales: const <Locale>[
+                                    Locale('en'),
+                                    Locale('zh'),
+                                  ],
+                                  localizationsDelegates:
+                                      const <LocalizationsDelegate<dynamic>>[
+                                        GlobalMaterialLocalizations.delegate,
+                                        GlobalWidgetsLocalizations.delegate,
+                                        GlobalCupertinoLocalizations.delegate,
+                                      ],
+                                  navigatorKey: _navigatorKey,
+                                  home: SplashPage(auth: widget.auth),
+                                ),
                           ),
                         ),
                       ),

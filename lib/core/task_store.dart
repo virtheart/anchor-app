@@ -4,17 +4,20 @@ import 'package:flutter/foundation.dart';
 
 import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/task_api.dart';
+import 'package:anchor_app/core/task_offline.dart';
 
 DateTime _dateOnly(DateTime value) =>
     DateTime(value.year, value.month, value.day);
 
 /// 全部任务与项目的内存快照。页面只读这里，写操作回服务端后替换对应项。
 class TaskStore extends ChangeNotifier {
-  TaskStore(this._api, {DateTime Function()? clock})
+  TaskStore(this._api, {DateTime Function()? clock, this.cache, this.outbox})
     : _clock = clock ?? DateTime.now;
 
   final TaskApi _api;
   final DateTime Function() _clock;
+  final TaskCache? cache;
+  final TaskOutbox? outbox;
 
   List<TaskData> _tasks = const <TaskData>[];
   List<ProjectData> _projects = const <ProjectData>[];
@@ -31,6 +34,7 @@ class TaskStore extends ChangeNotifier {
   Future<void>? _loadOperation;
   int _requestSequence = 0;
   bool _disposed = false;
+  bool _offline = false;
 
   List<TaskData> get tasks => List<TaskData>.unmodifiable(
     _tasks.where((TaskData task) => !task.skipped),
@@ -44,6 +48,13 @@ class TaskStore extends ChangeNotifier {
   bool get loaded => _loaded;
   String? get error => _error;
   String? get userId => _userId;
+
+  /// 最近一次加载没连上服务端，页面展示的是本地快照。
+  bool get offline => _offline;
+
+  /// 断网期间累计、尚未回放到服务端的写操作数量。
+  int get pendingChanges =>
+      _userId == null ? 0 : (outbox?.count(_userId!) ?? 0);
 
   List<TaskData> get openTasks =>
       tasks.where((TaskData task) => !task.done).toList(growable: false);
@@ -135,8 +146,19 @@ class TaskStore extends ChangeNotifier {
       if (_disposed) return;
       _projectTasks[projectId] = tasks;
       _projectLoads.remove(projectId);
+      final String? userId = _userId;
+      if (userId != null) {
+        cache?.saveProjectTasks(userId, projectId, tasks);
+      }
     } on ApiException catch (error) {
       debugPrint('TaskStore.loadProjectTasks failed: $error');
+      final String? userId = _userId;
+      final List<TaskData>? cached = userId == null
+          ? null
+          : cache?.readProjectTasks(userId, projectId);
+      if (cached != null && !_disposed) {
+        _projectTasks[projectId] = cached;
+      }
     } finally {
       if (!_disposed) notifyListeners();
     }
@@ -153,8 +175,21 @@ class TaskStore extends ChangeNotifier {
     _loading = false;
     _error = null;
     _loadOperation = null;
+    _offline = false;
     _today = _dateOnly(_clock());
+    _restoreCache(userId);
     notifyListeners();
+  }
+
+  /// 冷启动先把上次的快照画出来，避免断网时首页空白。
+  void _restoreCache(String? userId) {
+    final TaskCache? cache = this.cache;
+    if (cache == null || userId == null) return;
+    final List<TaskData>? tasks = cache.readTasks(userId);
+    if (tasks == null) return;
+    _tasks = tasks;
+    _projects = cache.readProjects(userId) ?? const <ProjectData>[];
+    _loaded = true;
   }
 
   void refreshToday() {
@@ -188,22 +223,55 @@ class TaskStore extends ChangeNotifier {
       if (!_disposed) notifyListeners();
     });
     try {
+      if (pendingChanges > 0) {
+        await _replayOutbox();
+      }
       final List<ProjectData> projects = await _api.listProjects();
       final List<TaskData> tasks = await _api.listTasks();
       _projects = projects;
       _tasks = tasks;
       _loaded = true;
+      _offline = false;
+      _error = null;
+      _saveCache();
     } on ApiException catch (error) {
       debugPrint('TaskStore.load failed: $error');
-      _error = error.detail ?? '任务加载失败，请检查网络后重试';
+      if (_isNetworkError(error) && _loaded) {
+        // 有快照就继续用本地数据，页面顶部会提示离线状态。
+        _offline = true;
+        _error = null;
+      } else {
+        _offline = false;
+        _error = error.detail ?? '任务加载失败，请检查网络后重试';
+      }
     } catch (error) {
       debugPrint('TaskStore.load failed: $error');
-      _error = '任务加载失败，请检查网络后重试';
+      if (_loaded) {
+        _offline = true;
+        _error = null;
+      } else {
+        _error = '任务加载失败，请检查网络后重试';
+      }
     } finally {
       _loading = false;
       notifyListeners();
     }
   }
+
+  void _saveCache() {
+    final TaskCache? cache = this.cache;
+    final String? userId = _userId;
+    if (cache == null || userId == null) return;
+    cache.saveProjects(userId, _projects);
+    cache.saveTasks(userId, _tasks);
+    for (final MapEntry<String, List<TaskData>> entry
+        in _projectTasks.entries) {
+      cache.saveProjectTasks(userId, entry.key, entry.value);
+    }
+  }
+
+  static bool _isNetworkError(Object error) =>
+      error is ApiException && error.statusCode == null;
 
   Future<TaskData> createTask({
     required String title,
@@ -234,7 +302,8 @@ class TaskStore extends ChangeNotifier {
     final String? repeatEndDate = repeatEndOn == null
         ? null
         : formatApiDate(repeatEndOn);
-    final TaskData task = await _api.createTask(<String, dynamic>{
+    final String requestId = clientRequestId ?? _newRequestId();
+    final Map<String, dynamic> payload = <String, dynamic>{
       'title': title,
       'description': description,
       'project_id': ?projectId,
@@ -254,9 +323,52 @@ class TaskStore extends ChangeNotifier {
       'repeat_end_on': ?repeatEndDate,
       'repeat_count': ?repeatCount,
       'labels': labels,
-      'client_request_id': clientRequestId ?? _newRequestId(),
+      'client_request_id': requestId,
       'assignee_user_id': ?assigneeUserId,
-    });
+    };
+    final TaskData task;
+    try {
+      task = await _api.createTask(payload);
+    } on ApiException catch (error) {
+      if (!_isNetworkError(error)) rethrow;
+      final TaskData pending = _pendingTask(
+        requestId: requestId,
+        title: title,
+        description: description,
+        projectId: projectId,
+        sectionId: sectionId,
+        priority: priority,
+        scheduledOn: scheduledOn,
+        scheduledTime: scheduledTime,
+        durationMinutes: durationMinutes,
+        todayGroup: todayGroup,
+        isHighlighted: isHighlighted ?? false,
+        triaged: isTriaged,
+        reminder: reminder,
+        remindAtPlace: remindAtPlace,
+        repeatKind: repeatKind,
+        repeatWeekdays: repeatWeekdays,
+        repeatEnd: repeatEnd,
+        repeatEndOn: repeatEndOn,
+        repeatCount: repeatCount,
+        labels: labels,
+        assigneeUserId: assigneeUserId,
+      );
+      _offline = true;
+      _tasks = <TaskData>[pending, ..._tasks];
+      if (pending.projectId != null) {
+        final List<TaskData>? cached = _projectTasks[pending.projectId];
+        if (cached != null) {
+          _projectTasks[pending.projectId!] = <TaskData>[pending, ...cached];
+        }
+      }
+      notifyListeners();
+      await _enqueue(
+        PendingTaskOp(kind: 'create', taskId: pending.id, payload: payload),
+      );
+      _saveCache();
+      return pending;
+    }
     _tasks = <TaskData>[task, ..._tasks];
     if (task.projectId != null) {
       final List<TaskData>? cached = _projectTasks[task.projectId];
@@ -271,7 +383,21 @@ class TaskStore extends ChangeNotifier {
 
   Future<TaskData> updateTask(String taskId, Map<String, dynamic> patch) async {
     final TaskData? before = taskById(taskId);
-    final TaskData updated = await _api.updateTask(taskId, patch);
+    final TaskData updated;
+    try {
+      updated = await _api.updateTask(taskId, patch);
+    } on ApiException catch (error) {
+      if (!_isNetworkError(error) || before == null) rethrow;
+      final TaskData optimistic = _applyPatch(before, patch);
+      _offline = true;
+      _replaceTask(optimistic);
+      notifyListeners();
+      await _enqueue(
+        PendingTaskOp(kind: 'update', taskId: taskId, payload: patch),
+      );
+      _saveCache();
+      return optimistic;
+    }
     if (patch['is_highlighted'] == true) {
       final DateTime? day = updated.scheduledOn;
       if (day != null) {
@@ -314,7 +440,15 @@ class TaskStore extends ChangeNotifier {
 
   Future<void> deleteTask(String taskId, {String scope = 'this'}) async {
     final TaskData? removed = taskById(taskId);
-    await _api.deleteTask(taskId, scope: scope);
+    try {
+      await _api.deleteTask(taskId, scope: scope);
+    } on ApiException catch (error) {
+      if (!_isNetworkError(error)) rethrow;
+      _offline = true;
+      await _enqueue(
+        PendingTaskOp(kind: 'delete', taskId: taskId, scope: scope),
+      );
+    }
     _tasks = _tasks
         .where((TaskData task) => task.id != taskId)
         .toList(growable: false);
@@ -434,6 +568,202 @@ class TaskStore extends ChangeNotifier {
     await load(force: true);
     for (final ProjectData project in _projects) {
       await loadProjectTasks(project.id, force: true);
+    }
+  }
+
+  TaskData _pendingTask({
+    required String requestId,
+    required String title,
+    required String description,
+    required String? projectId,
+    required String? sectionId,
+    required int priority,
+    required DateTime? scheduledOn,
+    required String? scheduledTime,
+    required int? durationMinutes,
+    required String todayGroup,
+    required bool isHighlighted,
+    required bool triaged,
+    required String reminder,
+    required bool remindAtPlace,
+    required String repeatKind,
+    required List<int> repeatWeekdays,
+    required String repeatEnd,
+    required DateTime? repeatEndOn,
+    required int? repeatCount,
+    required List<String> labels,
+    required String? assigneeUserId,
+  }) {
+    final ProjectData? project = projectById(projectId);
+    return TaskData(
+      id: 'local-$requestId',
+      title: title,
+      description: description,
+      projectId: projectId,
+      projectName: project?.name,
+      projectColor: project?.color,
+      sectionId: sectionId,
+      priority: priority,
+      done: false,
+      triaged: triaged,
+      todayGroup: todayGroup,
+      isHighlighted: isHighlighted,
+      scheduledOn: scheduledOn,
+      scheduledTime: scheduledTime,
+      durationMinutes: durationMinutes,
+      reminder: reminder,
+      remindAtPlace: remindAtPlace,
+      repeatKind: repeatKind,
+      repeatWeekdays: repeatWeekdays,
+      repeatEnd: repeatEnd,
+      repeatEndOn: repeatEndOn,
+      repeatCount: repeatCount,
+      labels: labels,
+      position: 0,
+      subtasks: const <SubtaskData>[],
+      assigneeId: assigneeUserId,
+      createdAt: _clock(),
+      updatedAt: _clock(),
+    );
+  }
+
+  /// 离线写入后的乐观视图：只覆盖补丁里出现的字段，其余保持原样。
+  TaskData _applyPatch(TaskData before, Map<String, dynamic> patch) {
+    final bool? done = patch['done'] as bool?;
+    final List<SubtaskData>? subtasks = patch['subtasks'] is List<dynamic>
+        ? <SubtaskData>[
+            for (final dynamic item in patch['subtasks'] as List<dynamic>)
+              if (item is Map<String, dynamic>)
+                SubtaskData(
+                  id: item['id'] as String? ?? '',
+                  title: item['title'] as String? ?? '',
+                  done: item['done'] as bool? ?? false,
+                  position: item['position'] as int? ?? 0,
+                ),
+          ]
+        : null;
+    return TaskData(
+      id: before.id,
+      title: patch['title'] as String? ?? before.title,
+      description: patch['description'] as String? ?? before.description,
+      projectId: patch.containsKey('project_id')
+          ? patch['project_id'] as String?
+          : before.projectId,
+      projectName: before.projectName,
+      projectColor: before.projectColor,
+      sectionId: before.sectionId,
+      sectionName: before.sectionName,
+      priority: patch['priority'] as int? ?? before.priority,
+      done: done ?? before.done,
+      completedAt: done == null ? before.completedAt : (done ? _clock() : null),
+      skipped: patch['skipped'] as bool? ?? before.skipped,
+      skippedAt: before.skippedAt,
+      seriesId: before.seriesId,
+      occurrenceOn: before.occurrenceOn,
+      occurrenceIndex: before.occurrenceIndex,
+      triaged: patch['triaged'] as bool? ?? before.triaged,
+      triagedAt: before.triagedAt,
+      todayGroup: patch['today_group'] as String? ?? before.todayGroup,
+      isHighlighted: patch['is_highlighted'] as bool? ?? before.isHighlighted,
+      scheduledOn: patch.containsKey('scheduled_on')
+          ? parseApiDate(patch['scheduled_on'] as String?)
+          : before.scheduledOn,
+      scheduledTime: patch.containsKey('scheduled_time')
+          ? patch['scheduled_time'] as String?
+          : before.scheduledTime,
+      durationMinutes: patch.containsKey('duration_minutes')
+          ? patch['duration_minutes'] as int?
+          : before.durationMinutes,
+      reminder: patch['reminder'] as String? ?? before.reminder,
+      remindAtPlace: patch['remind_at_place'] as bool? ?? before.remindAtPlace,
+      remindAt: before.remindAt,
+      repeatKind: patch['repeat_kind'] as String? ?? before.repeatKind,
+      repeatWeekdays: patch['repeat_weekdays'] is List<dynamic>
+          ? (patch['repeat_weekdays'] as List<dynamic>).whereType<int>().toList(
+              growable: false,
+            )
+          : before.repeatWeekdays,
+      repeatEnd: patch['repeat_end'] as String? ?? before.repeatEnd,
+      repeatEndOn: patch.containsKey('repeat_end_on')
+          ? parseApiDate(patch['repeat_end_on'] as String?)
+          : before.repeatEndOn,
+      repeatCount: patch.containsKey('repeat_count')
+          ? patch['repeat_count'] as int?
+          : before.repeatCount,
+      labels: patch['labels'] is List<dynamic>
+          ? (patch['labels'] as List<dynamic>).whereType<String>().toList(
+              growable: false,
+            )
+          : before.labels,
+      position: before.position,
+      subtasks: subtasks ?? before.subtasks,
+      assigneeId: before.assigneeId,
+      assigneeName: before.assigneeName,
+      createdAt: before.createdAt,
+      updatedAt: _clock(),
+    );
+  }
+
+  Future<void> _enqueue(PendingTaskOp op) async {
+    final String? userId = _userId;
+    if (userId == null) return;
+    await outbox?.enqueue(userId, op);
+    notifyListeners();
+  }
+
+  /// 把待发队列按顺序回放；网络错误保留剩余条目，服务端拒绝的条目丢弃。
+  Future<void> _replayOutbox() async {
+    final TaskOutbox? outbox = this.outbox;
+    final String? userId = _userId;
+    if (outbox == null || userId == null) return;
+    final List<PendingTaskOp> ops = outbox.read(userId);
+    if (ops.isEmpty) return;
+
+    final Map<String, String> ids = <String, String>{};
+    String map(String id) => ids[id] ?? id;
+    int processed = 0;
+    bool retryable = false;
+    for (int index = 0; index < ops.length; index++) {
+      final PendingTaskOp op = ops[index].mapTaskId(map);
+      try {
+        switch (op.kind) {
+          case 'create':
+            final TaskData created = await _api.createTask(op.payload);
+            ids[ops[index].taskId] = created.id;
+          case 'update':
+            await _api.updateTask(op.taskId, op.payload);
+          case 'delete':
+            await _api.deleteTask(op.taskId, scope: op.scope);
+        }
+        processed = index + 1;
+      } on ApiException catch (error) {
+        if (_isNetworkError(error)) {
+          retryable = true;
+          break;
+        }
+        // 404/400 等永久失败直接丢弃，避免阻塞后面的操作。
+        processed = index + 1;
+      }
+    }
+    final List<PendingTaskOp> remaining = retryable
+        ? <PendingTaskOp>[
+            for (final PendingTaskOp op in ops.sublist(processed))
+              op.mapTaskId(map),
+          ]
+        : const <PendingTaskOp>[];
+    await outbox.replace(userId, remaining);
+    if (processed > 0) {
+      _offline = retryable;
+      notifyListeners();
+    }
+  }
+
+  /// 回到前台 / 网络恢复时调用：回放完后重新拉取，让临时 id 换成服务端 id。
+  Future<void> flushOutbox() async {
+    if (pendingChanges == 0) return;
+    await _replayOutbox();
+    if (pendingChanges == 0 && _offline) {
+      await load(force: true);
     }
   }
 

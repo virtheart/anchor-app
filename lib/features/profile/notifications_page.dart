@@ -7,6 +7,7 @@ import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
 import 'package:anchor_app/core/notification_permission.dart';
 import 'package:anchor_app/features/profile/widgets/settings_kit.dart';
+import 'package:anchor_app/features/today/background_guide.dart';
 
 /// L04 Notification settings（node 2031:6851 / 2044:14513）。
 ///
@@ -274,6 +275,22 @@ class NotificationsPage extends StatelessWidget {
             ),
           ],
         ),
+        if (backgroundGuard.supported) ...<Widget>[
+          const SizedBox(height: 10),
+          SettingsSection(
+            label: s.notificationsSystem,
+            rows: <Widget>[
+              SettingsRow(
+                icon: Icons.battery_saver_outlined,
+                title: s.settingsBackgroundRow,
+                subtitle: s.settingsBackgroundRowSub,
+                height: 62,
+                showChevron: true,
+                onTap: () => showBackgroundGuideSheet(context),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }

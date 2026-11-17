@@ -24,6 +24,7 @@ import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/features/profile/profile_page.dart';
 import 'package:anchor_app/features/search/notifications_page.dart';
 import 'package:anchor_app/features/today/all_done_page.dart';
+import 'package:anchor_app/features/today/background_guide.dart';
 import 'package:anchor_app/features/today/evening_review_page.dart';
 import 'package:anchor_app/features/today/morning_brief_page.dart';
 import 'package:anchor_app/features/today/overdue_reschedule_sheet.dart';
@@ -920,6 +921,7 @@ class _TodayPageState extends State<TodayPage> {
             TodayTitleRow(strings: s, done: done, total: tasks.length),
             const SizedBox(height: 16),
             DayRibbon(strings: s, data: ribbon),
+            const BackgroundGuideCard(),
             if (scenarioEntries.isNotEmpty) ...<Widget>[
               const SizedBox(height: 16),
               for (int i = 0; i < scenarioEntries.length; i++) ...<Widget>[

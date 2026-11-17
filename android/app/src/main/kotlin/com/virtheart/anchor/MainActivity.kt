@@ -1,11 +1,18 @@
 package com.virtheart.anchor
 
 import android.app.Activity
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
 import android.provider.OpenableColumns
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.Locale
 
 class MainActivity : FlutterActivity() {
     private var pendingResult: MethodChannel.Result? = null
@@ -19,6 +26,163 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "anchor_app/background")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "status" -> result.success(backgroundStatus())
+                    "openAutostartSettings" -> result.success(openAutostartSettings())
+                    "openBatterySettings" -> result.success(openBatterySettings())
+                    "openAppSettings" -> result.success(
+                        startFirstActivity(listOf(appDetailsIntent()))
+                    )
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    // ── 后台自启动 / 电池优化引导 ─────────────────────────────────────────────
+    //
+    // 厂商 ROM 不允许 App 直接开关「自启动」，只能把用户带到对应的系统页面。
+    // 这里只负责跳转，且全部由用户在 App 内点按触发；没有读取或修改权限状态。
+
+    private fun backgroundStatus(): Map<String, Any?> {
+        return mapOf(
+            "manufacturer" to Build.MANUFACTURER,
+            "brand" to Build.BRAND,
+            "batteryOptimized" to isBatteryOptimized(),
+            "autostartKnown" to oemAutostartIntents().isNotEmpty(),
+            "sdkInt" to Build.VERSION.SDK_INT,
+        )
+    }
+
+    private fun isBatteryOptimized(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
+        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+        return !power.isIgnoringBatteryOptimizations(packageName)
+    }
+
+    private fun openAutostartSettings(): Boolean {
+        val intents = oemAutostartIntents().toMutableList()
+        intents.add(appDetailsIntent())
+        return startFirstActivity(intents)
+    }
+
+    private fun openBatterySettings(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
+        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (power.isIgnoringBatteryOptimizations(packageName)) return true
+        val direct = Intent(
+            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            Uri.parse("package:$packageName")
+        )
+        if (startFirstActivity(listOf(direct))) return true
+        return startFirstActivity(
+            listOf(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        )
+    }
+
+    private fun appDetailsIntent(): Intent = Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.parse("package:$packageName")
+    )
+
+    /// 按厂商返回自启动管理页；未识别的 ROM 返回空列表，由调用方退到应用详情。
+    private fun oemAutostartIntents(): List<Intent> {
+        val manufacturer = Build.MANUFACTURER.lowercase(Locale.ROOT)
+        val brand = Build.BRAND.lowercase(Locale.ROOT)
+        val key = "$manufacturer $brand"
+        fun component(pkg: String, cls: String): Intent =
+            Intent().setComponent(ComponentName(pkg, cls))
+
+        return when {
+            key.contains("xiaomi") || key.contains("redmi") || key.contains("poco") ->
+                listOf(
+                    component(
+                        "com.miui.securitycenter",
+                        "com.miui.permcenter.autostart.AutoStartManagementActivity"
+                    )
+                )
+            key.contains("huawei") || key.contains("honor") ->
+                listOf(
+                    component(
+                        "com.huawei.systemmanager",
+                        "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"
+                    ),
+                    component(
+                        "com.huawei.systemmanager",
+                        "com.huawei.systemmanager.optimize.process.ProtectActivity"
+                    )
+                )
+            key.contains("oppo") || key.contains("realme") || key.contains("oneplus") ->
+                listOf(
+                    component(
+                        "com.coloros.safecenter",
+                        "com.coloros.safecenter.permission.startup.StartupAppListActivity"
+                    ),
+                    component(
+                        "com.oppo.safe",
+                        "com.oppo.safe.permission.startup.StartupAppListActivity"
+                    ),
+                    component(
+                        "com.oneplus.security",
+                        "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"
+                    )
+                )
+            key.contains("vivo") || key.contains("iqoo") ->
+                listOf(
+                    component(
+                        "com.vivo.permissionmanager",
+                        "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"
+                    ),
+                    component(
+                        "com.iqoo.secure",
+                        "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"
+                    )
+                )
+            key.contains("meizu") ->
+                listOf(
+                    component(
+                        "com.meizu.safe",
+                        "com.meizu.safe.permission.PermissionMainActivity"
+                    )
+                )
+            key.contains("samsung") ->
+                listOf(
+                    component(
+                        "com.samsung.android.lool",
+                        "com.samsung.android.sm.ui.battery.BatteryActivity"
+                    )
+                )
+            key.contains("asus") ->
+                listOf(
+                    component(
+                        "com.asus.mobilemanager",
+                        "com.asus.mobilemanager.autostart.AutoStartActivity"
+                    )
+                )
+            key.contains("letv") || key.contains("leeco") ->
+                listOf(
+                    component(
+                        "com.letv.android.letvsafe",
+                        "com.letv.android.letvsafe.AutobootManageActivity"
+                    )
+                )
+            else -> emptyList()
+        }
+    }
+
+    /// 逐个尝试；系统里不存在的厂商页面会抛 ActivityNotFoundException，继续下一个。
+    private fun startFirstActivity(intents: List<Intent>): Boolean {
+        for (intent in intents) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(intent)
+                return true
+            } catch (_: Exception) {
+                // 该 ROM 没有这个页面，尝试下一个候选。
+            }
+        }
+        return false
     }
 
     private fun openFilePicker(result: MethodChannel.Result) {

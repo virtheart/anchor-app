@@ -142,6 +142,7 @@ class _HomePageState extends State<HomePage> {
       calendarStore: _calendar,
       habitStore: habits,
     );
+    final TaskStore? tasks = TaskStoreScope.maybeOf(context);
 
     // 设计稿 402 × 874：胶囊底边 834 = 底部 34 的 Home Indicator 区 + 6 留白。
     // 没有系统安全区（Android 手势条常常不上报）时按 20 落位，免得胶囊贴到屏幕底。
@@ -182,7 +183,72 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             ),
+            if (tasks != null && (tasks.offline || tasks.pendingChanges > 0))
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: bottomInset + AppTabBarMetrics.height + 10,
+                child: _SyncBanner(tasks: tasks),
+              ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SyncBanner extends StatelessWidget {
+  const _SyncBanner({required this.tasks});
+
+  final TaskStore tasks;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final int pending = tasks.pendingChanges;
+    final String text = pending > 0 ? '离线 · $pending 项改动待同步' : '当前离线 · 显示本地缓存';
+    return Material(
+      color: colors.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(999),
+      elevation: 0,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: () async {
+          await tasks.flushOutbox();
+          if (context.mounted && tasks.offline) {
+            await tasks.load(force: true);
+          }
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                Icons.cloud_off_outlined,
+                size: 16,
+                color: colors.onSurfaceVariant,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  text,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              Text(
+                '重试',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: colors.primary,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
