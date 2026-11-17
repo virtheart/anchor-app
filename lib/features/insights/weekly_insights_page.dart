@@ -1,30 +1,26 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/insights_api.dart';
+import 'package:anchor_app/core/insights_store.dart';
 import 'package:anchor_app/features/insights/completed_log_page.dart';
-import 'package:anchor_app/features/insights/insights_data.dart';
 import 'package:anchor_app/features/insights/trends_page.dart';
 import 'package:anchor_app/features/insights/widgets/insights_kit.dart';
 import 'package:anchor_app/features/profile/widgets/settings_kit.dart';
 
 /// I01 Weekly insights（node 2028:6111）。
 ///
-/// 结构：周切换 42 + 2×2 统计卡（176×104）+「每日任务」柱状卡 362×174
-/// + 洞察卡 362×110，块间距 14。
-///
-/// 交互：
-///   ‹ › 翻到更早的周（本周不能再往后），所有数字与柱高一起变；
-///   分享复制本周摘要（沿用 G 的 Clipboard + SnackBar 回执）；
-///   「完成任务」卡 → I03 Completed log；
-///   「每日任务」卡 → I02 Trends；
-///   「Block it」把洞察卡切成已留出，并给一条回执。
+/// 数字全部来自服务端按用户时区聚合的完成记录：完成任务、活跃天数、
+/// 三件事达成天数、最佳时段与每日柱状图同源，翻周会一起变化。
 class WeeklyInsightsPage extends StatefulWidget {
-  const WeeklyInsightsPage({super.key, this.today});
+  const WeeklyInsightsPage({super.key, this.store});
 
-  /// 注入固定日期便于测试周区间；不传用真实今天。
-  final DateTime? today;
+  /// 测试注入；不传时从 [InsightsScope] 取全局 store。
+  final InsightsStore? store;
 
   static const Key shareKey = Key('insights_share');
   static const Key weekEarlierKey = Key('insights_week_earlier');
@@ -32,48 +28,59 @@ class WeeklyInsightsPage extends StatefulWidget {
   static const Key tasksDoneCardKey = Key('insights_tasks_done_card');
   static const Key tasksByDayKey = Key('insights_tasks_by_day');
   static const Key blockItKey = Key('insights_block_it');
+  static const Key retryKey = Key('insights_retry');
 
   @override
   State<WeeklyInsightsPage> createState() => _WeeklyInsightsPageState();
 }
 
 class _WeeklyInsightsPageState extends State<WeeklyInsightsPage> {
+  InsightsStore? _store;
   int _weekOffset = 0;
 
   /// 按周记录「已留出」，翻回上一周不会把本周的状态带过去。
   final Set<int> _blockedWeeks = <int>{};
 
-  DateTime get _today => widget.today ?? DateTime.now();
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final InsightsStore store = widget.store ?? InsightsScope.of(context);
+    if (!identical(store, _store)) {
+      _store = store;
+      scheduleMicrotask(store.ensureWeeks);
+    }
+  }
 
-  void _shiftWeek(int delta) {
+  void _shiftWeek(int delta, int count) {
     final int next = _weekOffset + delta;
-    if (next < 0 || next >= insightsWeeks.length) return;
+    if (next < 0 || next >= count) return;
     setState(() => _weekOffset = next);
   }
 
-  void _openTrends() => Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(builder: (_) => TrendsPage(today: _today)),
-  );
+  void _openTrends() => Navigator.of(context)
+      .push<void>(MaterialPageRoute<void>(builder: (_) => const TrendsPage()));
 
   void _openCompleted() => Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(builder: (_) => CompletedLogPage(today: _today)),
+    MaterialPageRoute<void>(builder: (_) => const CompletedLogPage()),
   );
 
-  Future<void> _share(AppStrings s, InsightsWeek week) async {
-    final String range = s.calendarWeekRange(
-      insightsWeekStart(_today, _weekOffset),
-    );
+  static String _signed(int value) => value > 0 ? '+$value' : '$value';
+
+  Future<void> _share(AppStrings s, InsightsWeekData week) async {
+    final String range = s.calendarWeekRange(week.weekStart);
+    final String peak = week.peakStartHour == null
+        ? '—'
+        : s.insightsPeakValue(week.peakStartHour!, week.peakEndHour!);
     await Clipboard.setData(
       ClipboardData(
         text: s.insightsShareText(
           range: range,
           tasks: '${week.tasksDone}',
-          tasksDelta: week.tasksDelta,
-          focus: week.focus,
-          focusDelta: week.focusDelta,
-          top3: week.top3,
-          habits: week.habits,
-          habitsDelta: week.habitsDelta,
+          tasksDelta: _signed(week.tasksDelta),
+          activeDays: '${week.activeDays}',
+          activeDelta: _signed(week.activeDaysDelta),
+          top3: '${week.top3Days}/${week.top3Target}',
+          peak: peak,
         ),
       ),
     );
@@ -87,11 +94,14 @@ class _WeeklyInsightsPageState extends State<WeeklyInsightsPage> {
     );
   }
 
-  void _block(AppStrings s) {
+  void _block(AppStrings s, InsightsWeekData week) {
     setState(() => _blockedWeeks.add(_weekOffset));
+    final String window = week.peakStartHour == null
+        ? '—'
+        : s.insightsPeakValue(week.peakStartHour!, week.peakEndHour!);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(s.insightsBlockedSnack),
+        content: Text(s.insightsBlockedSnack(window)),
         duration: const Duration(seconds: 2),
         behavior: SnackBarBehavior.floating,
       ),
@@ -101,82 +111,160 @@ class _WeeklyInsightsPageState extends State<WeeklyInsightsPage> {
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
-    final AppSemanticColors c = AppSemanticColors.of(context);
-    final InsightsWeek week = insightsWeekAt(_weekOffset);
-    final DateTime start = insightsWeekStart(_today, _weekOffset);
+    final InsightsStore? store = _store;
+    if (store == null) return const SizedBox.shrink();
 
-    return InsightsPageScaffold(
-      title: s.insightsTitle,
-      trailing: <Widget>[
-        InsightsCircleButton(
-          key: WeeklyInsightsPage.shareKey,
-          icon: Icons.ios_share_rounded,
-          label: s.insightsShareCopied,
-          onTap: () => _share(s, week),
-        ),
-      ],
-      children: <Widget>[
-        _WeekSwitcher(
-          offset: _weekOffset,
-          range: s.calendarWeekRange(start),
-          onEarlier: () => _shiftWeek(1),
-          onLater: _weekOffset == 0 ? null : () => _shiftWeek(-1),
-        ),
-        const SizedBox(height: 14),
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: _StatCard(
-                key: WeeklyInsightsPage.tasksDoneCardKey,
-                label: s.insightsStatTasksDone,
-                value: '${week.tasksDone}',
-                delta: s.insightsVsLastWeek(week.tasksDelta),
-                positive: !week.tasksDelta.startsWith('-'),
-                onTap: _openCompleted,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _StatCard(
-                label: s.insightsStatFocus,
-                value: week.focus,
-                delta: s.insightsVsLastWeek(week.focusDelta),
-                positive: !week.focusDelta.startsWith('-'),
-              ),
+    return ListenableBuilder(
+      listenable: store,
+      builder: (BuildContext context, Widget? _) {
+        final List<InsightsWeekData> weeks = store.weeks;
+        if (weeks.isEmpty) {
+          return InsightsPageScaffold(
+            title: s.insightsTitle,
+            children: <Widget>[
+              if (store.weeksFailed)
+                _ErrorRetry(strings: s, onRetry: () => store.refreshWeeks())
+              else
+                const SizedBox(
+                  height: 240,
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+            ],
+          );
+        }
+
+        final int offset = _weekOffset.clamp(0, weeks.length - 1);
+        final InsightsWeekData week = weeks[offset];
+        final AppSemanticColors c = AppSemanticColors.of(context);
+        final int maxDay = week.days.fold<int>(
+          0,
+          (int a, int b) => a > b ? a : b,
+        );
+
+        return InsightsPageScaffold(
+          title: s.insightsTitle,
+          trailing: <Widget>[
+            InsightsCircleButton(
+              key: WeeklyInsightsPage.shareKey,
+              icon: Icons.ios_share_rounded,
+              label: s.insightsShareCopied,
+              onTap: () => _share(s, week),
             ),
           ],
-        ),
-        const SizedBox(height: 10),
-        Row(
           children: <Widget>[
-            Expanded(
-              child: _StatCard(
-                label: s.insightsStatTop3,
-                value: week.top3,
-                delta: s.insightsTop3Note,
-              ),
+            _WeekSwitcher(
+              offset: offset,
+              range: s.calendarWeekRange(week.weekStart),
+              onEarlier: () => _shiftWeek(1, weeks.length),
+              onLater: offset == 0 ? null : () => _shiftWeek(-1, weeks.length),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _StatCard(
-                label: s.insightsStatHabits,
-                value: week.habits,
-                delta: s.insightsVsLastWeek(week.habitsDelta),
-                positive: week.habitsUp,
-              ),
+            const SizedBox(height: 14),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: _StatCard(
+                    key: WeeklyInsightsPage.tasksDoneCardKey,
+                    label: s.insightsStatTasksDone,
+                    value: '${week.tasksDone}',
+                    delta: s.insightsVsLastWeek(_signed(week.tasksDelta)),
+                    positive: week.tasksDelta >= 0,
+                    onTap: _openCompleted,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _StatCard(
+                    label: s.insightsStatActiveDays,
+                    value: '${week.activeDays}',
+                    delta: s.insightsVsLastWeek(_signed(week.activeDaysDelta)),
+                    positive: week.activeDaysDelta >= 0,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: _StatCard(
+                    label: s.insightsStatTop3,
+                    value: '${week.top3Days}/${week.top3Target}',
+                    delta: s.insightsTop3Note,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _StatCard(
+                    label: s.insightsStatPeak,
+                    value: week.peakStartHour == null
+                        ? '—'
+                        : s.insightsPeakValue(
+                            week.peakStartHour!,
+                            week.peakEndHour!,
+                          ),
+                    delta: s.insightsPeakNote(week.peakCount),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            _TasksByDayCard(
+              week: week,
+              barHeights: <int>[
+                for (final int count in week.days) _barHeight(count, maxDay),
+              ],
+              strings: s,
+              colors: c,
+              onTap: _openTrends,
+            ),
+            const SizedBox(height: 14),
+            _InsightCard(
+              week: week,
+              strings: s,
+              blocked: _blockedWeeks.contains(offset),
+              onBlock: () => _block(s, week),
             ),
           ],
-        ),
-        const SizedBox(height: 14),
-        _TasksByDayCard(week: week, strings: s, colors: c, onTap: _openTrends),
-        const SizedBox(height: 14),
-        _InsightCard(
-          week: week,
-          strings: s,
-          blocked: _blockedWeeks.contains(_weekOffset),
-          onBlock: () => _block(s),
-        ),
-      ],
+        );
+      },
+    );
+  }
+
+  /// 设计稿柱高 6–88：0 保持 6 的基线，最高的一天到 88。
+  static int _barHeight(int count, int max) {
+    if (count <= 0 || max <= 0) return 6;
+    return 18 + (70 * count / max).round();
+  }
+}
+
+class _ErrorRetry extends StatelessWidget {
+  const _ErrorRetry({required this.strings, required this.onRetry});
+
+  final AppStrings strings;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    return SizedBox(
+      height: 240,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          Text(
+            strings.insightsLoadFailed,
+            style: AppTextStyles.bodyMediumRegular.copyWith(
+              color: c.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextButton(
+            key: WeeklyInsightsPage.retryKey,
+            onPressed: onRetry,
+            child: Text(strings.insightsRetry),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -321,12 +409,14 @@ class _StatCard extends StatelessWidget {
 class _TasksByDayCard extends StatelessWidget {
   const _TasksByDayCard({
     required this.week,
+    required this.barHeights,
     required this.strings,
     required this.colors,
     required this.onTap,
   });
 
-  final InsightsWeek week;
+  final InsightsWeekData week;
+  final List<int> barHeights;
   final AppStrings strings;
   final AppSemanticColors colors;
   final VoidCallback onTap;
@@ -379,11 +469,11 @@ class _TasksByDayCard extends StatelessWidget {
                 height: 110,
                 child: Row(
                   children: <Widget>[
-                    for (int i = 0; i < week.bars.length; i++) ...<Widget>[
+                    for (int i = 0; i < barHeights.length; i++) ...<Widget>[
                       if (i > 0) const SizedBox(width: 13),
                       Expanded(
                         child: _Bar(
-                          height: week.bars[i],
+                          height: barHeights[i],
                           label: strings.weekdayLetter(i + 1),
                           highlight: i + 1 == week.bestDay,
                           colors: colors,
@@ -449,7 +539,7 @@ class _InsightCard extends StatelessWidget {
     required this.onBlock,
   });
 
-  final InsightsWeek week;
+  final InsightsWeekData week;
   final AppStrings strings;
   final bool blocked;
   final VoidCallback onBlock;

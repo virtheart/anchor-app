@@ -1,35 +1,34 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
-import 'package:anchor_app/features/insights/insights_data.dart';
+import 'package:anchor_app/core/insights_api.dart';
+import 'package:anchor_app/core/insights_store.dart';
 import 'package:anchor_app/features/insights/widgets/insights_kit.dart';
 
 /// I03 Completed log（node 2028:6312）。
 ///
-/// 结构：项目筛选胶囊 + 按天分组（日期 + N done）+ 白色记录卡（每行 60）。
-///
-/// 交互：筛选胶囊与右上搜索都能过滤记录；搜索在顶栏下方展开，
-/// 组合条件是「项目 AND 关键词」，清空后回到全部。
+/// 记录来自 `tasks.completed_at`，按完成时刻倒序、按本地日期分组；
+/// 项目筛选胶囊由真实记录里的项目动态生成，搜索同时匹配任务与项目名。
 class CompletedLogPage extends StatefulWidget {
-  const CompletedLogPage({super.key, this.today});
+  const CompletedLogPage({super.key, this.store, this.today});
 
+  final InsightsStore? store;
+
+  /// 只影响分组标题里的「今天」；测试可注入固定日期。
   final DateTime? today;
 
   static const Key searchKey = Key('insights_log_search');
   static const Key searchFieldKey = Key('insights_log_search_field');
   static const Key searchClearKey = Key('insights_log_search_clear');
   static const Key emptyKey = Key('insights_log_empty');
-
+  static const Key retryKey = Key('insights_log_retry');
   static const Key filterAllKey = Key('insights_log_filter_all');
-  static const Key filterStudioKey = Key('insights_log_filter_studio');
-  static const Key filterPersonalKey = Key('insights_log_filter_personal');
 
-  static Key filterKey(String? projectKey) => switch (projectKey) {
-    'studio' => filterStudioKey,
-    'personal' => filterPersonalKey,
-    _ => filterAllKey,
-  };
+  static Key filterKey(String? projectId) =>
+      ValueKey<String>('insights_log_filter_${projectId ?? 'all'}');
 
   @override
   State<CompletedLogPage> createState() => _CompletedLogPageState();
@@ -39,11 +38,22 @@ class _CompletedLogPageState extends State<CompletedLogPage> {
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focus = FocusNode();
 
-  String? _projectKey;
+  InsightsStore? _store;
+  String? _projectId;
   bool _searching = false;
   String _query = '';
 
   DateTime get _today => widget.today ?? DateTime.now();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final InsightsStore store = widget.store ?? InsightsScope.of(context);
+    if (!identical(store, _store)) {
+      _store = store;
+      scheduleMicrotask(store.ensureCompletions);
+    }
+  }
 
   @override
   void dispose() {
@@ -67,26 +77,51 @@ class _CompletedLogPageState extends State<CompletedLogPage> {
     _focus.requestFocus();
   }
 
-  List<InsightsDayLog> _filtered(AppStrings s) {
+  List<_ProjectFilter> _filters() {
+    final InsightsStore? store = _store;
+    if (store == null) return const <_ProjectFilter>[];
+    final Map<String, _ProjectFilter> unique = <String, _ProjectFilter>{};
+    for (final InsightsCompletionData item in store.completions) {
+      final String? id = item.projectId;
+      if (id == null) continue;
+      unique.putIfAbsent(
+        id,
+        () => _ProjectFilter(
+          id: id,
+          name: item.projectName ?? '',
+          color: item.projectColor,
+        ),
+      );
+    }
+    final List<_ProjectFilter> filters = unique.values.toList()
+      ..sort((_ProjectFilter a, _ProjectFilter b) => a.name.compareTo(b.name));
+    return filters;
+  }
+
+  List<_DayLog> _filtered() {
+    final InsightsStore? store = _store;
+    if (store == null) return const <_DayLog>[];
     final String query = _query.trim().toLowerCase();
-    bool matches(InsightsCompletion entry) {
-      if (_projectKey != null && entry.projectKey != _projectKey) return false;
+    bool matches(InsightsCompletionData entry) {
+      if (_projectId != null && entry.projectId != _projectId) return false;
       if (query.isEmpty) return true;
-      final String title = s.insightsTaskTitle(entry.titleKey).toLowerCase();
-      final String project = s.projectName(entry.projectKey).toLowerCase();
+      final String title = entry.title.toLowerCase();
+      final String project = (entry.projectName ?? '').toLowerCase();
       return title.contains(query) || project.contains(query);
     }
 
-    return <InsightsDayLog>[
-      for (final InsightsDayLog day in insightsCompletionLog(_today))
-        if (day.entries.any(matches))
-          InsightsDayLog(
-            date: day.date,
-            entries: <InsightsCompletion>[
-              for (final InsightsCompletion entry in day.entries)
-                if (matches(entry)) entry,
-            ],
-          ),
+    final Map<DateTime, List<InsightsCompletionData>> days =
+        <DateTime, List<InsightsCompletionData>>{};
+    for (final InsightsCompletionData entry in store.completions) {
+      if (!matches(entry)) continue;
+      final DateTime local = entry.completedAt.toLocal();
+      final DateTime day = DateTime(local.year, local.month, local.day);
+      days.putIfAbsent(day, () => <InsightsCompletionData>[]).add(entry);
+    }
+    final List<DateTime> keys = days.keys.toList()
+      ..sort((DateTime a, DateTime b) => b.compareTo(a));
+    return <_DayLog>[
+      for (final DateTime day in keys) _DayLog(date: day, entries: days[day]!),
     ];
   }
 
@@ -94,73 +129,126 @@ class _CompletedLogPageState extends State<CompletedLogPage> {
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
     final AppSemanticColors c = AppSemanticColors.of(context);
-    final List<InsightsDayLog> logs = _filtered(s);
+    final InsightsStore? store = _store;
+    if (store == null) return const SizedBox.shrink();
 
-    return InsightsPageScaffold(
-      title: s.insightsCompletedTitle,
-      trailing: <Widget>[
-        InsightsCircleButton(
-          key: CompletedLogPage.searchKey,
-          icon: _searching ? Icons.close : Icons.search,
-          label: s.insightsSearchLabel,
-          onTap: _toggleSearch,
-        ),
-      ],
-      children: <Widget>[
-        if (_searching) ...<Widget>[
-          _SearchBar(
-            strings: s,
-            colors: c,
-            controller: _controller,
-            focus: _focus,
-            showClear: _query.isNotEmpty,
-            onChanged: (String value) => setState(() => _query = value),
-            onClear: _clearQuery,
-          ),
-          const SizedBox(height: 12),
-        ],
-        _Filters(
-          selected: _projectKey,
-          strings: s,
-          colors: c,
-          onPicked: (String? key) => setState(() => _projectKey = key),
-        ),
-        if (logs.isEmpty)
-          _Empty(strings: s, colors: c)
-        else
-          for (final InsightsDayLog day in logs) ...<Widget>[
-            const SizedBox(height: 14),
-            SizedBox(
-              height: 20,
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      s.insightsDayLabel(day.date, _today),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.bodyMediumMedium.copyWith(
-                        color: c.textPrimary,
+    return ListenableBuilder(
+      listenable: store,
+      builder: (BuildContext context, Widget? _) {
+        final List<_DayLog> logs = _filtered();
+        return InsightsPageScaffold(
+          title: s.insightsCompletedTitle,
+          trailing: <Widget>[
+            InsightsCircleButton(
+              key: CompletedLogPage.searchKey,
+              icon: _searching ? Icons.close : Icons.search,
+              label: s.insightsSearchLabel,
+              onTap: _toggleSearch,
+            ),
+          ],
+          children: <Widget>[
+            if (_searching) ...<Widget>[
+              _SearchBar(
+                strings: s,
+                colors: c,
+                controller: _controller,
+                focus: _focus,
+                showClear: _query.isNotEmpty,
+                onChanged: (String value) => setState(() => _query = value),
+                onClear: _clearQuery,
+              ),
+              const SizedBox(height: 12),
+            ],
+            _Filters(
+              filters: _filters(),
+              selected: _projectId,
+              strings: s,
+              colors: c,
+              onPicked: (String? id) => setState(() => _projectId = id),
+            ),
+            if (store.completionsFailed && store.completions.isEmpty)
+              SizedBox(
+                height: 240,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Text(
+                      s.insightsLoadFailed,
+                      style: AppTextStyles.bodyMediumRegular.copyWith(
+                        color: c.textSecondary,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    s.insightsDoneCount(day.entries.length),
-                    style: AppTextStyles.labelSmall.copyWith(
-                      height: 18 / 12,
-                      color: c.textSecondary,
+                    const SizedBox(height: 12),
+                    TextButton(
+                      key: CompletedLogPage.retryKey,
+                      onPressed: store.refreshCompletions,
+                      child: Text(s.insightsRetry),
                     ),
+                  ],
+                ),
+              )
+            else if (store.completionsLoading && store.completions.isEmpty)
+              const SizedBox(
+                height: 240,
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (logs.isEmpty)
+              _Empty(strings: s, colors: c)
+            else
+              for (final _DayLog day in logs) ...<Widget>[
+                const SizedBox(height: 14),
+                SizedBox(
+                  height: 20,
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          s.insightsDayLabel(day.date, _today),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.bodyMediumMedium.copyWith(
+                            color: c.textPrimary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        s.insightsDoneCount(day.entries.length),
+                        style: AppTextStyles.labelSmall.copyWith(
+                          height: 18 / 12,
+                          color: c.textSecondary,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            _LogCard(entries: day.entries, strings: s, colors: c),
+                ),
+                const SizedBox(height: 14),
+                _LogCard(entries: day.entries, strings: s, colors: c),
+              ],
           ],
-      ],
+        );
+      },
     );
   }
+}
+
+class _ProjectFilter {
+  const _ProjectFilter({
+    required this.id,
+    required this.name,
+    required this.color,
+  });
+
+  final String id;
+  final String name;
+  final String? color;
+}
+
+class _DayLog {
+  const _DayLog({required this.date, required this.entries});
+
+  final DateTime date;
+  final List<InsightsCompletionData> entries;
 }
 
 class _SearchBar extends StatelessWidget {
@@ -233,12 +321,14 @@ class _SearchBar extends StatelessWidget {
 
 class _Filters extends StatelessWidget {
   const _Filters({
+    required this.filters,
     required this.selected,
     required this.strings,
     required this.colors,
     required this.onPicked,
   });
 
+  final List<_ProjectFilter> filters;
   final String? selected;
   final AppStrings strings;
   final AppSemanticColors colors;
@@ -251,14 +341,21 @@ class _Filters extends StatelessWidget {
       scrollDirection: Axis.horizontal,
       child: Row(
         children: <Widget>[
-          for (int i = 0; i < insightsLogFilters.length; i++) ...<Widget>[
-            if (i > 0) const SizedBox(width: 8),
+          _ProjectChip(
+            projectId: null,
+            label: strings.insightsAllProjects,
+            selected: selected == null,
+            colors: colors,
+            onTap: () => onPicked(null),
+          ),
+          for (final _ProjectFilter filter in filters) ...<Widget>[
+            const SizedBox(width: 8),
             _ProjectChip(
-              projectKey: insightsLogFilters[i],
-              selected: insightsLogFilters[i] == selected,
-              strings: strings,
+              projectId: filter.id,
+              label: filter.name,
+              selected: selected == filter.id,
               colors: colors,
-              onTap: () => onPicked(insightsLogFilters[i]),
+              onTap: () => onPicked(filter.id),
             ),
           ],
         ],
@@ -269,36 +366,33 @@ class _Filters extends StatelessWidget {
 
 class _ProjectChip extends StatelessWidget {
   const _ProjectChip({
-    required this.projectKey,
+    required this.projectId,
+    required this.label,
     required this.selected,
-    required this.strings,
     required this.colors,
     required this.onTap,
   });
 
-  final String? projectKey;
+  final String? projectId;
+  final String label;
   final bool selected;
-  final AppStrings strings;
   final AppSemanticColors colors;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final String label = projectKey == null
-        ? strings.insightsAllProjects
-        : strings.projectName(projectKey!);
     return Semantics(
       button: true,
       selected: selected,
       label: label,
       child: GestureDetector(
-        key: CompletedLogPage.filterKey(projectKey),
+        key: CompletedLogPage.filterKey(projectId),
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
         child: Container(
           height: selected ? 32 : 34,
           padding: EdgeInsets.only(
-            left: projectKey == null || selected ? 14 : 10,
+            left: projectId == null || selected ? 14 : 10,
             right: 14,
           ),
           decoration: BoxDecoration(
@@ -308,7 +402,7 @@ class _ProjectChip extends StatelessWidget {
           ),
           child: Row(
             children: <Widget>[
-              if (projectKey != null && !selected) ...<Widget>[
+              if (projectId != null && !selected) ...<Widget>[
                 Icon(Icons.tag, size: 16, color: colors.textPrimary),
                 const SizedBox(width: 6),
               ],
@@ -340,7 +434,7 @@ class _LogCard extends StatelessWidget {
     required this.colors,
   });
 
-  final List<InsightsCompletion> entries;
+  final List<InsightsCompletionData> entries;
   final AppStrings strings;
   final AppSemanticColors colors;
 
@@ -371,15 +465,30 @@ class _LogRow extends StatelessWidget {
     required this.colors,
   });
 
-  final InsightsCompletion entry;
+  final InsightsCompletionData entry;
   final AppStrings strings;
   final AppSemanticColors colors;
 
+  Color _projectColor(BuildContext context) {
+    final Color fallback = AppSemanticColors.of(context).textTertiary;
+    return switch (entry.projectColor) {
+      'red' => AppSemanticColors.of(context).accentRed,
+      'orange' => AppSemanticColors.of(context).accentOrange,
+      'green' => AppSemanticColors.of(context).accentGreen,
+      'teal' => AppSemanticColors.of(context).accentSky,
+      'blue' => AppSemanticColors.of(context).accentSky,
+      'indigo' => AppSemanticColors.of(context).accentPurple,
+      'purple' => AppSemanticColors.of(context).accentPurple,
+      'pink' => AppSemanticColors.of(context).accentPink,
+      _ => fallback,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
-    final String title = strings.insightsTaskTitle(entry.titleKey);
-    final String project = strings.projectName(entry.projectKey);
-    final String time = strings.time(TimeOfDay.fromDateTime(entry.at));
+    final DateTime local = entry.completedAt.toLocal();
+    final String project = entry.projectName ?? strings.projectName('inbox');
+    final String time = strings.time(TimeOfDay.fromDateTime(local));
 
     return SizedBox(
       height: 60,
@@ -402,7 +511,7 @@ class _LogRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  title,
+                  entry.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.labelSmall.copyWith(
@@ -417,7 +526,7 @@ class _LogRow extends StatelessWidget {
                       width: 6,
                       height: 6,
                       decoration: BoxDecoration(
-                        color: insightsProjectColor(context, entry.projectKey),
+                        color: _projectColor(context),
                         shape: BoxShape.circle,
                       ),
                     ),

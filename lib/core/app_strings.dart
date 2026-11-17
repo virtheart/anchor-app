@@ -1254,18 +1254,24 @@ class AppStrings {
   };
 
   String get insightsStatTasksDone => _zh ? '完成任务' : 'Tasks done';
-  String get insightsStatFocus => _zh ? '专注时长' : 'Focus time';
+  String get insightsStatActiveDays => _zh ? '活跃天数' : 'Active days';
   String get insightsStatTop3 => _zh ? '三件事达成' : 'Top 3 hit';
-  String get insightsStatHabits => _zh ? '习惯' : 'Habits';
+  String get insightsStatPeak => _zh ? '最佳时段' : 'Peak time';
+  String insightsPeakValue(int start, int end) => '$start–$end';
+  String insightsPeakNote(int count) => _zh ? '$count 项完成' : '$count done';
+  String get insightsLoadFailed => _zh ? '统计加载失败' : 'Couldn’t load insights';
+  String get insightsRetry => _zh ? '重试' : 'Retry';
   String get insightsEarlierWeek => _zh ? '上一周' : 'Earlier week';
   String get insightsLaterWeek => _zh ? '下一周' : 'Later week';
   String insightsVsLastWeek(String delta) =>
       _zh ? '$delta 较上周' : '$delta vs last week';
   String get insightsTop3Note => _zh ? '本周天数' : 'days this week';
   String get insightsTasksByDay => _zh ? '每日任务' : 'Tasks by day';
-  String insightsBestDay(int weekday) => _zh
-      ? '最佳：${insightsWeekday(weekday)}'
-      : 'Best: ${insightsWeekday(weekday)}';
+  String insightsBestDay(int weekday) => weekday <= 0
+      ? (_zh ? '最佳：—' : 'Best: —')
+      : (_zh
+            ? '最佳：${insightsWeekday(weekday)}'
+            : 'Best: ${insightsWeekday(weekday)}');
 
   String insightsWeekday(int weekday) => _zh
       ? const <String>['周一', '周二', '周三', '周四', '周五', '周六', '周日'][(weekday - 1) %
@@ -1285,57 +1291,53 @@ class AppStrings {
           'Sun',
         ][(weekday - 1) % 7];
 
-  /// I02 热力图的 8 个时段刻度（每两小时一格，从 8 点开始）。
+  /// I02 热力图的 8 个三小时刻度（0 点到 24 点）。
   List<String> get insightsHourLabels => _zh
-      ? const <String>['8点', '10点', '12点', '14点']
-      : const <String>['8a', '10a', '12p', '2p'];
+      ? const <String>['0点', '3点', '6点', '9点', '12点', '15点', '18点', '21点']
+      : const <String>['12a', '3a', '6a', '9a', '12p', '3p', '6p', '9p'];
 
   /// 洞察卡按周轮换：同一个 key 在中英文下都是完整一句话。
   String insightsInsightTitle(String key) => switch (key) {
-    'morning' =>
-      _zh ? '上午仍是你状态最好的时段' : 'Mornings are still your sharpest window',
+    'morning' => _zh ? '上午是你效率最高的时段' : 'Mornings are your sharpest window',
+    'afternoon' => _zh ? '午后是你的高效窗口' : 'Afternoons are when you get moving',
+    'evening' => _zh ? '晚上收尾效率不错' : 'You close the day strong',
     'batching' =>
       _zh ? '零碎任务正在吃掉你的下午' : 'Small tasks are eating your afternoons',
-    'focus' => _zh ? '你的专注时段正在变长' : 'Your focus blocks are getting longer',
-    _ => _zh ? '你在上午完成的任务是平时的两倍' : 'You finish twice as much before noon',
+    _ => _zh ? '先从一件小事开始' : 'Start with one small task',
   };
   String insightsInsightBody(String key) => switch (key) {
-    'morning' =>
+    'morning' => _zh ? '多数完成集中在中午前，把最难的任务留在上午。' : 'Most completions land before noon — keep the hardest task for mornings.',
+    'afternoon' => _zh ? '完成集中在下午，上午的碎片时间可以留给沟通。' : 'Your completions cluster after lunch. Keep mornings for lighter work.',
+    'evening' =>
       _zh
-          ? '十次专注里有九次在 11 点前开始。'
-          : 'Nine of your ten focus sessions started before 11 AM.',
+          ? '不少任务在傍晚后完成，别忘了给自己留出休息时间。'
+          : 'Plenty gets done in the evening — leave room to wind down too.',
     'batching' =>
       _zh
           ? '试试午饭后集中处理三件小事。'
           : 'Try batching three quick tasks right after lunch.',
-    'focus' =>
-      _zh
-          ? '周二的 90 分钟专注比一周平均多了 20 分钟。'
-          : 'Tuesday’s 90-minute block beat your weekly average by 20 minutes.',
     _ =>
       _zh
-          ? '周四和周五也把 10:30 到 12:00 留出来？'
-          : 'Keep 10:30 to 12:00 free on Thursday and Friday too?',
+          ? '这段时间完成还不多，完成一件 15 分钟的小任务就能破局。'
+          : 'Not much done yet — one 15-minute task is enough to get moving.',
   };
 
   String get insightsBlockIt => _zh ? '留出时间' : 'Block it';
   String get insightsBlocked => _zh ? '已留出' : 'Blocked';
-  String get insightsBlockedSnack => _zh
-      ? '已为周四、周五留出 10:30 – 12:00'
-      : 'Blocked 10:30 – 12:00 on Thursday and Friday';
+  String insightsBlockedSnack(String window) =>
+      _zh ? '已标出 $window 的高效时段' : 'Marked your $window focus window';
   String get insightsShareCopied => _zh ? '本周总结已复制' : 'Weekly summary copied';
   String insightsShareText({
     required String range,
     required String tasks,
     required String tasksDelta,
-    required String focus,
-    required String focusDelta,
+    required String activeDays,
+    required String activeDelta,
     required String top3,
-    required String habits,
-    required String habitsDelta,
+    required String peak,
   }) => _zh
-      ? '洞察 · $range\n完成任务 $tasks（$tasksDelta）· 专注 $focus（$focusDelta）· 三件事 $top3 · 习惯 $habits（$habitsDelta）'
-      : 'Insights · $range\nTasks done $tasks ($tasksDelta) · Focus $focus ($focusDelta) · Top 3 $top3 · Habits $habits ($habitsDelta)';
+      ? '洞察 · $range\n完成任务 $tasks（$tasksDelta）· 活跃 $activeDays 天（$activeDelta）· 三件事 $top3 · 最佳时段 $peak'
+      : 'Insights · $range\nTasks done $tasks ($tasksDelta) · Active $activeDays days ($activeDelta) · Top 3 $top3 · Peak $peak';
 
   String get insightsTrendsTitle => _zh ? '趋势' : 'Trends';
   String insightsPeriodLabel(String key) => switch (key) {
@@ -1349,6 +1351,7 @@ class AppStrings {
   String get insightsAvgWeek => _zh ? '每周平均' : 'avg a week';
   String insightsUp(int pct) => _zh ? '上升 $pct%' : 'Up $pct%';
   String insightsDown(int pct) => _zh ? '下降 $pct%' : 'Down $pct%';
+  String get insightsFlat => _zh ? '与上期持平' : 'Flat vs previous';
   String get insightsWhen => _zh ? '你什么时候最容易完成' : 'When you get things done';
 
   String get insightsCompletedTitle => _zh ? '已完成' : 'Completed';
@@ -1358,16 +1361,6 @@ class AppStrings {
   String get insightsSearchHint => _zh ? '搜索已完成任务' : 'Search completed tasks';
   String get insightsNoResults =>
       _zh ? '没有符合条件的已完成任务' : 'No completed tasks found';
-
-  String insightsTaskTitle(String key) => switch (key) {
-    'book_dentist' => _zh ? '预约牙医检查' : 'Book dentist checkup',
-    'reply_maya' => _zh ? '回复 Maya 关于场地' : 'Reply to Maya about venue',
-    'stretch' => _zh ? '拉伸 10 分钟' : 'Stretch for 10 minutes',
-    'portfolio' => _zh ? '更新作品集案例' : 'Update portfolio case study',
-    'pay_rent' => _zh ? '交房租' : 'Pay rent',
-    'call_mom' => _zh ? '给妈妈打电话' : 'Call Mom',
-    _ => key,
-  };
 
   /// I03 分组头：今天用「今天，11 月 12 日」，其余用完整星期 + 日期。
   String insightsDayLabel(DateTime date, DateTime today) {

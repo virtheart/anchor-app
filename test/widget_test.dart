@@ -12,6 +12,8 @@ import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
 import 'package:anchor_app/core/email_validator.dart';
+import 'package:anchor_app/core/insights_api.dart';
+import 'package:anchor_app/core/insights_store.dart';
 import 'package:anchor_app/core/login_identifier.dart';
 import 'package:anchor_app/core/login_provider.dart';
 import 'package:anchor_app/features/assistant/assistant_breakdown_page.dart';
@@ -123,6 +125,7 @@ Widget _app(
   // 需要退出登录 / 注销账号的用例传入 auth：和 app.dart 一样挂在 MaterialApp 之上，
   // 这样 push 出来的新路由也能读到 AuthScope。
   AuthRepository? auth,
+  InsightsStore? insights,
 }) {
   // MaterialApp 必须每次在 builder 里重建，themeMode 才会跟着 settings 刷新；
   // 捕获一个已经建好的实例是无效的（与 app.dart 的写法保持一致）。
@@ -151,8 +154,12 @@ Widget _app(
         : (settings != null ? settings.themeMode : ThemeMode.light),
     home: home,
   );
+  Widget withInsights(Widget child) =>
+      insights == null ? child : InsightsScope(store: insights, child: child);
   if (settings == null) {
-    return auth == null ? buildApp() : AuthScope(auth: auth, child: buildApp());
+    return withInsights(
+      auth == null ? buildApp() : AuthScope(auth: auth, child: buildApp()),
+    );
   }
   final Widget scoped = AppSettingsScope(
     settings: settings,
@@ -161,7 +168,9 @@ Widget _app(
       builder: (BuildContext context, Widget? child) => buildApp(),
     ),
   );
-  return auth == null ? scoped : AuthScope(auth: auth, child: scoped);
+  return withInsights(
+    auth == null ? scoped : AuthScope(auth: auth, child: scoped),
+  );
 }
 
 /// 按设计稿 402 × 874 渲染：x / y 缩放是 1:1，可以直接比对设计稿坐标。
@@ -175,6 +184,7 @@ Future<void> _pumpDesign(
   Brightness brightness = Brightness.light,
   AppSettings? settings,
   AuthRepository? auth,
+  InsightsStore? insights,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -189,6 +199,7 @@ Future<void> _pumpDesign(
       brightness: brightness,
       settings: settings,
       auth: auth,
+      insights: insights,
     ),
   );
   await tester.pumpAndSettle();
@@ -4222,7 +4233,7 @@ void main() {
   group('I · Insights', () {
     final DateTime today = DateTime(2026, 11, 12); // 周四，本周从 11 月 9 日开始
 
-    testWidgets('I01 周洞察：数字、周切换、分享与 Block it', (WidgetTester tester) async {
+    testWidgets('I01 周洞察：真实数字、周切换、分享与 Block it', (WidgetTester tester) async {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         SystemChannels.platform,
         (MethodCall call) async => null,
@@ -4234,24 +4245,28 @@ void main() {
         ),
       );
 
-      await _pumpDesign(tester, WeeklyInsightsPage(today: today));
+      await _pumpDesign(
+        tester,
+        WeeklyInsightsPage(store: _fakeInsightsStore()),
+      );
 
       expect(find.text('This week'), findsOneWidget);
       expect(find.text('Nov 9 - 15'), findsOneWidget);
       expect(find.text('26'), findsOneWidget);
       expect(find.text('+4 vs last week'), findsOneWidget);
-      expect(find.text('9h 40m'), findsOneWidget);
-      expect(find.text('4/5'), findsOneWidget);
-      expect(find.text('82%'), findsOneWidget);
-      expect(find.text('-3% vs last week'), findsOneWidget);
+      expect(find.text('Active days'), findsOneWidget);
+      expect(find.text('9–12'), findsOneWidget);
+      expect(find.text('4/4'), findsOneWidget);
+      expect(find.text('4 done'), findsOneWidget);
       expect(find.text('Best: Tuesday'), findsOneWidget);
 
       // 往左翻到上周：所有数字一起换。
       await tester.tap(find.byKey(WeeklyInsightsPage.weekEarlierKey));
       await tester.pumpAndSettle();
       expect(find.text('Last week'), findsOneWidget);
+      expect(find.text('Nov 2 - 8'), findsOneWidget);
       expect(find.text('22'), findsOneWidget);
-      expect(find.text('8h 25m'), findsOneWidget);
+      expect(find.text('-1 vs last week'), findsOneWidget);
       expect(find.text('Best: Wednesday'), findsOneWidget);
 
       // 右箭头只能在历史周往回走。
@@ -4262,10 +4277,7 @@ void main() {
       // Block it 切成已留出并给回执。
       await tester.tap(find.byKey(WeeklyInsightsPage.blockItKey));
       await tester.pumpAndSettle();
-      expect(
-        find.text('Blocked 10:30 – 12:00 on Thursday and Friday'),
-        findsOneWidget,
-      );
+      expect(find.text('Marked your 9–12 focus window'), findsOneWidget);
       expect(find.text('Blocked'), findsOneWidget);
 
       // SnackBar 有 2 秒展示期，先让它退场，否则分享回执会排队。
@@ -4285,6 +4297,7 @@ void main() {
         tester,
         const ProfilePage(),
         auth: await _signedInAuth(),
+        insights: _fakeInsightsStore(),
       );
 
       await tester.tap(find.text('Insights'));
@@ -4294,7 +4307,7 @@ void main() {
       await tester.tap(find.byKey(WeeklyInsightsPage.tasksDoneCardKey));
       await tester.pumpAndSettle();
       expect(find.byType(CompletedLogPage), findsOneWidget);
-      expect(find.textContaining('Today,'), findsOneWidget);
+      expect(find.text('Completed'), findsOneWidget);
 
       tester.state<NavigatorState>(find.byType(Navigator)).pop();
       await tester.pumpAndSettle();
@@ -4322,7 +4335,12 @@ void main() {
     });
 
     testWidgets('I03 完成记录：项目筛选、搜索与空态', (WidgetTester tester) async {
-      await _pumpDesign(tester, CompletedLogPage(today: today));
+      // 加宽画布让所有项目胶囊同时可见，避免横向滚动影响点击。
+      await _pumpDesign(
+        tester,
+        CompletedLogPage(store: _fakeInsightsStore(), today: today),
+        size: const Size(900, 874),
+      );
 
       expect(find.text('Completed'), findsOneWidget);
       expect(find.text('All projects'), findsOneWidget);
@@ -4333,12 +4351,15 @@ void main() {
       expect(find.text('Pay rent'), findsOneWidget);
 
       // Studio 只留下两条记录，两天的计数都变成 1。
-      await tester.tap(find.byKey(CompletedLogPage.filterStudioKey));
+      await tester.tap(find.byKey(CompletedLogPage.filterKey('studio')));
       await tester.pumpAndSettle();
-      expect(find.text('Book dentist checkup'), findsNothing);
+      expect(find.text('Book dentist checkup'), findsOneWidget);
       expect(find.text('Reply to Maya about venue'), findsOneWidget);
       expect(find.text('Update portfolio case study'), findsOneWidget);
-      expect(find.text('1 done'), findsNWidgets(2));
+      expect(find.text('Stretch for 10 minutes'), findsNothing);
+      expect(find.text('Pay rent'), findsNothing);
+      expect(find.text('2 done'), findsOneWidget);
+      expect(find.text('1 done'), findsOneWidget);
 
       await tester.tap(find.byKey(CompletedLogPage.filterAllKey));
       await tester.pumpAndSettle();
@@ -4402,4 +4423,197 @@ Future<void> _fillIdentity(WidgetTester tester) async {
   await tester.enterText(find.byKey(const Key('setup_age_input')), '29');
   await tester.tap(find.byKey(const Key('setup_gender_0')));
   await tester.pumpAndSettle();
+}
+
+// ── I · Insights 假数据 ─────────────────────────────────────────────────────
+
+InsightsStore _fakeInsightsStore() {
+  final InsightsStore store = InsightsStore(api: _FakeInsightsApi());
+  store.bindUser('test-user');
+  return store;
+}
+
+class _FakeInsightsApi implements InsightsApi {
+  @override
+  Future<List<InsightsWeekData>> weeks({int count = 4}) async =>
+      <InsightsWeekData>[
+        InsightsWeekData(
+          weekStart: DateTime(2026, 11, 9),
+          weekEnd: DateTime(2026, 11, 15),
+          tasksDone: 26,
+          previousTasksDone: 22,
+          days: const <int>[2, 10, 8, 6, 0, 0, 0],
+          bestDay: 2,
+          activeDays: 4,
+          previousActiveDays: 3,
+          top3Days: 4,
+          top3Target: 4,
+          peakStartHour: 9,
+          peakEndHour: 12,
+          peakCount: 4,
+          insightKey: 'morning',
+        ),
+        InsightsWeekData(
+          weekStart: DateTime(2026, 11, 2),
+          weekEnd: DateTime(2026, 11, 8),
+          tasksDone: 22,
+          previousTasksDone: 23,
+          days: const <int>[5, 4, 6, 4, 3, 0, 0],
+          bestDay: 3,
+          activeDays: 5,
+          previousActiveDays: 4,
+          top3Days: 3,
+          top3Target: 7,
+          peakStartHour: 9,
+          peakEndHour: 12,
+          peakCount: 5,
+          insightKey: 'morning',
+        ),
+        InsightsWeekData(
+          weekStart: DateTime(2026, 10, 26),
+          weekEnd: DateTime(2026, 11, 1),
+          tasksDone: 19,
+          previousTasksDone: 20,
+          days: const <int>[4, 3, 5, 3, 4, 0, 0],
+          bestDay: 3,
+          activeDays: 4,
+          previousActiveDays: 4,
+          top3Days: 2,
+          top3Target: 7,
+          peakStartHour: 15,
+          peakEndHour: 18,
+          peakCount: 3,
+          insightKey: 'afternoon',
+        ),
+        InsightsWeekData(
+          weekStart: DateTime(2026, 10, 19),
+          weekEnd: DateTime(2026, 10, 25),
+          tasksDone: 24,
+          previousTasksDone: 18,
+          days: const <int>[6, 5, 4, 5, 4, 0, 0],
+          bestDay: 1,
+          activeDays: 5,
+          previousActiveDays: 3,
+          top3Days: 3,
+          top3Target: 7,
+          peakStartHour: 9,
+          peakEndHour: 12,
+          peakCount: 6,
+          insightKey: 'morning',
+        ),
+      ];
+
+  @override
+  Future<InsightsTrendsData> trends() async => InsightsTrendsData(
+    periods: <InsightsPeriod, InsightsTrendPeriodData>{
+      InsightsPeriod.fourWeeks: _trend(
+        average: 26,
+        changePct: 9,
+        counts: const <int>[19, 24, 22, 26],
+      ),
+      InsightsPeriod.threeMonths: _trend(
+        average: 34,
+        changePct: 18,
+        counts: const <int>[28, 31, 26, 34],
+      ),
+      InsightsPeriod.year: _trend(
+        average: 29,
+        changePct: 24,
+        counts: const <int>[22, 25, 28, 31],
+      ),
+    },
+  );
+
+  @override
+  Future<List<InsightsCompletionData>> completions({
+    int days = 30,
+    int limit = 200,
+  }) async => <InsightsCompletionData>[
+    _completion(
+      id: 'c1',
+      title: 'Book dentist checkup',
+      projectId: 'studio',
+      projectName: 'Studio',
+      projectColor: 'purple',
+      at: DateTime(2026, 11, 12, 9, 4),
+    ),
+    _completion(
+      id: 'c2',
+      title: 'Reply to Maya about venue',
+      projectId: 'studio',
+      projectName: 'Studio',
+      projectColor: 'purple',
+      at: DateTime(2026, 11, 12, 10, 22),
+    ),
+    _completion(
+      id: 'c3',
+      title: 'Stretch for 10 minutes',
+      projectId: 'health',
+      projectName: 'Health',
+      projectColor: 'green',
+      at: DateTime(2026, 11, 12, 18, 40),
+    ),
+    _completion(
+      id: 'c4',
+      title: 'Update portfolio case study',
+      projectId: 'studio',
+      projectName: 'Studio',
+      projectColor: 'purple',
+      at: DateTime(2026, 11, 11, 11, 15),
+    ),
+    _completion(
+      id: 'c5',
+      title: 'Pay rent',
+      projectId: 'home',
+      projectName: 'Home',
+      projectColor: 'orange',
+      at: DateTime(2026, 11, 11, 9, 30),
+    ),
+    _completion(
+      id: 'c6',
+      title: 'Call Mom',
+      projectId: 'personal',
+      projectName: 'Personal',
+      projectColor: 'green',
+      at: DateTime(2026, 11, 11, 20, 5),
+    ),
+  ];
+
+  static InsightsTrendPeriodData _trend({
+    required int average,
+    required int changePct,
+    required List<int> counts,
+  }) => InsightsTrendPeriodData(
+    average: average,
+    changePct: changePct,
+    counts: counts,
+    starts: <DateTime>[
+      for (int i = 0; i < counts.length; i++)
+        DateTime(2026, 8, 17).add(Duration(days: 7 * i)),
+    ],
+    heat: <List<int>>[
+      <int>[0, 0, 0, 2, 3, 1, 0, 0],
+      <int>[0, 0, 1, 3, 2, 1, 0, 0],
+      <int>[0, 0, 1, 2, 2, 1, 0, 0],
+      <int>[0, 0, 0, 2, 1, 1, 0, 0],
+      <int>[0, 0, 0, 1, 2, 0, 0, 0],
+    ],
+  );
+
+  static InsightsCompletionData _completion({
+    required String id,
+    required String title,
+    required String projectId,
+    required String projectName,
+    required String projectColor,
+    required DateTime at,
+  }) => InsightsCompletionData(
+    id: id,
+    title: title,
+    priority: 2,
+    projectId: projectId,
+    projectName: projectName,
+    projectColor: projectColor,
+    completedAt: at,
+  );
 }

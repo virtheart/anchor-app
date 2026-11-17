@@ -1,24 +1,25 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/insights_api.dart';
+import 'package:anchor_app/core/insights_store.dart';
 import 'package:anchor_app/features/insights/completed_log_page.dart';
-import 'package:anchor_app/features/insights/insights_data.dart';
 import 'package:anchor_app/features/insights/widgets/insights_kit.dart';
 
 /// I02 Trends（node 2028:6194）。
 ///
-/// 结构：4 周 / 3 个月 / 全年分段控件（362×40）+ 折线卡 362×230
-/// + 最佳时段热力图 362×216。
-///
-/// 交互：分段控件切换统计周期（平均值、涨幅、折线、热力图一起变）；
-/// 右上日历进 I03 Completed log，按日期回看完成记录。
+/// 折线按周（4 周 / 13 周）或按月（全年 12 个月）聚合完成数，
+/// 热力图统计周一到周五各三小时时段的完成密度，全部来自真实完成记录。
 class TrendsPage extends StatefulWidget {
-  const TrendsPage({super.key, this.today});
+  const TrendsPage({super.key, this.store});
 
-  final DateTime? today;
+  final InsightsStore? store;
 
   static const Key calendarKey = Key('insights_trends_calendar');
+  static const Key retryKey = Key('insights_trends_retry');
 
   static Key periodKey(int index) => ValueKey<String>('insights_period_$index');
 
@@ -27,53 +28,147 @@ class TrendsPage extends StatefulWidget {
 }
 
 class _TrendsPageState extends State<TrendsPage> {
+  InsightsStore? _store;
   InsightsPeriod _period = InsightsPeriod.threeMonths;
 
-  DateTime get _today => widget.today ?? DateTime.now();
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final InsightsStore store = widget.store ?? InsightsScope.of(context);
+    if (!identical(store, _store)) {
+      _store = store;
+      scheduleMicrotask(store.ensureTrends);
+    }
+  }
 
-  List<String> _xLabels(AppStrings s) => switch (_period) {
-    InsightsPeriod.fourWeeks => <String>[
-      for (int i = 1; i <= 4; i++) s.insightsWeekShort(i),
-    ],
-    InsightsPeriod.threeMonths => <String>[
-      for (int i = 0; i < 4; i++) s.monthShort(_today.month - 3 + i),
-    ],
-    InsightsPeriod.year => <String>[
-      for (int i = 1; i <= 4; i++) s.insightsQuarter(i),
-    ],
-  };
+  List<String> _xLabels(AppStrings s, List<DateTime> starts) {
+    switch (_period) {
+      case InsightsPeriod.fourWeeks:
+        return <String>[for (int i = 1; i <= 4; i++) s.insightsWeekShort(i)];
+      case InsightsPeriod.threeMonths:
+        final DateTime last = starts.isEmpty ? DateTime.now() : starts.last;
+        return <String>[
+          for (int i = 3; i >= 0; i--) s.monthShort(last.month - i),
+        ];
+      case InsightsPeriod.year:
+        return <String>[for (int i = 1; i <= 4; i++) s.insightsQuarter(i)];
+    }
+  }
 
   void _openCompleted() => Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(builder: (_) => CompletedLogPage(today: _today)),
+    MaterialPageRoute<void>(builder: (_) => const CompletedLogPage()),
   );
+
+  /// 折线只关心相对高度：最高的一周/月到顶，其余按比例。
+  static List<double> _points(List<int> counts) {
+    final int max = counts.fold<int>(0, (int a, int b) => a > b ? a : b);
+    if (max <= 0) return List<double>.filled(counts.length, 0);
+    return <double>[for (final int count in counts) count / max];
+  }
+
+  /// 四档热度：0 为底色，其余按当期最高值三等分。
+  static List<List<int>> _levels(List<List<int>> heat) {
+    int max = 0;
+    for (final List<int> row in heat) {
+      for (final int cell in row) {
+        if (cell > max) max = cell;
+      }
+    }
+    return <List<int>>[
+      for (final List<int> row in heat)
+        <int>[
+          for (final int cell in row)
+            cell <= 0 || max <= 0
+                ? 0
+                : ((cell * 3 + max - 1) ~/ max).clamp(1, 3),
+        ],
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
     final AppSemanticColors c = AppSemanticColors.of(context);
-    final InsightsPeriodData data = insightsTrendData[_period]!;
+    final InsightsStore? store = _store;
+    if (store == null) return const SizedBox.shrink();
 
-    return InsightsPageScaffold(
-      title: s.insightsTrendsTitle,
-      trailing: <Widget>[
-        InsightsCircleButton(
-          key: TrendsPage.calendarKey,
-          icon: Icons.calendar_month_outlined,
-          label: s.insightsCompletedTitle,
-          onTap: _openCompleted,
-        ),
-      ],
-      children: <Widget>[
-        _PeriodSwitch(
-          period: _period,
-          strings: s,
-          onPicked: (InsightsPeriod picked) => setState(() => _period = picked),
-        ),
-        const SizedBox(height: 14),
-        _TrendCard(data: data, strings: s, colors: c, xLabels: _xLabels(s)),
-        const SizedBox(height: 14),
-        _HeatmapCard(data: data, strings: s, colors: c),
-      ],
+    return ListenableBuilder(
+      listenable: store,
+      builder: (BuildContext context, Widget? _) {
+        final InsightsTrendsData? trends = store.trends;
+        if (trends == null) {
+          return InsightsPageScaffold(
+            title: s.insightsTrendsTitle,
+            children: <Widget>[
+              if (store.trendsFailed)
+                SizedBox(
+                  height: 240,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      Text(
+                        s.insightsLoadFailed,
+                        style: AppTextStyles.bodyMediumRegular.copyWith(
+                          color: c.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextButton(
+                        key: TrendsPage.retryKey,
+                        onPressed: store.refreshTrends,
+                        child: Text(s.insightsRetry),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                const SizedBox(
+                  height: 240,
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+            ],
+          );
+        }
+
+        final InsightsTrendPeriodData data = trends.period(_period);
+        final String change = data.changePct == 0
+            ? s.insightsFlat
+            : (data.changePct > 0
+                  ? s.insightsUp(data.changePct)
+                  : s.insightsDown(-data.changePct));
+
+        return InsightsPageScaffold(
+          title: s.insightsTrendsTitle,
+          trailing: <Widget>[
+            InsightsCircleButton(
+              key: TrendsPage.calendarKey,
+              icon: Icons.calendar_month_outlined,
+              label: s.insightsCompletedTitle,
+              onTap: _openCompleted,
+            ),
+          ],
+          children: <Widget>[
+            _PeriodSwitch(
+              period: _period,
+              strings: s,
+              onPicked: (InsightsPeriod picked) =>
+                  setState(() => _period = picked),
+            ),
+            const SizedBox(height: 14),
+            _TrendCard(
+              data: data,
+              points: _points(data.counts),
+              change: change,
+              positive: data.changePct >= 0,
+              strings: s,
+              colors: c,
+              xLabels: _xLabels(s, data.starts),
+            ),
+            const SizedBox(height: 14),
+            _HeatmapCard(heat: _levels(data.heat), strings: s, colors: c),
+          ],
+        );
+      },
     );
   }
 }
@@ -172,12 +267,18 @@ class _Segment extends StatelessWidget {
 class _TrendCard extends StatelessWidget {
   const _TrendCard({
     required this.data,
+    required this.points,
+    required this.change,
+    required this.positive,
     required this.strings,
     required this.colors,
     required this.xLabels,
   });
 
-  final InsightsPeriodData data;
+  final InsightsTrendPeriodData data;
+  final List<double> points;
+  final String change;
+  final bool positive;
   final AppStrings strings;
   final AppSemanticColors colors;
   final List<String> xLabels;
@@ -216,7 +317,7 @@ class _TrendCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: <Widget>[
                           Text(
-                            data.average,
+                            '${data.average}',
                             style: AppTextStyles.numberMedium.copyWith(
                               color: colors.textPrimary,
                             ),
@@ -243,10 +344,10 @@ class _TrendCard extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Text(
-                    strings.insightsUp(data.change),
+                    change,
                     style: AppTextStyles.labelSmall.copyWith(
                       height: 18 / 12,
-                      color: colors.textSuccess,
+                      color: positive ? colors.textSuccess : colors.textDanger,
                     ),
                   ),
                 ),
@@ -258,7 +359,7 @@ class _TrendCard extends StatelessWidget {
             height: 110,
             child: CustomPaint(
               painter: _TrendLinePainter(
-                points: data.points,
+                points: points,
                 line: colors.bgPrimary,
                 area: colors.bgSubtle,
                 dotFill: colors.bgSurface,
@@ -363,15 +464,15 @@ class _TrendLinePainter extends CustomPainter {
       old.dotFill != dotFill;
 }
 
-/// 362×216：5 个工作日 × 8 个两小时时段，四档墨色。
+/// 362×216：5 个工作日 × 8 个三小时时段，四档墨色。
 class _HeatmapCard extends StatelessWidget {
   const _HeatmapCard({
-    required this.data,
+    required this.heat,
     required this.strings,
     required this.colors,
   });
 
-  final InsightsPeriodData data;
+  final List<List<int>> heat;
   final AppStrings strings;
   final AppSemanticColors colors;
 
@@ -404,7 +505,7 @@ class _HeatmapCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          for (int day = 0; day < data.heat.length; day++) ...<Widget>[
+          for (int day = 0; day < heat.length; day++) ...<Widget>[
             if (day > 0) const SizedBox(height: 4),
             SizedBox(
               height: 22,
@@ -428,17 +529,13 @@ class _HeatmapCard extends StatelessWidget {
                   Expanded(
                     child: Row(
                       children: <Widget>[
-                        for (
-                          int h = 0;
-                          h < data.heat[day].length;
-                          h++
-                        ) ...<Widget>[
+                        for (int h = 0; h < heat[day].length; h++) ...<Widget>[
                           if (h > 0) const SizedBox(width: 2),
                           Expanded(
                             child: Container(
                               height: 22,
                               decoration: BoxDecoration(
-                                color: _cell(data.heat[day][h]),
+                                color: _cell(heat[day][h]),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                             ),
