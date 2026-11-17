@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_settings.dart';
@@ -5,6 +7,8 @@ import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
+import 'package:anchor_app/core/focus_api.dart';
+import 'package:anchor_app/core/focus_store.dart';
 import 'package:anchor_app/features/calendar/calendar_data.dart';
 import 'package:anchor_app/features/calendar/plan_week_page.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
@@ -61,6 +65,18 @@ class ProfilePage extends StatefulWidget {
 
 class _ProfilePageState extends State<ProfilePage> {
   late final InboxStore _inbox = widget.inboxStore ?? InboxStore();
+  bool _statsRequested = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_statsRequested) return;
+    final FocusStore? focus = FocusStoreScope.maybeOf(context);
+    if (focus == null) return;
+    _statsRequested = true;
+    // 每次打开个人页都刷新一次，避免刚完成任务后仍显示旧数字。
+    scheduleMicrotask(focus.refresh);
+  }
 
   @override
   void dispose() {
@@ -86,6 +102,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final AppSemanticColors c = AppSemanticColors.of(context);
     final AppSettings settings = AppSettingsScope.of(context);
     final AuthRepository auth = AuthScope.of(context);
+    final FocusStore? focus = FocusStoreScope.maybeOf(context);
     final String contact =
         auth.email ??
         (auth.phone == null ? s.accountNotBound : s.maskPhone(auth.phone!));
@@ -123,7 +140,12 @@ class _ProfilePageState extends State<ProfilePage> {
           onAvatar: () => _push(context, const PersonalInfoPage()),
         ),
         const SizedBox(height: 16),
-        _ProfileStats(strings: s, colors: c),
+        _ProfileStats(
+          strings: s,
+          colors: c,
+          summary: focus?.summary,
+          demo: focus == null,
+        ),
         const SizedBox(height: 16),
         _ProBanner(
           strings: s,
@@ -252,23 +274,57 @@ class _ProfileHeader extends StatelessWidget {
 }
 
 class _ProfileStats extends StatelessWidget {
-  const _ProfileStats({required this.strings, required this.colors});
+  const _ProfileStats({
+    required this.strings,
+    required this.colors,
+    required this.summary,
+    required this.demo,
+  });
 
   final AppStrings strings;
   final AppSemanticColors colors;
+  final FocusSummaryData? summary;
+  final bool demo;
+
+  String _tasksValue() {
+    if (demo) return '1,204';
+    if (summary == null) return '—';
+    final String digits = '${summary!.tasksDone}';
+    final StringBuffer out = StringBuffer();
+    for (int i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) out.write(',');
+      out.write(digits[i]);
+    }
+    return out.toString();
+  }
+
+  String _focusValue() {
+    if (demo) return '86h';
+    if (summary == null) return '—';
+    final int minutes = summary!.focusMinutesTotal;
+    return minutes >= 60 ? '${minutes ~/ 60}h' : '${minutes}m';
+  }
 
   @override
   Widget build(BuildContext context) => Row(
     children: <Widget>[
       _StatCard(
-        value: '1,204',
+        value: _tasksValue(),
         label: strings.profileTasksDone,
         colors: colors,
       ),
       const SizedBox(width: 7),
-      _StatCard(value: '11', label: strings.profileDayStreak, colors: colors),
+      _StatCard(
+        value: demo ? '11' : (summary == null ? '—' : '${summary!.dayStreak}'),
+        label: strings.profileDayStreak,
+        colors: colors,
+      ),
       const SizedBox(width: 7),
-      _StatCard(value: '86h', label: strings.profileFocus, colors: colors),
+      _StatCard(
+        value: _focusValue(),
+        label: strings.profileFocus,
+        colors: colors,
+      ),
     ],
   );
 }

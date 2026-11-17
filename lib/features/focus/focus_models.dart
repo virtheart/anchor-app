@@ -18,6 +18,7 @@ extension FocusSoundX on FocusSound {
 class FocusTask {
   const FocusTask({
     required this.title,
+    this.taskId,
     this.highlighted = false,
     this.timeLabel = '',
     this.projectLabel = '',
@@ -27,6 +28,9 @@ class FocusTask {
   });
 
   final String title;
+
+  /// 后端任务 id；专注块完成后挂到该任务上，任务删除后统计仍保留。
+  final String? taskId;
   final bool highlighted;
   final String timeLabel;
   final String projectLabel;

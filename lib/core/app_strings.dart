@@ -2312,6 +2312,8 @@ class AppStrings {
   String get focusCompleteLabel => _zh ? '本次专注完成' : 'Session complete';
   String get focusMinutesFocusedUnit => _zh ? '分钟专注' : 'min focused';
   String get focusToday => _zh ? '今天' : 'Today';
+  String get focusRecordFailed =>
+      _zh ? '专注记录保存失败，请稍后重试' : 'Failed to save focus session';
   String focusGoalSummary(int minutes, int goalMinutes) => _zh
       ? '目标 ${goalMinutes ~/ 60} 小时 · 已完成 ${_focusMinutesCn(minutes)}'
       : '${_focusMinutesEn(minutes)} of ${goalMinutes ~/ 60}h goal';

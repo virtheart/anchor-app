@@ -192,6 +192,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
     }
     return FocusTask(
       title: s.taskTitle(_detail.titleKey),
+      taskId: widget.task.id,
       highlighted: widget.task.highlighted,
       timeLabel: _detail.time == null ? '' : s.time(_detail.time!),
       projectLabel: s.projectName(widget.task.projectLabel),

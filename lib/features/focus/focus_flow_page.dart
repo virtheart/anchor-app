@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/focus_store.dart';
 import 'package:anchor_app/features/capture/widgets/capture_sheet.dart';
 import 'package:anchor_app/features/focus/focus_models.dart';
 import 'package:anchor_app/features/focus/focus_sound_sheet.dart';
@@ -76,6 +77,13 @@ class _FocusFlowPageState extends State<FocusFlowPage> {
   bool _breakReturnsToSetup = false;
 
   bool _nextSubtaskDone = false;
+  FocusStore? _focus;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _focus = FocusStoreScope.maybeOf(context);
+  }
 
   @override
   void dispose() {
@@ -113,6 +121,7 @@ class _FocusFlowPageState extends State<FocusFlowPage> {
   void _phaseEnded() {
     _ticker?.cancel();
     if (_phase == _Phase.focus) {
+      unawaited(_recordFocus(_minutes));
       if (_session >= widget.totalSessions) {
         _finish();
         return;
@@ -154,6 +163,28 @@ class _FocusFlowPageState extends State<FocusFlowPage> {
       _running = false;
       _remaining = Duration.zero;
     });
+  }
+
+  /// 提前停止也按整分钟记录，不足一分钟不落库。
+  void _stop() {
+    if (_phase == _Phase.focus) {
+      final int elapsed = (_minutes * 60 - _remaining.inSeconds) ~/ 60;
+      if (elapsed >= 1) unawaited(_recordFocus(elapsed));
+    }
+    _finish();
+  }
+
+  Future<void> _recordFocus(int minutes) async {
+    final FocusStore? store = _focus;
+    if (store == null || minutes < 1) return;
+    try {
+      await store.recordSession(taskId: widget.task.taskId, minutes: minutes);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppStrings.of(context).focusRecordFailed)),
+      );
+    }
   }
 
   void _pause() {
@@ -639,7 +670,7 @@ class _FocusFlowPageState extends State<FocusFlowPage> {
           key: FocusFlowPage.stopKey,
           icon: Icons.stop_rounded,
           size: 64,
-          onTap: _finish,
+          onTap: _stop,
         ),
         Semantics(
           button: true,
@@ -892,7 +923,9 @@ class _FocusFlowPageState extends State<FocusFlowPage> {
 
   // ── F04 ───────────────────────────────────────────────────────────────────
   Widget _complete(AppStrings s, AppSemanticColors c) {
-    final int todayMinutes = 50 + _minutes;
+    final int todayMinutes = _focus == null
+        ? 50 + _minutes
+        : (_focus!.summary?.focusMinutesToday ?? _minutes);
 
     return Column(
       children: <Widget>[
@@ -934,12 +967,16 @@ class _FocusFlowPageState extends State<FocusFlowPage> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Text(
-                      s.focusMinutesFocusedUnit,
-                      style: AppTextStyles.headingH2.copyWith(
-                        color: c.textSecondary,
+                  Flexible(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Text(
+                        s.focusMinutesFocusedUnit,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.headingH2.copyWith(
+                          color: c.textSecondary,
+                        ),
                       ),
                     ),
                   ),
