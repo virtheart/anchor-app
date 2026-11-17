@@ -5,6 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/notification_scope.dart';
+import 'package:anchor_app/core/task_api.dart';
+import 'package:anchor_app/core/task_scope.dart';
+import 'package:anchor_app/core/task_store.dart';
+import 'package:anchor_app/features/capture/task_detail_bridge.dart';
+import 'package:anchor_app/features/capture/task_detail_data.dart';
+import 'package:anchor_app/features/capture/task_detail_page.dart';
+import 'package:anchor_app/features/habits/habit_detail_page.dart';
+import 'package:anchor_app/features/habits/habit_scope.dart';
+import 'package:anchor_app/features/habits/habits_data.dart';
 import 'package:anchor_app/features/profile/notifications_page.dart';
 import 'package:anchor_app/features/search/search_data.dart';
 import 'package:anchor_app/widgets/anchor_controls.dart';
@@ -26,6 +35,7 @@ class NotificationsCenterPage extends StatefulWidget {
 
 class _NotificationsCenterPageState extends State<NotificationsCenterPage> {
   NotificationsStore? _fallback;
+  final TaskDetailStore _details = TaskDetailStore();
   bool _loadedRemote = false;
 
   NotificationsStore get _store =>
@@ -50,6 +60,64 @@ class _NotificationsCenterPageState extends State<NotificationsCenterPage> {
   void dispose() {
     _fallback?.dispose();
     super.dispose();
+  }
+
+  /// 点一条通知：标记已读，能定位到任务 / 习惯就打开详情；项目类通知
+  /// 只保留已读状态。
+  Future<void> _open(AppNotification notification) async {
+    _store.markRead(notification.id);
+    if (!mounted) return;
+
+    final String? taskId = notification.taskId;
+    final TaskStore? tasks = TaskStoreScope.maybeOf(context);
+    final TaskData? data = tasks?.taskById(taskId);
+    if (tasks != null && data != null) {
+      await TaskDetailPage.push(
+        context,
+        task: todayTaskFromData(data),
+        store: _details,
+        initialDetail: detailFromData(data),
+        onChanged: (TaskDetail detail) => unawaited(
+          _saveTask(
+            tasks,
+            data.id,
+            detailPatch(
+              detail,
+              fallbackDate: DateTime.now(),
+              strings: AppStrings.of(context),
+            ),
+          ),
+        ),
+        onSkip: data.seriesId == null
+            ? null
+            : () => _skipTask(tasks, data.id),
+      );
+      return;
+    }
+
+    final String? habitId = notification.habitId;
+    final HabitsStore? habits = HabitStoreScope.maybeOf(context);
+    if (habits != null && habits.byId(habitId ?? '') != null) {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => HabitDetailPage(store: habits, habitId: habitId!),
+        ),
+      );
+    }
+  }
+
+  Future<void> _saveTask(TaskStore tasks, String id, Map<String, dynamic> patch) async {
+    try {
+      await tasks.updateTask(id, patch);
+    } catch (_) {
+      // 详情页本身不弹错误，这里保持静默，下一次刷新会回到服务端状态。
+    }
+  }
+
+  Future<void> _skipTask(TaskStore tasks, String id) async {
+    try {
+      await tasks.setSkipped(id);
+    } catch (_) {}
   }
 
   @override
@@ -135,6 +203,17 @@ class _NotificationsCenterPageState extends State<NotificationsCenterPage> {
                           onTap: () =>
                               _store.setFilter(NotificationFilter.assigned),
                         ),
+                        const SizedBox(width: 8),
+                        AnchorChip(
+                          label: s.notificationsProjects(
+                            _store.countOf(NotificationFilter.projects),
+                          ),
+                          selected:
+                              _store.filter == NotificationFilter.projects,
+                          height: 32,
+                          onTap: () =>
+                              _store.setFilter(NotificationFilter.projects),
+                        ),
                       ],
                     ),
                   ),
@@ -161,7 +240,7 @@ class _NotificationsCenterPageState extends State<NotificationsCenterPage> {
                                 child: _NotificationTile(
                                   notification: n,
                                   strings: s,
-                                  onTap: () => _store.markRead(n.id),
+                                  onTap: () => _open(n),
                                 ),
                               ),
                             const SizedBox(height: 6),
@@ -175,7 +254,7 @@ class _NotificationsCenterPageState extends State<NotificationsCenterPage> {
                                 child: _NotificationTile(
                                   notification: n,
                                   strings: s,
-                                  onTap: () => _store.markRead(n.id),
+                                  onTap: () => _open(n),
                                 ),
                               ),
                           ],
@@ -306,6 +385,10 @@ class _Avatar extends StatelessWidget {
         return _InitialAvatar(letter: 'M', color: c.accentOrange);
       case NotificationKind.reminder:
         return _IconTile(icon: Icons.alarm);
+      case NotificationKind.habit:
+        return _IconTile(icon: Icons.repeat);
+      case NotificationKind.project:
+        return _IconTile(icon: Icons.groups_outlined);
       case NotificationKind.streak:
         return _IconTile(icon: Icons.bolt_outlined);
     }

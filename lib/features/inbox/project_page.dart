@@ -7,6 +7,8 @@ import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/sharing_api.dart';
 import 'package:anchor_app/core/sharing_scope.dart';
 import 'package:anchor_app/core/sharing_store.dart';
+import 'package:anchor_app/features/capture/capture_page.dart';
+import 'package:anchor_app/features/capture/capture_parser.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/features/inbox/widgets/inbox_task_tile.dart';
 import 'package:anchor_app/features/sharing/assign_task_sheet.dart';
@@ -43,7 +45,7 @@ class _ProjectPageState extends State<ProjectPage> {
       widget.store.projectById(widget.projectId)?.defaultView ??
       InboxProjectView.list;
 
-  final Set<InboxSection> _collapsed = <InboxSection>{};
+  final Set<String> _collapsed = <String>{};
   SharingStore? _sharing;
   bool _requested = false;
 
@@ -109,6 +111,53 @@ class _ProjectPageState extends State<ProjectPage> {
     widget.store.toggleProjectTaskDone(task.id);
   }
 
+  /// 看板列的加号：复用 C01 记录卡，提交后直接落到当前项目。
+  Future<void> _addTask() async {
+    final AppStrings s = AppStrings.of(context);
+    final CaptureResult? result = await CapturePage.show(
+      context,
+      projects: widget.store.projects,
+    );
+    if (result == null || !mounted) return;
+    final CaptureDraft draft = result.draft;
+    final DateTime? date = draft.date;
+    final TimeOfDay? time = draft.time;
+    final String? dueLabel = date == null && time == null
+        ? null
+        : <String>[
+            if (date != null) s.captureDateChip(date),
+            if (time != null) s.time(time),
+          ].join(' · ');
+    try {
+      await widget.store.addCaptured(
+        title: draft.title,
+        dueLabel: dueLabel,
+        priority: switch (draft.priority) {
+          1 => InboxPriority.p1,
+          2 => InboxPriority.p2,
+          _ => InboxPriority.p3,
+        },
+        projectId: widget.projectId,
+        scheduledOn: date,
+        scheduledTime: time,
+        repeatKind: result.repeat.kind.name,
+        repeatWeekdays: result.repeat.apiWeekdays,
+        repeatEnd: result.repeat.apiEnd,
+        repeatEndOn: result.repeat.apiEndOn,
+        repeatCount: result.repeat.apiCount,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(s.networkErrorTitle),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
@@ -143,11 +192,6 @@ class _ProjectPageState extends State<ProjectPage> {
                       label: s.projectAddMember,
                       onTap: _openMembers,
                     ),
-                    AnchorRoundIconButton(
-                      icon: Icons.more_horiz,
-                      label: s.projectMore,
-                      onTap: () {},
-                    ),
                   ],
                 ),
               ),
@@ -157,6 +201,8 @@ class _ProjectPageState extends State<ProjectPage> {
                   project: project,
                   strings: s,
                   members: _sharing?.membershipFor(widget.projectId)?.members,
+                  showFallbackAvatars:
+                      !widget.store.attached && project.isShared,
                   onMembersTap: _openMembers,
                 ),
               ),
@@ -179,8 +225,8 @@ class _ProjectPageState extends State<ProjectPage> {
                     onTaskTap: (InboxTask task) => _openAssign(project, task),
                     onToggleTask: (InboxTask task) =>
                         _toggleTask(project, task),
-                    onToggleSection: (InboxSection section) => setState(() {
-                      if (!_collapsed.remove(section)) _collapsed.add(section);
+                    onToggleSection: (String key) => setState(() {
+                      if (!_collapsed.remove(key)) _collapsed.add(key);
                     }),
                   ),
                   InboxProjectView.board => _BoardView(
@@ -188,6 +234,7 @@ class _ProjectPageState extends State<ProjectPage> {
                     projectId: project.id,
                     strings: s,
                     onTaskTap: (InboxTask task) => _openAssign(project, task),
+                    onAddTask: _addTask,
                   ),
                   InboxProjectView.timeline => _TimelineView(
                     store: widget.store,
@@ -213,12 +260,14 @@ class _Header extends StatelessWidget {
     required this.project,
     required this.strings,
     required this.onMembersTap,
+    required this.showFallbackAvatars,
     this.members,
   });
 
   final InboxProject project;
   final AppStrings strings;
   final List<SharingMemberData>? members;
+  final bool showFallbackAvatars;
   final VoidCallback onMembersTap;
 
   @override
@@ -258,12 +307,14 @@ class _Header extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    project.dueKey == null
-                        ? '${project.members}'
-                        : strings.projectMeta(
-                            project.members,
-                            strings.inboxDue(project.dueKey!),
-                          ),
+                    project.isShared
+                        ? (project.dueKey == null
+                              ? strings.projectMemberCount(project.members)
+                              : strings.projectMeta(
+                                  project.members,
+                                  strings.inboxDue(project.dueKey!),
+                                ))
+                        : strings.projectJustMe,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.labelSmall.copyWith(
@@ -277,6 +328,7 @@ class _Header extends StatelessWidget {
             _AvatarStack(
               members: members,
               fallbackCount: project.members,
+              showFallback: showFallbackAvatars,
               onTap: onMembersTap,
             ),
           ],
@@ -302,16 +354,19 @@ class _Header extends StatelessWidget {
 }
 
 /// 成员头像：设计稿是照片，仓库里没有这些人的头像资源，用首字母圆代替，
-/// 颜色取 accent 语义色，深色下自动提亮。有真实成员时按真实名单画。
+/// 颜色取 accent 语义色，深色下自动提亮。有真实成员时按真实名单画；
+/// 接入真实数据后未加载 / 只有自己的项目不再用 J·M·R 占位。
 class _AvatarStack extends StatelessWidget {
   const _AvatarStack({
     required this.members,
     required this.fallbackCount,
+    required this.showFallback,
     required this.onTap,
   });
 
   final List<SharingMemberData>? members;
   final int fallbackCount;
+  final bool showFallback;
   final VoidCallback onTap;
 
   static const List<String> _initials = <String>['J', 'M', 'R'];
@@ -324,14 +379,17 @@ class _AvatarStack extends StatelessWidget {
       c.accentOrange,
       c.accentSky,
     ];
-    final List<String> labels = members == null
-        ? _initials.take(fallbackCount.clamp(0, 3)).toList()
-        : <String>[
+    final List<String> labels = members != null
+        ? <String>[
             for (final SharingMemberData member in members!.take(3))
               member.displayName.isEmpty
                   ? '?'
                   : member.displayName.characters.first.toUpperCase(),
-          ];
+          ]
+        : showFallback
+        ? _initials.take(fallbackCount.clamp(0, 3)).toList()
+        : const <String>[];
+    if (labels.isEmpty) return const SizedBox.shrink();
     return GestureDetector(
       key: const Key('project_avatars'),
       onTap: onTap,
@@ -466,10 +524,10 @@ class _ListView extends StatelessWidget {
   final InboxStore store;
   final String projectId;
   final AppStrings strings;
-  final Set<InboxSection> collapsed;
+  final Set<String> collapsed;
   final ValueChanged<InboxTask> onTaskTap;
   final ValueChanged<InboxTask> onToggleTask;
-  final ValueChanged<InboxSection> onToggleSection;
+  final ValueChanged<String> onToggleSection;
 
   @override
   Widget build(BuildContext context) {
@@ -477,21 +535,33 @@ class _ListView extends StatelessWidget {
     final Map<InboxSection, List<InboxTask>> grouped = store.tasksBySection(
       projectId,
     );
-    final List<InboxSection> sections = grouped.keys.toList();
+    final List<InboxTask> ungrouped = <InboxTask>[
+      for (final InboxTask t in store.projectTasks(projectId))
+        if (t.section == null) t,
+    ];
+    final List<(String, String, List<InboxTask>)> groups =
+        <(String, String, List<InboxTask>)>[
+          if (ungrouped.isNotEmpty)
+            ('general', strings.projectTasksSection, ungrouped),
+          for (final InboxSection section in InboxSection.values)
+            if (grouped[section]?.isNotEmpty ?? false)
+              (section.name, section.label, grouped[section]!),
+        ];
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       children: <Widget>[
-        for (final InboxSection section in sections) ...<Widget>[
+        for (final (String key, String label, List<InboxTask> tasks)
+            in groups) ...<Widget>[
           GestureDetector(
-            onTap: () => onToggleSection(section),
+            onTap: () => onToggleSection(key),
             behavior: HitTestBehavior.opaque,
             child: SizedBox(
               height: 20,
               child: Row(
                 children: <Widget>[
                   Icon(
-                    collapsed.contains(section)
+                    collapsed.contains(key)
                         ? Icons.chevron_right
                         : Icons.keyboard_arrow_down,
                     size: 16,
@@ -499,14 +569,14 @@ class _ListView extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    section.label,
+                    label,
                     style: AppTextStyles.bodyMediumMedium.copyWith(
                       color: c.textPrimary,
                     ),
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    '${grouped[section]!.length}',
+                    '${tasks.length}',
                     style: AppTextStyles.numberXSmall.copyWith(
                       color: c.textTertiary,
                     ),
@@ -516,8 +586,8 @@ class _ListView extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          if (!collapsed.contains(section))
-            for (final InboxTask task in grouped[section]!)
+          if (!collapsed.contains(key))
+            for (final InboxTask task in tasks)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: InboxTaskTile(
@@ -541,12 +611,14 @@ class _BoardView extends StatelessWidget {
     required this.projectId,
     required this.strings,
     required this.onTaskTap,
+    required this.onAddTask,
   });
 
   final InboxStore store;
   final String projectId;
   final AppStrings strings;
   final ValueChanged<InboxTask> onTaskTap;
+  final VoidCallback onAddTask;
 
   @override
   Widget build(BuildContext context) {
@@ -572,6 +644,7 @@ class _BoardView extends StatelessWidget {
           tasks: todo,
           strings: strings,
           onTaskTap: onTaskTap,
+          onAddTask: onAddTask,
         ),
         const SizedBox(width: 12),
         _BoardColumn(
@@ -579,6 +652,7 @@ class _BoardView extends StatelessWidget {
           tasks: doing,
           strings: strings,
           onTaskTap: onTaskTap,
+          onAddTask: onAddTask,
         ),
       ],
     );
@@ -591,12 +665,14 @@ class _BoardColumn extends StatelessWidget {
     required this.tasks,
     required this.strings,
     required this.onTaskTap,
+    required this.onAddTask,
   });
 
   final String title;
   final List<InboxTask> tasks;
   final AppStrings strings;
   final ValueChanged<InboxTask> onTaskTap;
+  final VoidCallback onAddTask;
 
   @override
   Widget build(BuildContext context) {
@@ -633,7 +709,20 @@ class _BoardColumn extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  Icon(Icons.add, size: 18, color: c.textTertiary),
+                  Semantics(
+                    button: true,
+                    label: strings.addTaskLabel,
+                    child: GestureDetector(
+                      key: Key('board_add_${title.hashCode}'),
+                      onTap: onAddTask,
+                      behavior: HitTestBehavior.opaque,
+                      child: Icon(
+                        Icons.add,
+                        size: 18,
+                        color: c.textTertiary,
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -671,6 +760,16 @@ class _BoardCard extends StatelessWidget {
     return key == null ? null : strings.memberName(key);
   }
 
+  String _dueLabel() {
+    final DateTime? date = task.scheduledOn;
+    if (date != null) {
+      final String day = strings.captureDateChip(date);
+      final TimeOfDay? time = task.scheduledTime;
+      return time == null ? day : '$day · ${strings.time(time)}';
+    }
+    return task.dueKey == null ? '' : strings.inboxDue(task.dueKey!);
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppSemanticColors c = AppSemanticColors.of(context);
@@ -687,21 +786,26 @@ class _BoardCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: c.bgSubtle,
-                borderRadius: BorderRadius.circular(AppRadius.full),
-              ),
-              child: Text(
-                (task.section ?? InboxSection.brief).label,
-                style: AppTextStyles.labelSmall.copyWith(
-                  color: c.textPrimary,
-                  fontWeight: FontWeight.w600,
+            if (task.section != null) ...<Widget>[
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: c.bgSubtle,
+                  borderRadius: BorderRadius.circular(AppRadius.full),
+                ),
+                child: Text(
+                  task.section!.label,
+                  style: AppTextStyles.labelSmall.copyWith(
+                    color: c.textPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 10),
+              const SizedBox(height: 10),
+            ],
             Text(
               strings.inboxTaskTitle(task.titleKey),
               maxLines: 2,
@@ -720,7 +824,7 @@ class _BoardCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 Text(
-                  task.dueKey == null ? '' : strings.inboxDue(task.dueKey!),
+                  _dueLabel(),
                   style: AppTextStyles.labelSmall.copyWith(
                     color: c.textSecondary,
                   ),
@@ -772,49 +876,80 @@ class _TimelineView extends StatelessWidget {
       for (final InboxTask t in store.projectTasks(projectId))
         if (!t.done) t,
     ];
-    // 按日期 key 分组，保持设计稿里的时间顺序（today → nov17 → nov21）。
-    const List<String> order = <String>[
-      'today',
-      'tomorrow',
-      'fri',
-      'nov10',
-      'nov17',
-      'nov18',
-      'nov19',
-      'nov20',
-      'nov21',
-    ];
-    final Map<String, List<InboxTask>> byDate = <String, List<InboxTask>>{};
-    for (final InboxTask t in open) {
-      final String key = t.dueKey ?? 'someday';
-      byDate.putIfAbsent(key, () => <InboxTask>[]).add(t);
+    final bool realDates = open.any(
+      (InboxTask task) => task.scheduledOn != null,
+    );
+    final List<(String, List<InboxTask>)> columns;
+
+    if (realDates) {
+      final Map<DateTime, List<InboxTask>> byDate =
+          <DateTime, List<InboxTask>>{};
+      final List<InboxTask> someday = <InboxTask>[];
+      for (final InboxTask task in open) {
+        final DateTime? date = task.scheduledOn;
+        if (date == null) {
+          someday.add(task);
+          continue;
+        }
+        final DateTime day = DateTime(date.year, date.month, date.day);
+        byDate.putIfAbsent(day, () => <InboxTask>[]).add(task);
+      }
+      final List<DateTime> days = byDate.keys.toList()..sort();
+      for (final DateTime day in days) {
+        byDate[day]!.sort(
+          (InboxTask a, InboxTask b) => (a.scheduledTime?.hour ?? 0)
+              .compareTo(b.scheduledTime?.hour ?? 0),
+        );
+      }
+      columns = <(String, List<InboxTask>)>[
+        for (final DateTime day in days)
+          (strings.captureDateChip(day), byDate[day]!),
+        if (someday.isNotEmpty) (strings.inboxSomeday, someday),
+      ];
+    } else {
+      // 未接入真实日期时保留设计稿里的相对日期顺序。
+      const List<String> order = <String>[
+        'today',
+        'tomorrow',
+        'fri',
+        'nov10',
+        'nov17',
+        'nov18',
+        'nov19',
+        'nov20',
+        'nov21',
+      ];
+      final Map<String, List<InboxTask>> byDate = <String, List<InboxTask>>{};
+      for (final InboxTask t in open) {
+        final String key = t.dueKey ?? 'someday';
+        byDate.putIfAbsent(key, () => <InboxTask>[]).add(t);
+      }
+      columns = <(String, List<InboxTask>)>[
+        for (final String key in order)
+          if (byDate.containsKey(key)) (strings.inboxDue(key), byDate[key]!),
+        if (byDate.containsKey('someday'))
+          (strings.inboxSomeday, byDate['someday']!),
+      ];
     }
-    final List<String> dates = <String>[
-      for (final String key in order)
-        if (byDate.containsKey(key)) key,
-      if (byDate.containsKey('someday')) 'someday',
-    ];
 
     return ListView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       children: <Widget>[
-        for (final String date in dates) ...<Widget>[
+        for (final (String label, List<InboxTask> tasks) in columns) ...[
           SizedBox(
             width: 220,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 Text(
-                  date == 'someday'
-                      ? strings.inboxSomeday
-                      : strings.inboxDue(date),
+                  label,
                   style: AppTextStyles.labelSmall.copyWith(
                     color: c.textTertiary,
                   ),
                 ),
                 const SizedBox(height: 10),
-                for (final InboxTask task in byDate[date]!)
+                for (final InboxTask task in tasks)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: _BoardCard(

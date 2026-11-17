@@ -116,4 +116,109 @@ void main() {
     expect(planned.map((LocalReminder item) => item.id).toSet().length, 50);
     expect(localReminderId('task-7'), localReminderId('task-7'));
   });
+
+  test('习惯提醒按每天设置的时刻排未来 7 天', () {
+    final List<LocalReminder> planned = planHabitReminders(
+      <LocalHabit>[
+        LocalHabit(
+          id: 'h1',
+          name: 'Morning run',
+          reminderTime: '10:00:00',
+          cadence: 'every_day',
+        ),
+      ],
+      now: now,
+      enabled: true,
+      quietHours: false,
+      body: 'habit body',
+    );
+
+    expect(planned.length, 7);
+    expect(planned.first.when, DateTime(2026, 11, 17, 10));
+    expect(planned.last.when, DateTime(2026, 11, 23, 10));
+    expect(planned.first.habitId, 'h1');
+    expect(planned.first.payload, 'habit:h1');
+    expect(planned.first.body, 'habit body');
+  });
+
+  test('工作日习惯跳过周末，今天已打卡则从明天开始', () {
+    final List<LocalReminder> planned = planHabitReminders(
+      <LocalHabit>[
+        LocalHabit(
+          id: 'h2',
+          name: 'Stretch',
+          reminderTime: '10:00:00',
+          cadence: 'weekdays',
+          done: true,
+        ),
+      ],
+      now: DateTime(2026, 11, 20, 9),
+      enabled: true,
+      quietHours: false,
+      body: 'habit body',
+    );
+
+    expect(
+      planned.map((LocalReminder item) => item.when).toList(),
+      <DateTime>[
+        DateTime(2026, 11, 23, 10),
+        DateTime(2026, 11, 24, 10),
+        DateTime(2026, 11, 25, 10),
+        DateTime(2026, 11, 26, 10),
+      ],
+    );
+  });
+
+  test('每周三次的习惯本周已完成两次，只再排一次', () {
+    final List<LocalReminder> planned = planHabitReminders(
+      <LocalHabit>[
+        LocalHabit(
+          id: 'h3',
+          name: 'Gym',
+          reminderTime: '10:00:00',
+          cadence: 'three_per_week',
+          doneDates: <DateTime>[
+            DateTime(2026, 11, 16),
+            DateTime(2026, 11, 17),
+          ],
+        ),
+      ],
+      now: now,
+      enabled: true,
+      quietHours: false,
+      body: 'habit body',
+    );
+
+    expect(
+      planned.map((LocalReminder item) => item.when).toList(),
+      <DateTime>[DateTime(2026, 11, 18, 10), DateTime(2026, 11, 23, 10)],
+    );
+  });
+
+  test('习惯提醒遵循开关与免打扰时段', () {
+    final LocalHabit late = LocalHabit(
+      id: 'h4',
+      name: 'Read',
+      reminderTime: '23:15:00',
+      cadence: 'every_day',
+    );
+    expect(
+      planHabitReminders(
+        <LocalHabit>[late],
+        now: now,
+        enabled: false,
+        quietHours: false,
+        body: 'habit body',
+      ),
+      isEmpty,
+    );
+    final List<LocalReminder> planned = planHabitReminders(
+      <LocalHabit>[late],
+      now: now,
+      enabled: true,
+      quietHours: true,
+      body: 'habit body',
+    );
+    expect(planned.first.when, DateTime(2026, 11, 18, 7));
+  });
 }

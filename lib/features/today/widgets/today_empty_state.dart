@@ -13,11 +13,15 @@ class TodayEmptyState extends StatelessWidget {
   const TodayEmptyState({
     super.key,
     required this.strings,
+    required this.date,
+    required this.greeting,
     required this.onAdd,
     this.onAvatar,
   });
 
   final AppStrings strings;
+  final String date;
+  final String greeting;
   final ValueChanged<String> onAdd;
   final VoidCallback? onAvatar;
 
@@ -31,8 +35,8 @@ class TodayEmptyState extends StatelessWidget {
       children: <Widget>[
         TodayHeader(
           strings: s,
-          date: s.firstRunDate,
-          greeting: s.firstRunGreeting,
+          date: date,
+          greeting: greeting,
           showNotificationDot: false,
           onAvatar: onAvatar,
         ),

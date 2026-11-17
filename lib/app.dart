@@ -153,12 +153,15 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
   /// App 退到后台 / 被杀死后，系统通知是唯一还能送达的通道。排期数据来自
   /// 服务端已经算好的 remind_at，这里只负责按免打扰和权限开关取舍。
   Future<void> _scheduleLocalReminders() async {
-    if (!_tasks.loaded) return;
     final bool enabled =
         widget.settings.taskReminders &&
         widget.auth.state == AuthSessionState.ready &&
         widget.auth.user != null &&
         widget.auth.profile?.taskRemindersEnabled != false;
+    final bool habitsEnabled =
+        widget.auth.state == AuthSessionState.ready &&
+        widget.auth.user != null &&
+        widget.auth.profile?.habitRemindersEnabled != false;
     final AppStrings strings = _strings();
     await _localNotifications.sync(
       tasks: _tasks.tasks,
@@ -166,6 +169,26 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
       quietHours: widget.settings.quietHours,
       now: DateTime.now(),
       body: (TaskData _) => strings.notifLocalReminderBody,
+      habits: <LocalHabit>[
+        for (final Habit habit in _habits.habits)
+          LocalHabit(
+            id: habit.id,
+            name: habit.nameKey,
+            reminderTime: habit.reminderTime,
+            cadence: switch (habit.cadence) {
+              HabitCadence.weekdays => 'weekdays',
+              HabitCadence.threePerWeek => 'three_per_week',
+              HabitCadence.everyDay => 'every_day',
+            },
+            done: habit.done,
+            doneDates: <DateTime>[
+              for (final HabitLog log in habit.logs)
+                if (log.done) log.date,
+            ],
+          ),
+      ],
+      habitRemindersEnabled: habitsEnabled,
+      habitBody: strings.notifLocalHabitBody,
     );
   }
 

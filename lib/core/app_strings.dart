@@ -387,18 +387,16 @@ class AppStrings {
       ? 'Anchor 待办 会围绕你的会议安排计划。只读，不会修改日程。'
       : 'Anchor 待办 plans around your meetings. Read-only, it never edits events.';
 
-  List<String> get calendarNames => const <String>[
-    'Google Calendar',
-    'Outlook',
-    'iCloud Calendar',
-  ];
+  List<String> get calendarNames => _zh
+      ? const <String>['手机日历', '邮箱日历', '订阅日历']
+      : const <String>['Phone calendar', 'Email calendar', 'Subscribed calendars'];
 
   List<String> get calendarSubtitles => _zh
-      ? const <String>['只读读取你的日程', '工作或个人', 'iPhone 上的日历']
+      ? const <String>['读取设备上的日程', '工作或个人', '从链接订阅的日历']
       : const <String>[
-          'Read your events (read-only)',
+          'Read events on this device',
           'Work or personal',
-          'Calendars on your iPhone',
+          'Calendars from links',
         ];
 
   String get connected => _zh ? '已连接' : 'Connected';
@@ -448,22 +446,22 @@ class AppStrings {
   // B03 早间简报在删掉次要按钮后只剩一个主按钮，文案由设计稿的
   // `Plan my day` 改为中性的 `Start my day`（本轮只登记文案，页面后续实现）。
 
-  String get todayDate => _zh ? '11 月 12 日，星期三' : 'Wednesday, Nov 12';
-  String get todayGreeting => _zh ? '早上好，Riley' : 'Good morning, Riley';
-
-  String todayGreetingFor(String name, int hour) {
+  String greetingByHour(int hour) {
     if (_zh) {
-      if (hour < 12) return '早上好，$name';
-      if (hour < 18) return '下午好，$name';
-      return '晚上好，$name';
+      if (hour < 12) return '早上好';
+      if (hour < 18) return '下午好';
+      return '晚上好';
     }
-    if (hour < 12) return 'Good morning, $name';
-    if (hour < 18) return 'Good afternoon, $name';
-    return 'Good evening, $name';
+    if (hour < 12) return 'Good morning';
+    if (hour < 18) return 'Good afternoon';
+    return 'Good evening';
   }
 
-  String get firstRunDate => _zh ? '11 月 10 日，星期一' : 'Monday, Nov 10';
-  String get firstRunGreeting => _zh ? '欢迎，Riley' : 'Welcome, Riley';
+  String todayGreetingFor(String name, int hour) {
+    final String greeting = greetingByHour(hour);
+    if (name.trim().isEmpty) return greeting;
+    return _zh ? '$greeting，$name' : '$greeting, $name';
+  }
 
   /// Ask 是 AI 入口的产品术语（同 `Top 3`），中文界面也保留英文，不做意译。
   String get askLabel => 'Ask';
@@ -551,6 +549,7 @@ class AppStrings {
       : '"$title" will be removed from today. This cannot be undone.';
   String get deleteConfirmPrimary => _zh ? '删除任务' : 'Delete task';
   String get cancelLabel => _zh ? '取消' : 'Cancel';
+  String get retryLabel => _zh ? '重试' : 'Try again';
 
   // ── B03 早间简报（node 2009:574） ──────────────────────────────────────────
 
@@ -654,12 +653,11 @@ class AppStrings {
   String get offlineDescription => _zh
       ? '改动会先保存在本机，重新连上后自动同步。'
       : 'Changes are saved here and sync when you reconnect.';
-  String get syncErrorTitle =>
-      _zh ? 'Google 日历同步失败' : 'Google Calendar did not sync';
-  String get syncErrorDescription => _zh
-      ? '登录已过期。重新连接前，下午 3 点之后的日程可能不是最新的。'
-      : 'Your sign-in expired. Events after 3 PM may be out of date until you reconnect.';
-  String get reconnectLabel => _zh ? '重新连接' : 'Reconnect';
+  String get networkErrorTitle =>
+      _zh ? '网络异常，请稍后重试' : 'Network error. Try again.';
+  String get networkErrorDescription => _zh
+      ? '没能连上服务器。检查网络后再试一次。'
+      : 'Could not reach the server. Check your connection and try again.';
   String get syncingLabel => _zh ? '正在同步你的一天' : 'Syncing your day';
 
   /// 开发预览入口的标题与条目，不属于设计稿内容。
@@ -668,14 +666,14 @@ class AppStrings {
       ? '长按底部「今天」打开 · 仅用于预览，不属于设计稿'
       : 'Long-press Today to open · Preview only, not in the design spec';
   List<String> get flowPreviewItems => _zh
-      ? const <String>['早间简报', '逾期重排', '全部完成', '晚间回顾', '离线', '同步失败', '加载中']
+      ? const <String>['早间简报', '逾期重排', '全部完成', '晚间回顾', '离线', '网络异常', '加载中']
       : const <String>[
           'Morning brief',
           'Overdue reschedule',
           'All done',
           'Evening review',
           'Offline',
-          'Sync error',
+          'Network error',
           'Loading',
         ];
 
@@ -776,7 +774,6 @@ class AppStrings {
   String get settingWorkHours => _zh ? '工作时间' : 'Work hours';
   String get settingAppearance => _zh ? '外观' : 'Appearance';
   String get settingNotifications => notificationsLabel;
-  String get settingIntegrations => _zh ? '集成' : 'Integrations';
 
   /// L02 最下面的退出登录：确认后清掉本地 token，回到 A01 → A02。
   String get signOutLabel => _zh ? '退出登录' : 'Log out';
@@ -797,12 +794,66 @@ class AppStrings {
   String get securityPhone => _zh ? '密保手机' : 'Recovery phone';
   String get securityPhoneSub =>
       _zh ? '用于登录验证与找回账号' : 'Used for verification and account recovery';
+  String get securityEmail => _zh ? '绑定邮箱' : 'Email';
+  String get securityEmailSub =>
+      _zh ? '用于登录验证与找回账号' : 'Used for verification and account recovery';
   String get securityPasswordSub =>
       _zh ? '用于邮箱 / 手机号密码登录' : 'Used for email / phone password sign-in';
   String get securityPhoneCurrent => _zh ? '当前绑定' : 'Current number';
+  String get securityEmailCurrent => _zh ? '当前绑定' : 'Current email';
+  String get securityChange => _zh ? '更换' : 'Change';
   String get securityPhoneNote => _zh
-      ? '密保手机来自当前账号绑定，暂不支持在 App 内直接更换。'
-      : 'Your recovery phone comes from this account. Changing it in the app is not available yet.';
+      ? '更换后旧号码立即失效，其他设备上的登录状态会被退出。'
+      : 'The old number stops working right away and other devices are signed out.';
+  String get securityEmailNote => _zh
+      ? '更换后旧邮箱立即失效，其他设备上的登录状态会被退出。'
+      : 'The old email stops working right away and other devices are signed out.';
+  String get securityContactNewPhone => _zh ? '新手机号' : 'New phone number';
+  String get securityContactNewEmail => _zh ? '新邮箱' : 'New email';
+  String get securityContactRequired =>
+      _zh ? '请输入新的绑定信息' : 'Enter the new contact';
+  String resendCountdown(int seconds) =>
+      _zh ? '$seconds 秒后重发' : 'Resend in ${seconds}s';
+  String get securityContactSave => _zh ? '保存' : 'Save';
+  String get securityContactUpdated => _zh ? '绑定已更新' : 'Updated';
+  String get securityDevices => _zh ? '登录设备' : 'Signed-in devices';
+  String get securityDevicesSub =>
+      _zh ? '查看并退出其他设备' : 'Review and sign out other devices';
+  String get securityDevicesEmpty =>
+      _zh ? '暂无其他登录设备' : 'No other signed-in devices';
+  String get securityCurrentDevice => _zh ? '本机' : 'This device';
+  String get securityUnknownDevice => _zh ? '未知设备' : 'Unknown device';
+  String get securityRevoke => _zh ? '退出' : 'Sign out';
+  String get securityRevokeOthers => _zh ? '退出其他设备' : 'Sign out other devices';
+  String get securityRevokeConfirmTitle =>
+      _zh ? '退出其他设备？' : 'Sign out other devices?';
+  String get securityRevokeConfirmDescription => _zh
+      ? '其他设备需要重新登录，本机保持登录。'
+      : 'Other devices will need to log in again. This device stays signed in.';
+  String get securityRevokeDone => _zh ? '已退出其他设备' : 'Other devices signed out';
+  String get securityExportData => _zh ? '导出我的数据' : 'Export my data';
+  String get securityExportDataSub =>
+      _zh ? '下载账号与任务数据 JSON' : 'Download account and task data as JSON';
+  String get securityExportFailed =>
+      _zh ? '导出失败，请稍后重试' : 'Export failed. Try again.';
+  String get securityDeleteSub =>
+      _zh ? '永久删除账号与全部数据' : 'Permanently delete the account and all data';
+  String get securityDeleteWarning => _zh
+      ? '账号、任务、习惯、专注记录与项目数据都会被永久删除，无法恢复。'
+      : 'Your account, tasks, habits, focus history and projects are permanently deleted.';
+  String get securityDeletePasswordLabel => _zh ? '输入登录密码确认' : 'Enter your password';
+  String get securityDeleteSendCode => _zh ? '发送验证码确认' : 'Send a code';
+  String get securityDeleteFailed =>
+      _zh ? '注销失败，请检查验证信息' : 'Could not delete the account. Check your credentials.';
+
+  String deviceLastSeen(DateTime at) {
+    final DateTime local = at.toLocal();
+    final String hh = local.hour.toString().padLeft(2, '0');
+    final String mm = local.minute.toString().padLeft(2, '0');
+    return _zh
+        ? '最近活跃 ${local.month}/${local.day} $hh:$mm'
+        : 'Last active ${local.month}/${local.day} $hh:$mm';
+  }
   String get personalName => _zh ? '昵称' : 'Name';
   String get personalEmail => _zh ? '邮箱' : 'Email';
   String get personalSignUp => _zh ? '注册时间' : 'Signed up';
@@ -812,7 +863,8 @@ class AppStrings {
   String get accountNotBound => _zh ? '未绑定' : 'Not linked';
 
   String signedUpDate(DateTime date) {
-    if (_zh) return '${date.year} 年 ${date.month} 月';
+    final DateTime local = date.toLocal();
+    if (_zh) return '${local.year} 年 ${local.month} 月';
     const List<String> months = <String>[
       'January',
       'February',
@@ -827,7 +879,7 @@ class AppStrings {
       'November',
       'December',
     ];
-    return '${months[date.month - 1]} ${date.year}';
+    return '${months[local.month - 1]} ${local.year}';
   }
 
   /// 注销账号：不可恢复的破坏性操作，和退出登录分开放在安全中心。
@@ -835,8 +887,8 @@ class AppStrings {
   String get deleteAccountConfirmTitle =>
       _zh ? '确定注销账号？' : 'Delete your account?';
   String get deleteAccountConfirmDescription => _zh
-      ? '注销后账号数据将无法恢复。当前版本只清除本机的登录状态。'
-      : 'This can\'t be undone. This version only clears the local session.';
+      ? '账号与全部数据将被永久删除，无法恢复。'
+      : 'Your account and all data will be permanently deleted. This can\'t be undone.';
   String get deleteAccountPrimary => _zh ? '注销账号' : 'Delete';
 
   // ── 关于与支持 ─────────────────────────────────────────────────────────────
@@ -887,6 +939,15 @@ class AppStrings {
     return '${digits.substring(0, 3)}****${digits.substring(digits.length - 4)}';
   }
 
+  /// ri***@gmail.com：邮箱页同样不显示完整地址。
+  String maskEmail(String email) {
+    final int at = email.indexOf('@');
+    if (at <= 0) return email;
+    final String head = email.substring(0, at);
+    final String visible = head.length <= 2 ? head.substring(0, 1) : head.substring(0, 2);
+    return '$visible***${email.substring(at)}';
+  }
+
   /// L02 的「语言」行 + 底部抽屉（iOS 风格：第一项是自动跟随系统）。
   String get settingLanguage => _zh ? '语言' : 'Language';
   String get languageAuto => _zh ? '自动' : 'Auto';
@@ -897,7 +958,6 @@ class AppStrings {
 
   /// L02 的 Appearance 右侧当前值（System / Light / Dark）。
   String themeValueLabel(String key) => optionLabel(key);
-  String integrationCount(int n) => _zh ? '$n 项已开启' : '$n on';
   String get workHoursStartTitle => _zh ? '开始时间' : 'Work hours · Start';
   String get workHoursEndTitle => _zh ? '结束时间' : 'Work hours · End';
 
@@ -918,6 +978,12 @@ class AppStrings {
   String get notifTaskReminders => _zh ? '任务提醒' : 'Task reminders';
   String get notifTaskRemindersSub =>
       _zh ? '默认提前 10 分钟' : '10 min before by default';
+  String get notifHabitReminders => _zh ? '习惯提醒' : 'Habit reminders';
+  String get notifHabitRemindersSub =>
+      _zh ? '按每个习惯设定的时间提醒' : 'At each habit’s scheduled time';
+  String get notifProjectActivity => _zh ? '项目动态' : 'Project activity';
+  String get notifProjectActivitySub =>
+      _zh ? '邀请、指派与成员变动' : 'Invites, assignments and membership';
   String notifMorningBriefSub(TimeOfDay value) =>
       _zh ? '工作日 ${time(value)}' : '${time(value)} on weekdays';
   String get notifMentions => _zh ? '提及我' : 'Mentions';
@@ -926,29 +992,10 @@ class AppStrings {
   String get notifQuietHours => _zh ? '免打扰时段' : 'Quiet hours';
   String get notifQuietHoursRange => _zh ? '22:00 - 7:00' : '10 PM - 7 AM';
   String get notifLocalReminderBody => _zh ? '该做这件事了' : 'Time for this task';
+  String get notifLocalHabitBody => _zh ? '该打卡了' : 'Time to check in';
   String get notifPermissionDenied => _zh
       ? '通知权限未开启，请到系统设置里允许 Anchor 待办发送通知'
       : 'Notifications are off. Allow them in system settings to get reminders.';
-
-  // ── L05 Integrations（只做 UI，不接 OAuth / 日历） ──────────────────────────
-  String get integrationsTitle => settingIntegrations;
-  String get integrationsCalendars => _zh ? '日历' : 'CALENDARS';
-  String get integrationsWork => _zh ? '工作' : 'WORK';
-  String get integrationGoogle => 'Google Calendar';
-  String get integrationGoogleAccount => 'riley.carter@gmail.com';
-  String get integrationOutlook => 'Outlook';
-  String get integrationOutlookSub => _zh ? '工作日历' : 'Work calendar';
-  String get integrationSlack => 'Slack';
-  String get integrationSlackSub =>
-      _zh ? '把消息变成任务' : 'Turn messages into tasks';
-  String get integrationNotion => 'Notion';
-  String get integrationNotionSub => _zh ? '把页面链接到任务' : 'Link pages to tasks';
-  String get integrationZoom => 'Zoom';
-  String get integrationZoomSub => _zh ? '从日程加入会议' : 'Join calls from events';
-  String get integrationLinear => 'Linear';
-  String get integrationLinearSub =>
-      _zh ? '同步分配给我的 issue' : 'Sync assigned issues';
-  String get integrationOn => _zh ? '已开启' : 'On';
 
   // ── L06 Anchor Pro paywall（只做 UI，不接支付） ─────────────────────────────
   String get paywallRestore => _zh ? '恢复购买' : 'Restore';
@@ -961,7 +1008,7 @@ class AppStrings {
       ? const <List<String>>[
           <String>['不限次 AI 规划', '安排我的一天、重新平衡、清空大脑'],
           <String>['专注统计与音效', '深度工作记录与 6 种环境音'],
-          <String>['全部日历', 'Google、Outlook 与 iCloud'],
+          <String>['全部日历', '手机、邮箱与订阅日历'],
           <String>['主题与应用图标', '按你的喜好来'],
         ]
       : const <List<String>>[
@@ -970,7 +1017,7 @@ class AppStrings {
             'Focus stats and sounds',
             'Deep work history and 6 soundscapes',
           ],
-          <String>['All your calendars', 'Google, Outlook and iCloud'],
+          <String>['All your calendars', 'Device, email and subscribed'],
           <String>['Themes and app icons', 'Make it yours'],
         ];
   String get paywallBestValue => _zh ? '超值 · 省 33%' : 'BEST VALUE · SAVE 33%';
@@ -1135,11 +1182,18 @@ class AppStrings {
   String get browsePriorityOne => _zh ? '优先级 1' : 'Priority 1';
   String get browseAssigned => _zh ? '分配给我' : 'Assigned to me';
   String get browseProjects => _zh ? '项目' : 'Projects';
+  String get browseNoProjects => _zh
+      ? '还没有项目，点右上角 + 新建一个。'
+      : 'No projects yet. Tap + to create one.';
   String get browseEdit => _zh ? '编辑' : 'Edit';
 
   // D04 / D05 项目页
   String projectMeta(int members, String due) =>
       _zh ? '截止 $due · $members 名成员' : 'Due $due · $members members';
+  String projectMemberCount(int members) =>
+      _zh ? '$members 名成员' : '$members members';
+  String get projectJustMe => _zh ? '只有你' : 'Just you';
+  String get projectTasksSection => _zh ? '任务' : 'Tasks';
   String get projectViewList => _zh ? '列表' : 'List';
   String get projectViewBoard => _zh ? '看板' : 'Board';
   String get projectViewTimeline => _zh ? '时间线' : 'Timeline';
@@ -1677,6 +1731,7 @@ class AppStrings {
   String notificationsReminderCount(int n) => _zh ? '提醒 $n' : 'Reminders $n';
   String notificationsMentions(int n) => _zh ? '提到我 $n' : 'Mentions $n';
   String get notificationsAssigned => _zh ? '分配' : 'Assigned';
+  String notificationsProjects(int n) => _zh ? '项目 $n' : 'Projects $n';
   String get notificationsToday => _zh ? '今天' : 'Today';
   String get notificationsEarlier => _zh ? '更早' : 'Earlier';
   String get notificationsEmptyTitle => _zh ? '没有新通知' : 'Nothing new';
@@ -1707,6 +1762,7 @@ class AppStrings {
 
   String notificationTitle(String key) => switch (key) {
     'task_reminder_title' => _zh ? '任务提醒' : 'Task reminder',
+    'habit_reminder_title' => _zh ? '习惯提醒' : 'Habit reminder',
     'mention_title' => _zh ? 'Jonah 提到了你' : 'Jonah mentioned you',
     'assign_title' =>
       _zh ? 'Maya 给你分配了主视觉图方案' : 'Maya assigned you Hero image options',
@@ -1969,13 +2025,6 @@ class AppStrings {
   String calendarProject(String key) => switch (key) {
     'studio' => _zh ? '工作室' : 'Studio',
     'launch' => _zh ? 'Q4 发布' : 'Q4 Launch',
-    _ => key,
-  };
-
-  /// 日程来源（E04 顶部的胶囊）。
-  String calendarSource(String key) => switch (key) {
-    'google_work' => _zh ? 'Google 日历 · 工作' : 'Google Calendar · Work',
-    'outlook_work' => _zh ? 'Outlook · 工作' : 'Outlook · Work',
     _ => key,
   };
 
@@ -2436,7 +2485,7 @@ class AppStrings {
     'planning_wed' => _zh ? '正在规划周三' : 'Planning Wednesday',
     'about_seconds' => _zh ? '大约 5 秒' : 'About 5 seconds',
     'step_calendar' =>
-      _zh ? '读取了 Google 日历里的 2 个会议' : 'Read 2 meetings from Google Calendar',
+      _zh ? '读取了日历里的 2 个会议' : 'Read 2 meetings from your calendar',
     'step_tasks' =>
       _zh ? '检查了 9 个任务及截止日期' : 'Checked 9 tasks and their due dates',
     'step_focus' => _zh ? '正在寻找最佳专注时段' : 'Finding your best focus window',
@@ -2625,7 +2674,7 @@ class AppStrings {
     'q4_suggest_legal' => _zh ? '列出待法务确认的问题' : 'List open questions for legal',
     'q4_file_docs' => _zh ? 'Q4 发布简报' : 'Q4 launch brief',
     'q4_file_docs_meta' =>
-      _zh ? 'Google Docs · 2 小时前编辑' : 'Google Docs · Edited 2h ago',
+      _zh ? 'Word 文档 · 2 小时前编辑' : 'Word document · Edited 2h ago',
     'q4_file_pdf' => _zh ? '品牌规范 2025.pdf' : 'Brand guidelines 2025.pdf',
     'q4_file_pdf_meta' => '4.2 MB',
     'q4_event_priority' => _zh ? 'Riley 把优先级设为 P1' : 'Riley set priority to P1',

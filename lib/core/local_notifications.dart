@@ -12,16 +12,46 @@ class LocalReminder {
   const LocalReminder({
     required this.id,
     required this.when,
-    required this.taskId,
     required this.title,
     required this.body,
+    this.taskId,
+    this.habitId,
   });
 
   final int id;
   final DateTime when;
-  final String taskId;
+  final String? taskId;
+  final String? habitId;
   final String title;
   final String body;
+
+  /// 点通知时用来定位对象：任务直接是 id，习惯带 `habit:` 前缀。
+  String get payload => habitId == null ? (taskId ?? '') : 'habit:$habitId';
+}
+
+/// 习惯提醒的最小输入：周几提醒、本周已打卡的日期由调用方从习惯数据里取。
+class LocalHabit {
+  const LocalHabit({
+    required this.id,
+    required this.name,
+    required this.reminderTime,
+    required this.cadence,
+    this.done = false,
+    this.doneDates = const <DateTime>[],
+  });
+
+  final String id;
+  final String name;
+
+  /// `HH:mm:ss`；没设提醒时为 null。
+  final String? reminderTime;
+
+  /// `every_day` / `weekdays` / `three_per_week`，与后端一致。
+  final String cadence;
+  final bool done;
+
+  /// 最近已完成打卡的本地日期（用于跳过今天和 three_per_week 的周计数）。
+  final List<DateTime> doneDates;
 }
 
 /// iOS 待处理通知上限 64，留点余量只排最近 50 条。
@@ -59,6 +89,7 @@ List<LocalReminder> planLocalReminders(
   required bool enabled,
   required bool quietHours,
   required String Function(TaskData task) body,
+  int limit = localReminderLimit,
 }) {
   if (!enabled) return const <LocalReminder>[];
   final DateTime localNow = now.toLocal();
@@ -83,9 +114,97 @@ List<LocalReminder> planLocalReminders(
     );
   }
   planned.sort((LocalReminder a, LocalReminder b) => a.when.compareTo(b.when));
-  if (planned.length <= localReminderLimit) return planned;
-  return planned.sublist(0, localReminderLimit);
+  if (planned.length <= limit) return planned;
+  return planned.sublist(0, limit);
 }
+
+/// 习惯提醒：未来 7 天逐日排期。
+///
+/// 与后端 `process_due_habit_reminders` 同语义：工作日习惯跳过周末；
+/// 今天已打卡就跳过；three_per_week 在本周完成 / 已排满 3 次后不再提醒。
+List<LocalReminder> planHabitReminders(
+  Iterable<LocalHabit> habits, {
+  required DateTime now,
+  required bool enabled,
+  required bool quietHours,
+  required String body,
+  int limit = localReminderLimit,
+}) {
+  if (!enabled) return const <LocalReminder>[];
+  final DateTime localNow = now.toLocal();
+  final DateTime today = DateTime(localNow.year, localNow.month, localNow.day);
+  final List<LocalReminder> planned = <LocalReminder>[];
+
+  for (final LocalHabit habit in habits) {
+    final DateTime? atTime = _parseReminderTime(habit.reminderTime);
+    if (atTime == null) continue;
+    final Set<DateTime> doneDates = <DateTime>{
+      for (final DateTime date in habit.doneDates)
+        DateTime(date.year, date.month, date.day),
+    };
+    final Map<DateTime, int> weekCounts = <DateTime, int>{};
+    for (final DateTime date in doneDates) {
+      final DateTime week = _weekStart(date);
+      weekCounts[week] = (weekCounts[week] ?? 0) + 1;
+    }
+
+    for (int offset = 0; offset < 7; offset++) {
+      final DateTime day = today.add(Duration(days: offset));
+      if (habit.cadence == 'weekdays' && day.weekday >= DateTime.saturday) {
+        continue;
+      }
+      if (habit.done && offset == 0) continue;
+      if (doneDates.contains(day)) continue;
+      if (habit.cadence == 'three_per_week' &&
+          (weekCounts[_weekStart(day)] ?? 0) >= 3) {
+        continue;
+      }
+      final DateTime when = DateTime(
+        day.year,
+        day.month,
+        day.day,
+        atTime.hour,
+        atTime.minute,
+      );
+      if (!when.isAfter(localNow)) continue;
+      if (habit.cadence == 'three_per_week') {
+        final DateTime week = _weekStart(day);
+        weekCounts[week] = (weekCounts[week] ?? 0) + 1;
+      }
+      final String dateKey =
+          '${day.year}-${day.month.toString().padLeft(2, '0')}-'
+          '${day.day.toString().padLeft(2, '0')}';
+      planned.add(
+        LocalReminder(
+          id: localReminderId('habit:${habit.id}:$dateKey'),
+          when: quietHours ? quietAdjusted(when) : when,
+          habitId: habit.id,
+          title: habit.name,
+          body: body,
+        ),
+      );
+    }
+  }
+
+  planned.sort((LocalReminder a, LocalReminder b) => a.when.compareTo(b.when));
+  if (planned.length <= limit) return planned;
+  return planned.sublist(0, limit);
+}
+
+DateTime? _parseReminderTime(String? raw) {
+  if (raw == null || raw.isEmpty) return null;
+  final List<String> parts = raw.split(':');
+  if (parts.length < 2) return null;
+  final int? hour = int.tryParse(parts[0]);
+  final int? minute = int.tryParse(parts[1]);
+  if (hour == null || minute == null) return null;
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+  return DateTime(2000, 1, 1, hour, minute);
+}
+
+DateTime _weekStart(DateTime date) =>
+    DateTime(date.year, date.month, date.day)
+        .subtract(Duration(days: date.weekday - DateTime.monday));
 
 /// 本地系统通知：App 退到后台时把接下来的提醒排进系统，回到前台再撤销，
 /// 与 WebSocket 的前台推送不重复。排期时刻全部来自服务端的 remind_at。
@@ -143,19 +262,33 @@ class LocalNotificationService {
     required bool quietHours,
     required DateTime now,
     required String Function(TaskData task) body,
+    List<LocalHabit> habits = const <LocalHabit>[],
+    bool habitRemindersEnabled = false,
+    String habitBody = '',
   }) async {
     await initialize();
     if (!_ready) return;
     try {
       await _plugin.cancelAll();
-      final List<LocalReminder> planned = planLocalReminders(
-        tasks,
-        now: now,
-        enabled: enabled,
-        quietHours: quietHours,
-        body: body,
-      );
-      for (final LocalReminder reminder in planned) {
+      final List<LocalReminder> planned = <LocalReminder>[
+        ...planLocalReminders(
+          tasks,
+          now: now,
+          enabled: enabled,
+          quietHours: quietHours,
+          body: body,
+          limit: localReminderLimit,
+        ),
+        ...planHabitReminders(
+          habits,
+          now: now,
+          enabled: habitRemindersEnabled,
+          quietHours: quietHours,
+          body: habitBody,
+          limit: localReminderLimit,
+        ),
+      ]..sort((LocalReminder a, LocalReminder b) => a.when.compareTo(b.when));
+      for (final LocalReminder reminder in planned.take(localReminderLimit)) {
         await _schedule(reminder);
       }
     } catch (error) {
@@ -173,7 +306,7 @@ class LocalNotificationService {
         scheduledDate: tz.TZDateTime.from(reminder.when, tz.local),
         title: reminder.title,
         body: reminder.body,
-        payload: reminder.taskId,
+        payload: reminder.payload,
         notificationDetails: const NotificationDetails(
           android: AndroidNotificationDetails(
             'task_reminders',

@@ -17,10 +17,9 @@ import 'package:anchor_app/widgets/anchor_dialog.dart';
 /// 流程：统计卡 → 对应筛选（本版只做视觉，数据接上后再跳）；
 ///       项目行 → D04 项目页；加号 → D06 新建项目；Edit → 行尾出现删除。
 class BrowsePage extends StatefulWidget {
-  const BrowsePage({super.key, required this.store, this.stats});
+  const BrowsePage({super.key, required this.store});
 
   final InboxStore store;
-  final InboxBrowseStats? stats;
 
   @override
   State<BrowsePage> createState() => _BrowsePageState();
@@ -28,8 +27,6 @@ class BrowsePage extends StatefulWidget {
 
 class _BrowsePageState extends State<BrowsePage> {
   bool _editing = false;
-
-  late final InboxBrowseStats _stats = widget.stats ?? const InboxBrowseStats();
 
   void _openProject(InboxProject project) => Navigator.of(context).push<void>(
     MaterialPageRoute<void>(
@@ -70,6 +67,7 @@ class _BrowsePageState extends State<BrowsePage> {
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
     final AppSemanticColors c = AppSemanticColors.of(context);
+    final InboxBrowseStats stats = widget.store.browseStats;
 
     final double systemTop = MediaQuery.viewPaddingOf(context).top;
     final double top = systemTop > 0 ? systemTop + 8 : 70;
@@ -121,7 +119,7 @@ class _BrowsePageState extends State<BrowsePage> {
                   child: _StatCard(
                     icon: Icons.wb_sunny_outlined,
                     label: s.browseToday,
-                    value: _stats.today,
+                    value: stats.today,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -129,7 +127,7 @@ class _BrowsePageState extends State<BrowsePage> {
                   child: _StatCard(
                     icon: Icons.calendar_today_outlined,
                     label: s.browseUpcoming,
-                    value: _stats.upcoming,
+                    value: stats.upcoming,
                   ),
                 ),
               ],
@@ -141,7 +139,7 @@ class _BrowsePageState extends State<BrowsePage> {
                   child: _StatCard(
                     icon: Icons.flag_outlined,
                     label: s.browsePriorityOne,
-                    value: _stats.priorityOne,
+                    value: stats.priorityOne,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -149,7 +147,7 @@ class _BrowsePageState extends State<BrowsePage> {
                   child: _StatCard(
                     icon: Icons.person_outline,
                     label: s.browseAssigned,
-                    value: _stats.assigned,
+                    value: stats.assigned,
                   ),
                 ),
               ],
@@ -167,21 +165,22 @@ class _BrowsePageState extends State<BrowsePage> {
                       ),
                     ),
                   ),
-                  Semantics(
-                    button: true,
-                    label: s.browseEdit,
-                    child: GestureDetector(
-                      key: const Key('browse_edit'),
-                      onTap: () => setState(() => _editing = !_editing),
-                      behavior: HitTestBehavior.opaque,
-                      child: Text(
-                        _editing ? s.done : s.browseEdit,
-                        style: AppTextStyles.labelSmall.copyWith(
-                          color: c.textPrimary,
+                  if (widget.store.projects.isNotEmpty)
+                    Semantics(
+                      button: true,
+                      label: s.browseEdit,
+                      child: GestureDetector(
+                        key: const Key('browse_edit'),
+                        onTap: () => setState(() => _editing = !_editing),
+                        behavior: HitTestBehavior.opaque,
+                        child: Text(
+                          _editing ? s.done : s.browseEdit,
+                          style: AppTextStyles.labelSmall.copyWith(
+                            color: c.textPrimary,
+                          ),
                         ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -193,20 +192,36 @@ class _BrowsePageState extends State<BrowsePage> {
                 border: Border.all(color: c.borderSubtle),
               ),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Column(
-                children: <Widget>[
-                  for (int i = 0; i < widget.store.projects.length; i++) ...[
-                    if (i > 0) Divider(height: 1, color: c.borderSubtle),
-                    _ProjectRow(
-                      project: widget.store.projects[i],
-                      strings: s,
-                      editing: _editing,
-                      onTap: () => _openProject(widget.store.projects[i]),
-                      onDelete: () => _deleteProject(widget.store.projects[i]),
+              child: widget.store.projects.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 28),
+                      child: Text(
+                        s.browseNoProjects,
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.bodySmallRegular.copyWith(
+                          color: c.textSecondary,
+                        ),
+                      ),
+                    )
+                  : Column(
+                      children: <Widget>[
+                        for (int i = 0;
+                            i < widget.store.projects.length;
+                            i++) ...[
+                          if (i > 0)
+                            Divider(height: 1, color: c.borderSubtle),
+                          _ProjectRow(
+                            project: widget.store.projects[i],
+                            strings: s,
+                            editing: _editing,
+                            onTap: () =>
+                                _openProject(widget.store.projects[i]),
+                            onDelete: () =>
+                                _deleteProject(widget.store.projects[i]),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
-                ],
-              ),
             ),
           ],
         ),

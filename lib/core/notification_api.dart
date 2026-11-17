@@ -15,6 +15,7 @@ class NotificationData {
     required this.scheduledFor,
     required this.createdAt,
     this.taskId,
+    this.data = const <String, dynamic>{},
     this.readAt,
   });
 
@@ -23,11 +24,18 @@ class NotificationData {
   final String title;
   final String body;
   final String? taskId;
+
+  /// 服务端附带的跳转上下文：`habit_id` / `project_id` 等。
+  final Map<String, dynamic> data;
   final DateTime scheduledFor;
   final DateTime? readAt;
   final DateTime createdAt;
 
   bool get unread => readAt == null;
+
+  String? get habitId => data['habit_id'] as String?;
+
+  String? get projectId => data['project_id'] as String?;
 
   factory NotificationData.fromJson(Map<String, dynamic> json) =>
       NotificationData(
@@ -36,6 +44,9 @@ class NotificationData {
         title: json['title'] as String? ?? '',
         body: json['body'] as String? ?? '',
         taskId: json['task_id'] as String?,
+        data: json['data'] is Map<String, dynamic>
+            ? json['data'] as Map<String, dynamic>
+            : const <String, dynamic>{},
         scheduledFor:
             DateTime.tryParse(json['scheduled_for'] as String? ?? '') ??
             DateTime.now(),

@@ -95,12 +95,12 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         );
-      case 5: // M02 Sync error：同一套对话框，非破坏性
+      case 5: // M02 网络异常：同一套对话框，非破坏性
         await AnchorDialog.show(
           context,
-          title: s.syncErrorTitle,
-          description: s.syncErrorDescription,
-          primaryLabel: s.reconnectLabel,
+          title: s.networkErrorTitle,
+          description: s.networkErrorDescription,
+          primaryLabel: s.retryLabel,
           secondaryLabel: s.overdueNotNow,
           icon: Icons.sync_problem,
         );
@@ -139,7 +139,7 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(s.syncErrorTitle),
+          content: Text(s.networkErrorTitle),
           duration: const Duration(seconds: 2),
           behavior: SnackBarBehavior.floating,
         ),

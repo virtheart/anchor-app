@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
+import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
 import 'package:anchor_app/core/notification_permission.dart';
@@ -11,26 +12,19 @@ import 'package:anchor_app/features/profile/widgets/settings_kit.dart';
 ///
 /// 七颗开关的默认值逐项照稿：Task reminders / Morning brief / Mentions /
 /// Assigned to me / Quiet hours 为开，Evening review / Comments 为关。
-/// Task reminders 是真实闭环：开启时先申请系统通知权限，再同步到服务端
-/// （调度器据此生成通知）与 AppSettings（决定本地系统通知是否排期）。
+/// Task reminders 同时写 AppSettings（本地系统通知排期）与服务端；
+/// Habit reminders / Project activity 是服务端偏好，直接读 profile 回显。
 class NotificationsPage extends StatelessWidget {
   const NotificationsPage({super.key});
 
-  Future<void> _toggleTaskReminders(
+  Future<bool> _ensurePermission(
     BuildContext context,
-    AppSettings settings,
-    AppStrings s,
-    bool value,
-  ) async {
-    final AuthRepository? auth = AuthScope.maybeOf(context);
-    if (!value) {
-      settings.setTaskReminders(false);
-      await _pushServerChoice(context, auth, false, s);
-      return;
-    }
-
+    AppStrings s, {
+    required bool requesting,
+  }) async {
+    if (!requesting) return true;
     final bool granted = await const NotificationPermission().request();
-    if (!context.mounted) return;
+    if (!context.mounted) return false;
     if (!granted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -38,28 +32,56 @@ class NotificationsPage extends StatelessWidget {
           behavior: SnackBarBehavior.floating,
         ),
       );
-      return;
     }
-    settings.setTaskReminders(true);
-    await _pushServerChoice(context, auth, true, s);
+    return granted;
   }
 
-  /// 本地切换先落 UI；服务端写失败只提示，不回滚本地开关 —— 下次进入
-  /// L04 用户还能再试，服务端也有独立的开关状态。
-  Future<void> _pushServerChoice(
+  Future<void> _toggleTaskReminders(
     BuildContext context,
-    AuthRepository? auth,
-    bool enabled,
+    AppSettings settings,
     AppStrings s,
+    bool value,
   ) async {
+    if (!await _ensurePermission(context, s, requesting: value)) return;
+    if (!context.mounted) return;
+    settings.setTaskReminders(value);
+    await _pushPreference(
+      context,
+      s,
+      (AuthRepository auth) =>
+          auth.setNotificationPreferences(taskRemindersEnabled: value),
+    );
+  }
+
+  Future<void> _toggleHabitReminders(
+    BuildContext context,
+    AppStrings s,
+    bool value,
+  ) async {
+    if (!await _ensurePermission(context, s, requesting: value)) return;
+    if (!context.mounted) return;
+    await _pushPreference(
+      context,
+      s,
+      (AuthRepository auth) =>
+          auth.setNotificationPreferences(habitRemindersEnabled: value),
+    );
+  }
+
+  Future<void> _pushPreference(
+    BuildContext context,
+    AppStrings s,
+    Future<void> Function(AuthRepository auth) call,
+  ) async {
+    final AuthRepository? auth = AuthScope.maybeOf(context);
     if (auth == null || auth.user == null) return;
     try {
-      await auth.setTaskRemindersEnabled(enabled);
-    } catch (_) {
+      await call(auth);
+    } on ApiException {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(s.syncErrorTitle),
+          content: Text(s.networkErrorTitle),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -70,6 +92,7 @@ class NotificationsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
     final AppSettings settings = AppSettingsScope.of(context);
+    final AppProfile? profile = AuthScope.maybeOf(context)?.profile;
 
     return SettingsPageScaffold(
       title: s.settingNotifications,
@@ -87,6 +110,18 @@ class NotificationsPage extends StatelessWidget {
                 value: settings.taskReminders,
                 onChanged: (bool value) =>
                     _toggleTaskReminders(context, settings, s, value),
+              ),
+            ),
+            SettingsRow(
+              icon: Icons.repeat_outlined,
+              title: s.notifHabitReminders,
+              subtitle: s.notifHabitRemindersSub,
+              height: 62,
+              trailing: AnchorSwitch(
+                label: s.notifHabitReminders,
+                value: profile?.habitRemindersEnabled ?? true,
+                onChanged: (bool value) =>
+                    _toggleHabitReminders(context, s, value),
               ),
             ),
             SettingsRow(
@@ -133,6 +168,23 @@ class NotificationsPage extends StatelessWidget {
                 label: s.notifAssignedToMe,
                 value: settings.assignedToMe,
                 onChanged: settings.setAssignedToMe,
+              ),
+            ),
+            SettingsRow(
+              icon: Icons.groups_outlined,
+              title: s.notifProjectActivity,
+              subtitle: s.notifProjectActivitySub,
+              height: 62,
+              trailing: AnchorSwitch(
+                label: s.notifProjectActivity,
+                value: profile?.projectActivityEnabled ?? true,
+                onChanged: (bool value) => _pushPreference(
+                  context,
+                  s,
+                  (AuthRepository auth) => auth.setNotificationPreferences(
+                    projectActivityEnabled: value,
+                  ),
+                ),
               ),
             ),
             SettingsRow(

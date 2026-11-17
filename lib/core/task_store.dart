@@ -40,6 +40,7 @@ class TaskStore extends ChangeNotifier {
   bool get loading => _loading;
   bool get loaded => _loaded;
   String? get error => _error;
+  String? get userId => _userId;
 
   List<TaskData> get openTasks =>
       tasks.where((TaskData task) => !task.done).toList(growable: false);

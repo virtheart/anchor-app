@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:anchor_app/core/account_api.dart';
 import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
@@ -58,8 +59,8 @@ import 'package:anchor_app/features/login/login_page.dart';
 import 'package:anchor_app/features/profile/about_page.dart';
 import 'package:anchor_app/features/profile/appearance_page.dart';
 import 'package:anchor_app/features/profile/change_password_page.dart';
+import 'package:anchor_app/features/profile/delete_account_page.dart';
 import 'package:anchor_app/features/profile/feedback_page.dart';
-import 'package:anchor_app/features/profile/integrations_page.dart';
 import 'package:anchor_app/features/profile/legal_page.dart';
 import 'package:anchor_app/features/profile/manage_plan_page.dart';
 import 'package:anchor_app/features/profile/notifications_page.dart';
@@ -69,7 +70,9 @@ import 'package:anchor_app/features/profile/pro_paywall_page.dart';
 import 'package:anchor_app/features/profile/pro_welcome_page.dart';
 import 'package:anchor_app/features/profile/profile_page.dart';
 import 'package:anchor_app/features/profile/security_center_page.dart';
+import 'package:anchor_app/features/profile/security_contact_page.dart';
 import 'package:anchor_app/features/profile/security_phone_page.dart';
+import 'package:anchor_app/features/profile/security_sessions_page.dart';
 import 'package:anchor_app/features/profile/settings_page.dart';
 import 'package:anchor_app/features/profile/widgets/settings_kit.dart';
 import 'package:anchor_app/features/setup/setup_page.dart';
@@ -220,12 +223,14 @@ Future<void> _advance(WidgetTester tester, int frames) async {
 
 Future<AuthRepository> _auth({
   _FakeAuthApi? api,
+  _FakeAccountApi? accountApi,
   Map<String, Object> initial = const <String, Object>{},
 }) async {
   SharedPreferences.setMockInitialValues(initial);
   return AuthRepository(
     await SharedPreferences.getInstance(),
     api: api ?? _FakeAuthApi(),
+    accountApi: accountApi ?? _FakeAccountApi(),
   );
 }
 
@@ -319,7 +324,9 @@ class _FakeAuthApi implements AuthApi {
   @override
   Future<MeData> updateNotificationSettings(
     String accessToken, {
-    required bool taskRemindersEnabled,
+    bool? taskRemindersEnabled,
+    bool? habitRemindersEnabled,
+    bool? projectActivityEnabled,
   }) async => meData;
 
   @override
@@ -366,6 +373,105 @@ class _FakeAuthApi implements AuthApi {
 
   @override
   Future<void> logout(String accessToken) async => logoutCalls++;
+}
+
+/// 测试用账号 API：会话列表可控，换绑验证码固定 999999。
+class _FakeAccountApi implements AccountApi {
+  _FakeAccountApi({List<AccountSession>? sessions})
+    : sessionsList =
+          sessions ??
+          <AccountSession>[
+            AccountSession(
+              id: 's-current',
+              deviceName: 'iPhone 15',
+              createdAt: DateTime.utc(2026, 11, 1),
+              lastSeenAt: DateTime.utc(2026, 11, 17, 8, 30),
+              current: true,
+            ),
+            AccountSession(
+              id: 's-old',
+              deviceName: 'Pixel 9',
+              createdAt: DateTime.utc(2026, 10, 2),
+              lastSeenAt: DateTime.utc(2026, 11, 15, 21),
+              current: false,
+            ),
+          ];
+
+  final List<AccountSession> sessionsList;
+  String? contactTarget;
+  String? contactCode;
+  String? deletedWithPassword;
+  String? deletedWithCode;
+  ContactChannel? deletedWithChannel;
+  bool deleted = false;
+
+  @override
+  Future<List<AccountSession>> sessions(String accessToken) async =>
+      List<AccountSession>.of(sessionsList);
+
+  @override
+  Future<void> revokeSession(String accessToken, String sessionId) async {
+    sessionsList.removeWhere((AccountSession item) => item.id == sessionId);
+  }
+
+  @override
+  Future<void> revokeOtherSessions(String accessToken) async {
+    sessionsList.removeWhere((AccountSession item) => !item.current);
+  }
+
+  @override
+  Future<CodeDelivery> sendContactCode(
+    String accessToken, {
+    required ContactChannel channel,
+    required String target,
+  }) async {
+    contactTarget = target;
+    return CodeDelivery(channel: channel.wire, target: target, retryAfter: 60);
+  }
+
+  @override
+  Future<MeData> updateContact(
+    String accessToken, {
+    required ContactChannel channel,
+    required String target,
+    required String code,
+  }) async {
+    contactCode = code;
+    if (code != '999999') {
+      throw const ApiException(statusCode: 400, detail: 'Invalid code');
+    }
+    return MeData(
+      user: AppUser(
+        id: 'user-1',
+        email: channel == ContactChannel.email ? target : null,
+        phone: channel == ContactChannel.phone ? target : null,
+        displayName: 'Riley Carter',
+        createdAt: DateTime.utc(2026, 3, 8),
+      ),
+      hasPassword: false,
+      profile: null,
+      onboardingCompleted: true,
+    );
+  }
+
+  @override
+  Future<void> deleteAccount(
+    String accessToken, {
+    String? password,
+    ContactChannel? channel,
+    String? code,
+  }) async {
+    deletedWithPassword = password;
+    deletedWithCode = code;
+    deletedWithChannel = channel;
+    deleted = true;
+  }
+
+  @override
+  Future<AccountExport> exportData(String accessToken) async => AccountExport(
+    filename: 'anchor-export.json',
+    bytes: '{"tasks":[]}'.codeUnits,
+  );
 }
 
 Future<void> _signIn(AuthRepository auth) => auth.loginWithPassword(
@@ -1731,7 +1837,7 @@ void main() {
     await tester.tap(find.text('Calendar'));
     await tester.pumpAndSettle();
     expect(find.text('Step 4 of 5'), findsOneWidget);
-    expect(find.text('Google Calendar'), findsOneWidget);
+    expect(find.text('Phone calendar'), findsOneWidget);
 
     await tester.tap(find.text('Reminders'));
     await tester.pumpAndSettle();
@@ -2149,11 +2255,22 @@ void main() {
   });
 
   testWidgets('B06 空态：无任务时显示，与星期无关，没有进度胶囊', (WidgetTester tester) async {
+    final int hour = DateTime.now().hour;
+    final String greeting = hour < 12
+        ? 'Good morning'
+        : hour < 18
+        ? 'Good afternoon'
+        : 'Good evening';
     await _pumpDesign(tester, const TodayPage(initialTasks: <TodayTask>[]));
 
     expect(find.byType(TodayEmptyState), findsOneWidget);
-    expect(find.text('Welcome, Riley'), findsOneWidget);
-    expect(find.text('Monday, Nov 10'), findsOneWidget);
+    expect(find.text(greeting), findsOneWidget);
+    expect(
+      find.textContaining('${DateTime.now().year}'),
+      findsWidgets,
+      reason: '空态使用真实日期，不再显示占位的 11 月 10 日',
+    );
+    expect(find.text('Welcome, Riley'), findsNothing);
     expect(find.text('A clear page to start'), findsOneWidget);
     expect(find.text('Your first task'), findsOneWidget);
     expect(find.text('Plan the week'), findsOneWidget);
@@ -2557,7 +2674,7 @@ void main() {
     );
   });
 
-  testWidgets('M02 Sync error：同一套对话框，非破坏性主按钮用 bgPrimary', (
+  testWidgets('M02 Network error：同一套对话框，非破坏性主按钮用 bgPrimary', (
     WidgetTester tester,
   ) async {
     await _pumpDesign(tester, const HomePage());
@@ -2568,9 +2685,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(AnchorDialog), findsOneWidget);
-    expect(find.text('Google Calendar did not sync'), findsOneWidget);
-    expect(find.textContaining('Your sign-in expired'), findsOneWidget);
-    expect(find.text('Reconnect'), findsOneWidget);
+    expect(find.text('Network error. Try again.'), findsOneWidget);
+    expect(find.textContaining('Could not reach the server'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
     expect(find.text('Not now'), findsOneWidget);
 
     final GestureDetector primary = tester.widget<GestureDetector>(
@@ -2671,7 +2788,6 @@ void main() {
     final Map<Key, Type> rows = <Key, Type>{
       SettingsPage.appearanceRowKey: AppearancePage,
       SettingsPage.notificationsRowKey: NotificationsPage,
-      SettingsPage.integrationsRowKey: IntegrationsPage,
     };
     for (final MapEntry<Key, Type> entry in rows.entries) {
       await tester.tap(find.byKey(entry.key));
@@ -2831,7 +2947,6 @@ void main() {
       '9 AM - 6 PM',
       'APP',
       'System',
-      '3 on',
     ]) {
       expect(find.text(text), findsOneWidget, reason: '缺少 L02 文案：$text');
     }
@@ -3037,21 +3152,198 @@ void main() {
     expect(find.text('Set'), findsOneWidget);
   });
 
-  // 密保手机来自账号绑定，App 内只读。
-  testWidgets('密保手机只读展示当前账号号码', (tester) async {
+  // 密保手机来自账号绑定，支持验证码换绑。
+  testWidgets('密保手机展示当前绑定并可换绑', (tester) async {
     final AuthRepository auth = await _auth();
     await _signIn(auth);
     await _pumpDesign(tester, const SecurityPhonePage(), auth: auth);
 
     expect(find.text('138****8000'), findsOneWidget);
     expect(find.byKey(SecurityPhonePage.currentRowKey), findsOneWidget);
-    expect(find.text('Change number'), findsNothing);
+    expect(find.text('New phone number'), findsOneWidget);
+    expect(find.byKey(SecurityContactPage.sendCodeKey), findsOneWidget);
     expect(
       find.text(
-        'Your recovery phone comes from this account. Changing it in the app is not available yet.',
+        'The old number stops working right away and other devices are signed out.',
       ),
       findsOneWidget,
     );
+  });
+
+  // 登录设备：当前设备打标，其他设备可逐个退出，也可以一次全退。
+  testWidgets('登录设备列出会话并支持退出', (tester) async {
+    final _FakeAccountApi account = _FakeAccountApi(
+      sessions: <AccountSession>[
+        AccountSession(
+          id: 's-current',
+          deviceName: 'iPhone 15',
+          createdAt: DateTime.utc(2026, 11, 1),
+          lastSeenAt: DateTime.utc(2026, 11, 17, 8, 30),
+          current: true,
+        ),
+        AccountSession(
+          id: 's-old',
+          deviceName: 'Pixel 9',
+          createdAt: DateTime.utc(2026, 10, 2),
+          lastSeenAt: DateTime.utc(2026, 11, 15, 21),
+          current: false,
+        ),
+        AccountSession(
+          id: 's-tablet',
+          deviceName: 'iPad Air',
+          createdAt: DateTime.utc(2026, 9, 12),
+          lastSeenAt: DateTime.utc(2026, 11, 16, 7),
+          current: false,
+        ),
+      ],
+    );
+    final AuthRepository auth = await _auth(accountApi: account);
+    await _signIn(auth);
+    await _pumpDesign(
+      tester,
+      Scaffold(body: const SecurityCenterPage()),
+      settings: AppSettings(),
+      auth: auth,
+    );
+
+    await tester.tap(find.byKey(SecurityCenterPage.devicesRowKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(SecuritySessionsPage), findsOneWidget);
+    expect(find.text('iPhone 15'), findsOneWidget);
+    expect(find.text('Pixel 9'), findsOneWidget);
+    expect(find.text('iPad Air'), findsOneWidget);
+    expect(find.text('This device'), findsOneWidget);
+    final DateTime seen = DateTime.utc(2026, 11, 17, 8, 30).toLocal();
+    expect(
+      find.text(
+        'Last active ${seen.month}/${seen.day} '
+        '${seen.hour.toString().padLeft(2, '0')}:'
+        '${seen.minute.toString().padLeft(2, '0')}',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(SecuritySessionsPage.revokeOthersKey), findsOneWidget);
+
+    await tester.tap(find.byKey(SecuritySessionsPage.revokeKey('s-old')));
+    await tester.pumpAndSettle();
+    expect(find.text('Pixel 9'), findsNothing);
+    expect(account.sessionsList.length, 2);
+
+    await tester.tap(find.byKey(SecuritySessionsPage.revokeOthersKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(AnchorDialog.dialogKey), findsOneWidget);
+    await tester.tap(find.byKey(AnchorDialog.primaryKey));
+    await tester.pumpAndSettle();
+
+    expect(find.text('iPad Air'), findsNothing);
+    expect(find.text('iPhone 15'), findsOneWidget);
+    expect(account.sessionsList.length, 1);
+    expect(find.byKey(SecuritySessionsPage.revokeOthersKey), findsNothing);
+  });
+
+  // 换绑邮箱：先给新地址发验证码，再提交换绑，账号资料随之刷新。
+  testWidgets('换绑邮箱走验证码并刷新账号资料', (tester) async {
+    final _FakeAccountApi account = _FakeAccountApi();
+    final AuthRepository auth = await _auth(accountApi: account);
+    await _signIn(auth);
+    await _pumpDesign(
+      tester,
+      Scaffold(body: const SecurityCenterPage()),
+      settings: AppSettings(),
+      auth: auth,
+    );
+
+    await tester.tap(find.byKey(SecurityCenterPage.securityEmailRowKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(SecurityContactPage), findsOneWidget);
+    expect(find.byKey(SecurityContactPage.currentRowKey), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(SecurityContactPage.targetInputKey),
+      'new@example.com',
+    );
+    await tester.tap(find.byKey(SecurityContactPage.sendCodeKey));
+    await tester.pumpAndSettle();
+    expect(account.contactTarget, 'new@example.com');
+
+    await tester.enterText(
+      find.byKey(SecurityContactPage.codeInputKey),
+      '999999',
+    );
+    await tester.tap(find.byKey(SecurityContactPage.submitKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SecurityCenterPage), findsOneWidget);
+    expect(auth.email, 'new@example.com');
+    expect(account.contactCode, '999999');
+  });
+
+  // 有密码的账号注销必须再输一次密码，成功后回到 Splash。
+  testWidgets('注销账号需要密码并清空本机会话', (tester) async {
+    final _FakeAccountApi account = _FakeAccountApi();
+    final _FakeAuthApi api = _FakeAuthApi(hasPassword: true);
+    final AuthRepository auth = await _auth(api: api, accountApi: account);
+    await _signIn(auth);
+    await _pumpDesign(
+      tester,
+      const SecurityCenterPage(),
+      settings: AppSettings(),
+      auth: auth,
+    );
+
+    await tester.tap(find.byKey(SecurityCenterPage.deleteRowKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(DeleteAccountPage), findsOneWidget);
+    expect(find.byKey(DeleteAccountPage.passwordInputKey), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(DeleteAccountPage.passwordInputKey),
+      'secret1',
+    );
+    await tester.tap(find.byKey(DeleteAccountPage.submitKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(AnchorDialog.dialogKey), findsOneWidget);
+    await tester.tap(find.byKey(AnchorDialog.primaryKey));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(account.deleted, isTrue);
+    expect(account.deletedWithPassword, 'secret1');
+    expect(auth.isSignedIn, isFalse);
+    expect(find.byType(SplashPage), findsOneWidget);
+  });
+
+  // 没有密码的账号改用绑定手机收验证码，注销请求带上渠道与验证码。
+  testWidgets('无密码账号注销走验证码', (tester) async {
+    final _FakeAccountApi account = _FakeAccountApi();
+    final _FakeAuthApi api = _FakeAuthApi(hasPassword: false);
+    final AuthRepository auth = await _auth(api: api, accountApi: account);
+    await _signIn(auth);
+    await _pumpDesign(
+      tester,
+      Scaffold(body: const SecurityCenterPage()),
+      settings: AppSettings(),
+      auth: auth,
+    );
+
+    await tester.tap(find.byKey(SecurityCenterPage.deleteRowKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(DeleteAccountPage.passwordInputKey), findsNothing);
+    expect(find.text('138****8000'), findsOneWidget);
+
+    await tester.tap(find.byKey(DeleteAccountPage.sendCodeKey));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(DeleteAccountPage.codeInputKey), '999999');
+    await tester.tap(find.byKey(DeleteAccountPage.submitKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(AnchorDialog.primaryKey));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(account.deleted, isTrue);
+    expect(account.deletedWithChannel, ContactChannel.phone);
+    expect(account.deletedWithCode, '999999');
+    expect(auth.isSignedIn, isFalse);
   });
 
   // 关于与支持：隐私设置开关写回 AppSettings，关于页与两份合规文档都能打开。
@@ -3181,49 +3473,20 @@ void main() {
     expect(find.text('Draft Q4 launch brief'), findsOneWidget);
   });
 
-  testWidgets('L04 七颗开关默认值照稿，点击写回设置', (tester) async {
+  testWidgets('L04 九颗开关默认值照稿，点击写回设置', (tester) async {
     final AppSettings settings = AppSettings();
     await _pumpDesign(tester, const NotificationsPage(), settings: settings);
 
-    expect(find.byType(AnchorSwitch), findsNWidgets(7));
+    expect(find.byType(AnchorSwitch), findsNWidgets(9));
     expect(settings.taskReminders, isTrue);
     expect(settings.eveningReview, isFalse);
     expect(settings.comments, isFalse);
     expect(settings.quietHours, isTrue);
 
-    // 第三颗 = Evening review。
-    await tester.tap(find.byType(AnchorSwitch).at(2));
+    // 第四颗 = Evening review（任务 / 习惯 / 简报之后）。
+    await tester.tap(find.byType(AnchorSwitch).at(3));
     await tester.pumpAndSettle();
     expect(settings.eveningReview, isTrue);
-  });
-
-  testWidgets('L05 只做 UI：3 个 On / 3 个 Connect，连接数联动 L02', (tester) async {
-    final AppSettings settings = AppSettings();
-    await _pumpDesign(tester, const IntegrationsPage(), settings: settings);
-
-    for (final String text in const <String>[
-      'CALENDARS',
-      'Google Calendar',
-      'Outlook',
-      'WORK',
-      'Slack',
-      'Notion',
-      'Zoom',
-      'Linear',
-    ]) {
-      expect(find.text(text), findsOneWidget, reason: '缺少 L05 文案：$text');
-    }
-    expect(find.text('On'), findsNWidgets(3));
-    expect(find.text('Connect'), findsNWidgets(3));
-    expect(settings.connectedCount, 3);
-
-    await tester.tap(find.text('Connect').first);
-    await tester.pumpAndSettle();
-    expect(settings.connectedCount, 4);
-    expect(find.text('On'), findsNWidgets(4));
-
-    await _pumpDesign(tester, const SettingsPage(), settings: settings);
-    expect(find.text('4 on'), findsOneWidget);
   });
 
   testWidgets('L06 paywall 规格齐全、年付月付可切，且无 Docket', (tester) async {
@@ -3337,7 +3600,6 @@ void main() {
       const SettingsPage(),
       const AppearancePage(),
       const NotificationsPage(),
-      const IntegrationsPage(),
       const ProPaywallPage(),
       const ProWelcomePage(),
       const ManagePlanPage(),

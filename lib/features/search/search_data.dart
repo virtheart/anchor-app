@@ -45,10 +45,10 @@ class SearchResults {
   bool get isEmpty => total == 0;
 }
 
-/// 通知种类决定图标与筛选归属（Mentions / Assigned）。
-enum NotificationKind { mention, assignment, brief, reminder, streak }
+/// 通知种类决定图标与筛选归属（Reminders / Assigned / Projects）。
+enum NotificationKind { mention, assignment, brief, reminder, habit, project, streak }
 
-enum NotificationFilter { all, reminders, mentions, assigned }
+enum NotificationFilter { all, reminders, mentions, assigned, projects }
 
 class AppNotification {
   const AppNotification({
@@ -63,6 +63,8 @@ class AppNotification {
     required this.group,
     this.unread = false,
     this.taskId,
+    this.habitId,
+    this.projectId,
   });
 
   final String id;
@@ -84,8 +86,10 @@ class AppNotification {
   final String group;
   final bool unread;
 
-  /// 点通知跳到哪条任务（暂只用于高亮，未接跳转时忽略）。
+  /// 点通知跳到哪条任务 / 习惯（项目通知只标记已读）。
   final String? taskId;
+  final String? habitId;
+  final String? projectId;
 
   String displayTitle(AppStrings s) => title?.isNotEmpty == true
       ? title!
@@ -114,6 +118,8 @@ class AppNotification {
     group: group,
     unread: unread ?? this.unread,
     taskId: taskId,
+    habitId: habitId,
+    projectId: projectId,
   );
 
   factory AppNotification.fromServer(NotificationData data, DateTime now) {
@@ -122,24 +128,35 @@ class AppNotification {
         created.year == now.year &&
         created.month == now.month &&
         created.day == now.day;
-    // 服务端提醒标题是固定中文，按 App 当前语言在本地重译；正文是任务标题。
-    final bool reminder = data.kind == 'task_reminder';
+    // 服务端提醒标题是固定中文，按 App 当前语言在本地重译；正文是任务 / 习惯名。
+    final String? titleKey = switch (data.kind) {
+      'task_reminder' => 'task_reminder_title',
+      'habit_reminder' => 'habit_reminder_title',
+      _ => null,
+    };
     return AppNotification(
       id: data.id,
       kind: switch (data.kind) {
         'mention' => NotificationKind.mention,
-        'assignment' => NotificationKind.assignment,
+        'task_assigned' || 'assignment' => NotificationKind.assignment,
         'brief' => NotificationKind.brief,
+        'habit_reminder' => NotificationKind.habit,
+        'project_invitation' ||
+        'invitation_accepted' ||
+        'invitation_declined' ||
+        'member_removed' => NotificationKind.project,
         'streak' => NotificationKind.streak,
         _ => NotificationKind.reminder,
       },
-      titleKey: reminder ? 'task_reminder_title' : null,
-      title: reminder ? null : data.title,
+      titleKey: titleKey,
+      title: titleKey == null ? data.title : null,
       body: data.body,
       createdAt: created,
       group: isToday ? 'today' : 'earlier',
       unread: data.unread,
       taskId: data.taskId,
+      habitId: data.habitId,
+      projectId: data.projectId,
     );
   }
 }
@@ -191,7 +208,11 @@ class NotificationsStore extends ChangeNotifier {
     NotificationFilter.all => _items.length,
     NotificationFilter.reminders =>
       _items
-          .where((AppNotification n) => n.kind == NotificationKind.reminder)
+          .where(
+            (AppNotification n) =>
+                n.kind == NotificationKind.reminder ||
+                n.kind == NotificationKind.habit,
+          )
           .length,
     NotificationFilter.mentions =>
       _items
@@ -200,6 +221,10 @@ class NotificationsStore extends ChangeNotifier {
     NotificationFilter.assigned =>
       _items
           .where((AppNotification n) => n.kind == NotificationKind.assignment)
+          .length,
+    NotificationFilter.projects =>
+      _items
+          .where((AppNotification n) => n.kind == NotificationKind.project)
           .length,
   };
 
@@ -216,9 +241,12 @@ class NotificationsStore extends ChangeNotifier {
   static bool _matches(AppNotification n, NotificationFilter filter) =>
       switch (filter) {
         NotificationFilter.all => true,
-        NotificationFilter.reminders => n.kind == NotificationKind.reminder,
+        NotificationFilter.reminders =>
+          n.kind == NotificationKind.reminder ||
+              n.kind == NotificationKind.habit,
         NotificationFilter.mentions => n.kind == NotificationKind.mention,
         NotificationFilter.assigned => n.kind == NotificationKind.assignment,
+        NotificationFilter.projects => n.kind == NotificationKind.project,
       };
 
   void setFilter(NotificationFilter filter) {

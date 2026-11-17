@@ -24,8 +24,8 @@ const Map<String, List<double>> appTimeZoneOffsets = <String, List<double>>{
 ///
 /// 设计稿 L02/L03/L04 里的每一颗开关、每一个「当前值」都要跨页面一致：
 /// L03 切主题要让整个 MaterialApp 立刻换亮度；L03 关掉「显示已完成任务」
-/// 要让 B01 Today 真的少显示几张卡；L02 的 Integrations 数量要等于 L05 的
-/// On 个数；L01 的 Pro 横幅要随试用状态在 Try free / Manage plan 之间切换。
+/// 要让 B01 Today 真的少显示几张卡；L01 的 Pro 横幅要随试用状态在
+/// Try free / Manage plan 之间切换。
 /// 这些状态因此统一放在 [AppSettings]，不散落在各页 State 里。
 ///
 /// 没有引入新的状态管理框架：[AppSettings] 是 ChangeNotifier，通过
@@ -76,8 +76,7 @@ class AppSettings extends ChangeNotifier {
   bool _comments = false;
   bool _quietHours = true;
 
-  // ── L05 集成 / L06–L08 Pro 状态（纯 UI 状态，没有接后端） ───────────────────
-  Set<String> _integrations = <String>{'google', 'slack', 'notion'};
+  // ── L06–L08 Pro 状态（纯 UI 状态，没有接后端） ─────────────────────────────
   bool _proTrial = false;
   bool _annualPlan = true;
 
@@ -117,9 +116,6 @@ class AppSettings extends ChangeNotifier {
   bool get comments => _comments;
   bool get quietHours => _quietHours;
 
-  Set<String> get integrations => Set<String>.unmodifiable(_integrations);
-  bool isConnected(String key) => _integrations.contains(key);
-  int get connectedCount => _integrations.length;
   bool get proTrial => _proTrial;
   bool get annualPlan => _annualPlan;
 
@@ -161,17 +157,6 @@ class AppSettings extends ChangeNotifier {
   void setAssignedToMe(bool value) => _update(() => _assignedToMe = value);
   void setComments(bool value) => _update(() => _comments = value);
   void setQuietHours(bool value) => _update(() => _quietHours = value);
-
-  /// L05 的 Connect / On 只改本地 UI 状态，不发起 OAuth / 不写日历。
-  void setIntegration(String key, bool connected) => _update(() {
-    final Set<String> next = <String>{..._integrations};
-    if (connected) {
-      next.add(key);
-    } else {
-      next.remove(key);
-    }
-    _integrations = next;
-  });
 
   void startTrial() => _update(() {
     _proTrial = true;
@@ -228,10 +213,6 @@ class AppSettings extends ChangeNotifier {
     _comments = p.getBool('${_prefix}comments') ?? false;
     _quietHours = p.getBool('${_prefix}quiet_hours') ?? true;
 
-    _integrations =
-        (p.getStringList('${_prefix}integrations') ??
-                const <String>['google', 'slack', 'notion'])
-            .toSet();
     _proTrial = p.getBool('${_prefix}pro_trial') ?? false;
     _annualPlan = p.getBool('${_prefix}annual_plan') ?? true;
 
@@ -277,10 +258,6 @@ class AppSettings extends ChangeNotifier {
     await p.setBool('${_prefix}assigned_to_me', _assignedToMe);
     await p.setBool('${_prefix}comments', _comments);
     await p.setBool('${_prefix}quiet_hours', _quietHours);
-    await p.setStringList(
-      '${_prefix}integrations',
-      _integrations.toList()..sort(),
-    );
     await p.setBool('${_prefix}pro_trial', _proTrial);
     await p.setBool('${_prefix}annual_plan', _annualPlan);
     await p.setBool('${_prefix}personalized_content', _personalizedContent);

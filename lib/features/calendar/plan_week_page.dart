@@ -96,7 +96,7 @@ class _PlanWeekPageState extends State<PlanWeekPage> {
   void _showSyncError() {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(AppStrings.of(context).syncErrorTitle),
+        content: Text(AppStrings.of(context).networkErrorTitle),
         behavior: SnackBarBehavior.floating,
       ),
     );

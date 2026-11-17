@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:anchor_app/core/account_api.dart';
 import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/task_api.dart';
 
@@ -14,7 +15,9 @@ enum AuthSessionState { signedOut, needsOnboarding, ready }
 /// access token 失效时首个 401 触发刷新，其余请求等待同一次刷新结果，
 /// 重试仍失败就清空本机会话，由 Splash / 登录页重新走认证。
 class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
-  AuthRepository(this._prefs, {AuthApi? api}) : _api = api ?? DioAuthApi();
+  AuthRepository(this._prefs, {AuthApi? api, AccountApi? accountApi})
+    : _api = api ?? DioAuthApi(),
+      _account = accountApi ?? DioAccountApi();
 
   static const String accessTokenKey = 'anchor.auth.access_token';
   static const String tokenKey = accessTokenKey;
@@ -23,6 +26,7 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
 
   final SharedPreferences _prefs;
   final AuthApi _api;
+  final AccountApi _account;
 
   String? _accessToken;
   String? _refreshToken;
@@ -160,14 +164,74 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
     }
   }
 
-  /// L04 的任务提醒开关：服务端据此决定调度器是否继续生成通知。
-  Future<void> setTaskRemindersEnabled(bool enabled) async {
+  /// L04 的三类提醒开关：服务端据此决定调度器是否继续生成通知。
+  Future<void> setNotificationPreferences({
+    bool? taskRemindersEnabled,
+    bool? habitRemindersEnabled,
+    bool? projectActivityEnabled,
+  }) async {
     final MeData me = await _withAuth(
-      (String token) =>
-          _api.updateNotificationSettings(token, taskRemindersEnabled: enabled),
+      (String token) => _api.updateNotificationSettings(
+        token,
+        taskRemindersEnabled: taskRemindersEnabled,
+        habitRemindersEnabled: habitRemindersEnabled,
+        projectActivityEnabled: projectActivityEnabled,
+      ),
     );
     _applyMe(me);
   }
+
+  Future<List<AccountSession>> sessions() =>
+      _withAuth(_account.sessions);
+
+  Future<void> revokeSession(String sessionId) =>
+      _withAuth((String token) => _account.revokeSession(token, sessionId));
+
+  Future<void> revokeOtherSessions() =>
+      _withAuth(_account.revokeOtherSessions);
+
+  Future<CodeDelivery> sendContactCode({
+    required ContactChannel channel,
+    required String target,
+  }) => _withAuth(
+    (String token) =>
+        _account.sendContactCode(token, channel: channel, target: target),
+  );
+
+  Future<void> updateContact({
+    required ContactChannel channel,
+    required String target,
+    required String code,
+  }) async {
+    final MeData me = await _withAuth(
+      (String token) => _account.updateContact(
+        token,
+        channel: channel,
+        target: target,
+        code: code,
+      ),
+    );
+    _applyMe(me);
+  }
+
+  /// 注销成功后服务端已吊销全部会话，这里只负责清空本地状态。
+  Future<void> deleteAccount({
+    String? password,
+    ContactChannel? channel,
+    String? code,
+  }) async {
+    await _withAuth(
+      (String token) => _account.deleteAccount(
+        token,
+        password: password,
+        channel: channel,
+        code: code,
+      ),
+    );
+    await _clearLocalSession();
+  }
+
+  Future<AccountExport> exportData() => _withAuth(_account.exportData);
 
   /// WebSocket 收到 4401 时强制换新 token 再重连。
   Future<String?> refreshAccessToken() => _refreshAccessToken();

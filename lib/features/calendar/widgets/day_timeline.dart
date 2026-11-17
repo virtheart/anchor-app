@@ -330,7 +330,7 @@ class _DayTimelineState extends State<DayTimeline> {
       widget.hover.value = null;
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(widget.strings.syncErrorTitle)));
+          .showSnackBar(SnackBar(content: Text(widget.strings.networkErrorTitle)));
       return;
     }
     widget.hover.value = null;

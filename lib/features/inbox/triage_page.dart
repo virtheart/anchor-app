@@ -69,7 +69,7 @@ class _TriagePageState extends State<TriagePage> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(AppStrings.of(context).syncErrorTitle),
+        content: Text(AppStrings.of(context).networkErrorTitle),
         behavior: SnackBarBehavior.floating,
       ),
     );

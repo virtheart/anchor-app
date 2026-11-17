@@ -128,7 +128,7 @@ class _TodayPageState extends State<TodayPage> {
           if (!mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(AppStrings.of(context).syncErrorTitle),
+              content: Text(AppStrings.of(context).networkErrorTitle),
               behavior: SnackBarBehavior.floating,
             ),
           );
@@ -221,7 +221,7 @@ class _TodayPageState extends State<TodayPage> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(AppStrings.of(context).syncErrorTitle),
+        content: Text(AppStrings.of(context).networkErrorTitle),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -392,11 +392,11 @@ class _TodayPageState extends State<TodayPage> {
     final int unreadNotifications =
         NotificationsScope.maybeOf(context)?.unreadCount ?? 0;
     final DateTime now = DateTime.now();
-    final String dateLabel = auth == null
-        ? s.todayDate
-        : MaterialLocalizations.of(context).formatFullDate(now);
+    final String dateLabel = MaterialLocalizations.of(
+      context,
+    ).formatFullDate(now);
     final String greetingLabel = auth == null
-        ? s.todayGreeting
+        ? s.greetingByHour(now.hour)
         : s.todayGreetingFor(auth.displayName, now.hour);
 
     // 设计稿状态栏 62；真机用真实安全区，测试 / 无安全区环境按设计稿留 70。
@@ -446,6 +446,8 @@ class _TodayPageState extends State<TodayPage> {
           if (tasks.isEmpty)
             TodayEmptyState(
               strings: s,
+              date: dateLabel,
+              greeting: greetingLabel,
               onAdd: _add,
               onAvatar: () => _openProfile(context),
             )

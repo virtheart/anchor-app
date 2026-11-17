@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import 'package:anchor_app/core/device_label.dart';
 import 'package:anchor_app/core/login_identifier.dart';
 
 enum LoginChannel {
@@ -109,6 +110,8 @@ class AppProfile {
     required this.timezone,
     required this.notificationsOptIn,
     this.taskRemindersEnabled = true,
+    this.habitRemindersEnabled = true,
+    this.projectActivityEnabled = true,
   });
 
   final int age;
@@ -120,8 +123,14 @@ class AppProfile {
   final String timezone;
   final bool notificationsOptIn;
   final bool taskRemindersEnabled;
+  final bool habitRemindersEnabled;
+  final bool projectActivityEnabled;
 
-  AppProfile copyWith({bool? taskRemindersEnabled}) => AppProfile(
+  AppProfile copyWith({
+    bool? taskRemindersEnabled,
+    bool? habitRemindersEnabled,
+    bool? projectActivityEnabled,
+  }) => AppProfile(
     age: age,
     gender: gender,
     focusAreas: focusAreas,
@@ -131,6 +140,8 @@ class AppProfile {
     timezone: timezone,
     notificationsOptIn: notificationsOptIn,
     taskRemindersEnabled: taskRemindersEnabled ?? this.taskRemindersEnabled,
+    habitRemindersEnabled: habitRemindersEnabled ?? this.habitRemindersEnabled,
+    projectActivityEnabled: projectActivityEnabled ?? this.projectActivityEnabled,
   );
 
   factory AppProfile.fromJson(Map<String, dynamic> json) => AppProfile(
@@ -143,6 +154,8 @@ class AppProfile {
     timezone: json['timezone'] as String,
     notificationsOptIn: json['notifications_opt_in'] as bool,
     taskRemindersEnabled: json['task_reminders_enabled'] as bool? ?? true,
+    habitRemindersEnabled: json['habit_reminders_enabled'] as bool? ?? true,
+    projectActivityEnabled: json['project_activity_enabled'] as bool? ?? true,
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -155,6 +168,8 @@ class AppProfile {
     'timezone': timezone,
     'notifications_opt_in': notificationsOptIn,
     'task_reminders_enabled': taskRemindersEnabled,
+    'habit_reminders_enabled': habitRemindersEnabled,
+    'project_activity_enabled': projectActivityEnabled,
   };
 }
 
@@ -271,7 +286,9 @@ abstract interface class AuthApi {
 
   Future<MeData> updateNotificationSettings(
     String accessToken, {
-    required bool taskRemindersEnabled,
+    bool? taskRemindersEnabled,
+    bool? habitRemindersEnabled,
+    bool? projectActivityEnabled,
   });
 
   Future<CodeDelivery> sendResetCode({
@@ -303,15 +320,19 @@ class ApiConfig {
 
   static String get baseUrl {
     if (_configured.isNotEmpty) return _configured;
+    // 真机 debug 包也走线上：README 之外没有构建脚本注入 dart-define，
+    // Android 默认 10.0.2.2 只有模拟器能用，装到手机后会所有请求失败。
+    // 模拟器调试时用 --dart-define=ANCHOR_API_BASE_URL=http://10.0.2.2:8000/api。
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://10.0.2.2:8000/api';
+      return 'https://todo.virtheart.com/api';
     }
+    if (kReleaseMode) return 'https://todo.virtheart.com/api';
     return 'http://127.0.0.1:8000/api';
   }
 }
 
 class DioAuthApi implements AuthApi {
-  DioAuthApi({String? baseUrl, Dio? dio})
+  DioAuthApi({String? baseUrl, Dio? dio, Future<String?> Function()? deviceLabel})
     : _dio =
           dio ??
           Dio(
@@ -321,9 +342,19 @@ class DioAuthApi implements AuthApi {
               receiveTimeout: const Duration(seconds: 20),
               headers: const <String, String>{'Accept': 'application/json'},
             ),
-          );
+          ),
+      _deviceLabel = deviceLabel ?? currentDeviceLabel;
 
   final Dio _dio;
+  final Future<String?> Function() _deviceLabel;
+
+  Future<Map<String, dynamic>> _loginBody(Map<String, dynamic> body) async {
+    final String? label = await _deviceLabel();
+    return <String, dynamic>{
+      ...body,
+      if (label != null && label.isNotEmpty) 'device_name': label,
+    };
+  }
 
   Never _fail(DioException error) {
     final Response<dynamic>? response = error.response;
@@ -381,11 +412,11 @@ class DioAuthApi implements AuthApi {
     final Response<dynamic> response = await _guard(
       _dio.post<dynamic>(
         '/auth/login',
-        data: <String, dynamic>{
+        data: await _loginBody(<String, dynamic>{
           'channel': channel.wire,
           'target': channel.normalize(identifier),
           'code': code,
-        },
+        }),
       ),
     );
     return AuthTokens.fromJson(response.data as Map<String, dynamic>);
@@ -399,10 +430,10 @@ class DioAuthApi implements AuthApi {
     final Response<dynamic> response = await _guard(
       _dio.post<dynamic>(
         '/auth/password/login',
-        data: <String, dynamic>{
+        data: await _loginBody(<String, dynamic>{
           'identifier': LoginIdentifier.normalize(identifier),
           'password': password,
-        },
+        }),
       ),
     );
     return AuthTokens.fromJson(response.data as Map<String, dynamic>);
@@ -445,12 +476,18 @@ class DioAuthApi implements AuthApi {
   @override
   Future<MeData> updateNotificationSettings(
     String accessToken, {
-    required bool taskRemindersEnabled,
+    bool? taskRemindersEnabled,
+    bool? habitRemindersEnabled,
+    bool? projectActivityEnabled,
   }) async {
     final Response<dynamic> response = await _guard(
       _dio.patch<dynamic>(
         '/app/profile/notifications',
-        data: <String, dynamic>{'task_reminders_enabled': taskRemindersEnabled},
+        data: <String, dynamic>{
+          'task_reminders_enabled': ?taskRemindersEnabled,
+          'habit_reminders_enabled': ?habitRemindersEnabled,
+          'project_activity_enabled': ?projectActivityEnabled,
+        },
         options: _auth(accessToken),
       ),
     );

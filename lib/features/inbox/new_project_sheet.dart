@@ -59,6 +59,7 @@ class _NewProjectSheetState extends State<NewProjectSheet> {
   Future<void> _create() async {
     final String name = _name.text.trim();
     if (name.isEmpty || _saving) return;
+    final AppStrings s = AppStrings.of(context);
     setState(() => _saving = true);
     try {
       final InboxProject project = await widget.store.createProject(
@@ -69,12 +70,12 @@ class _NewProjectSheetState extends State<NewProjectSheet> {
         shareWith: _shared ? 'team' : null,
       );
       if (mounted) Navigator.of(context).pop(project);
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(error is Exception ? '创建项目失败，请稍后重试' : '$error'),
+          content: Text(s.networkErrorTitle),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -210,15 +211,20 @@ class _NewProjectSheetState extends State<NewProjectSheet> {
                             if (next != null) setState(() => _view = next);
                           },
                         ),
-                        Divider(height: 1, color: c.borderSubtle),
-                        _SettingRow(
-                          icon: Icons.people_outline,
-                          label: s.newProjectShareWith,
-                          value: _shared
-                              ? s.notificationsAssigned
-                              : s.newProjectJustMe,
-                          onTap: () => setState(() => _shared = !_shared),
-                        ),
+                        // 接入真实项目后，成员通过项目页邀请；创建时不再伪造
+                        // 一个只改本地状态、不会被服务端采纳的共享开关。
+                        if (!widget.store.attached) ...[
+                          Divider(height: 1, color: c.borderSubtle),
+                          _SettingRow(
+                            icon: Icons.people_outline,
+                            label: s.newProjectShareWith,
+                            value: _shared
+                                ? s.notificationsAssigned
+                                : s.newProjectJustMe,
+                            onTap: () =>
+                                setState(() => _shared = !_shared),
+                          ),
+                        ],
                       ],
                     ),
                   ),

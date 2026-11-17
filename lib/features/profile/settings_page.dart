@@ -7,7 +7,6 @@ import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
 import 'package:anchor_app/features/profile/about_page.dart';
 import 'package:anchor_app/features/profile/appearance_page.dart';
-import 'package:anchor_app/features/profile/integrations_page.dart';
 import 'package:anchor_app/features/profile/legal_page.dart';
 import 'package:anchor_app/features/profile/notifications_page.dart';
 import 'package:anchor_app/features/profile/privacy_settings_page.dart';
@@ -20,8 +19,8 @@ import 'package:anchor_app/widgets/anchor_dialog.dart';
 /// L02 Settings（node 2031:6642 / 2044:14345）。
 ///
 /// 三个分组：GENERAL / PLANNING / APP。GENERAL 是单选值（选项抽屉）、
-/// PLANNING 是时间值（复用 A09 的 TimePickerSheet），APP 三行分别进
-/// L03 Appearance / L04 Notifications / L05 Integrations。
+/// PLANNING 是时间值（复用 A09 的 TimePickerSheet），APP 两行分别进
+/// L03 Appearance / L04 Notifications。
 /// 所有值都读写 [AppSettings]，返回 L01 后横幅 / 数量不会失真。
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key, this.focusPlanning = false});
@@ -32,7 +31,6 @@ class SettingsPage extends StatelessWidget {
 
   static const Key appearanceRowKey = Key('settings_appearance_row');
   static const Key notificationsRowKey = Key('settings_notifications_row');
-  static const Key integrationsRowKey = Key('settings_integrations_row');
   static const Key languageRowKey = Key('settings_language_row');
   static const Key signOutKey = Key('settings_sign_out');
   static const Key securityCenterRowKey = Key('settings_security_center_row');
@@ -257,14 +255,6 @@ class SettingsPage extends StatelessWidget {
               title: s.settingNotifications,
               showChevron: true,
               onTap: () => _open(context, const NotificationsPage()),
-            ),
-            SettingsRow(
-              key: integrationsRowKey,
-              icon: Icons.layers_outlined,
-              title: s.settingIntegrations,
-              value: s.integrationCount(settings.connectedCount),
-              showChevron: true,
-              onTap: () => _open(context, const IntegrationsPage()),
             ),
           ],
         ),

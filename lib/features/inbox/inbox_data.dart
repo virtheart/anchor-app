@@ -468,11 +468,13 @@ class InboxStore extends ChangeNotifier {
   }
 
   /// 项目内按 section 分组（D04 的折叠分组 / D05 的看板列）。
+  /// 未分组的真实任务不硬塞进「Brief」：返回空，由项目页单列一组。
   Map<InboxSection, List<InboxTask>> tasksBySection(String projectId) {
     final Map<InboxSection, List<InboxTask>> grouped =
         <InboxSection, List<InboxTask>>{};
     for (final InboxTask t in projectTasks(projectId)) {
-      final InboxSection section = t.section ?? InboxSection.brief;
+      final InboxSection? section = t.section;
+      if (section == null) continue;
       grouped.putIfAbsent(section, () => <InboxTask>[]).add(t);
     }
     return grouped;
@@ -483,6 +485,39 @@ class InboxStore extends ChangeNotifier {
       if (p.id == id) return p;
     }
     return null;
+  }
+
+  /// D03 顶部四张统计卡：接入真实任务后按当前未完成任务实时计算。
+  InboxBrowseStats get browseStats {
+    final TaskStore? remote = _remote;
+    if (remote == null) return const InboxBrowseStats();
+    final DateTime today = remote.today;
+    final DateTime upcomingStart = today.add(const Duration(days: 1));
+    final DateTime upcomingEnd = today.add(const Duration(days: 7));
+    int todayCount = 0;
+    int upcoming = 0;
+    int priorityOne = 0;
+    int assigned = 0;
+    for (final TaskData task in remote.tasks) {
+      if (task.done) continue;
+      if (task.isScheduledOn(today)) todayCount += 1;
+      final DateTime? day = task.scheduledOn;
+      if (day != null &&
+          !day.isBefore(upcomingStart) &&
+          !day.isAfter(upcomingEnd)) {
+        upcoming += 1;
+      }
+      if (task.priority == 1) priorityOne += 1;
+      if (remote.userId != null && task.assigneeId == remote.userId) {
+        assigned += 1;
+      }
+    }
+    return InboxBrowseStats(
+      today: todayCount,
+      upcoming: upcoming,
+      priorityOne: priorityOne,
+      assigned: assigned,
+    );
   }
 
   /// D07 四象限的成员。设计稿没有「紧急/重要」字段，用优先级 + 是否排期推导，
@@ -574,7 +609,11 @@ class InboxStore extends ChangeNotifier {
       dueKey: dueLabel,
       sourceKey: dueLabel == null ? 'addedToday' : null,
     );
-    _tasks = <InboxTask>[task, ..._tasks];
+    if (projectId == null) {
+      _tasks = <InboxTask>[task, ..._tasks];
+    } else {
+      _projectItems = <InboxTask>[task, ..._projectItems];
+    }
     notifyListeners();
     return task;
   }
@@ -946,9 +985,9 @@ class InboxStore extends ChangeNotifier {
   }
 }
 
-/// D03 顶部四张统计卡的数字，逐项来自设计稿（Today 9 / Upcoming 23 /
-/// Priority 1 4 / Assigned to me 6）。前三个本可以实时算，但示例任务只有
-/// 6 条，算出来会与稿子差很远，所以先用稿件数字，接真实数据时换成查询。
+/// D03 顶部四张统计卡。接入真实任务后由 [InboxStore.browseStats] 实时计算；
+/// 未接入（设计稿预览 / 单页测试）时沿用稿件数字 Today 9 / Upcoming 23 /
+/// Priority 1 4 / Assigned to me 6。
 class InboxBrowseStats {
   const InboxBrowseStats({
     this.today = 9,
