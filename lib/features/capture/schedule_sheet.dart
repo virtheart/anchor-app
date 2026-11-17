@@ -14,7 +14,7 @@ class ScheduleSelection {
     this.date,
     this.time,
     this.durationMinutes = 60,
-    this.reminder = ReminderOption.tenMinutesBefore,
+    this.reminder = ReminderOption.atTime,
     this.remindAtPlace = false,
     this.repeat = const RepeatSetting(),
   });
@@ -105,6 +105,8 @@ class _ScheduleSheetState extends State<ScheduleSheet> {
       durationMinutes: _duration,
       reminder: _reminder,
       remindAtPlace: _place,
+      date: _date,
+      now: widget.now,
     );
     if (!mounted || value == null) return;
     setState(() {

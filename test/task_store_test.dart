@@ -276,6 +276,7 @@ void main() {
 
         expect(api.lastCreatePayload!['scheduled_on'], '2026-11-17');
         expect(api.lastCreatePayload!['scheduled_time'], '09:30');
+        expect(api.lastCreatePayload!['reminder'], 'at_time');
         expect(api.lastCreatePayload!['triaged'], isTrue);
         expect(api.lastCreatePayload!['client_request_id'], isNotEmpty);
         expect(created.scheduledAt, const TimeOfDay(hour: 9, minute: 30));

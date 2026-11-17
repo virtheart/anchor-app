@@ -4336,10 +4336,7 @@ void main() {
     expect(settings.eveningReview, isTrue);
 
     // 全屏提醒不再有开关，始终全屏优先；系统区只保留状态行。
-    expect(
-      find.byKey(const Key('settings_full_screen_row')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const Key('settings_full_screen_row')), findsOneWidget);
   });
 
   testWidgets('L04 登录后开关读写服务端偏好', (tester) async {
@@ -4693,6 +4690,8 @@ void main() {
         tester,
         TimeReminderSheet(
           strings: en,
+          date: wed,
+          now: wed,
           time: const TimeOfDay(hour: 13, minute: 0),
           durationMinutes: 60,
           reminder: ReminderOption.tenMinutesBefore,
@@ -4732,6 +4731,72 @@ void main() {
       await tester.tap(find.byKey(TimeReminderSheet.placeRowKey));
       await tester.pumpAndSettle();
       expect(find.text('When I arrive at the office'), findsOneWidget);
+    });
+
+    testWidgets('C04 时间太近：提前提醒置灰并回落到到点提醒', (WidgetTester tester) async {
+      final DateTime now = DateTime(2025, 11, 12, 12, 55);
+      await _pumpDesign(
+        tester,
+        TimeReminderSheet(
+          strings: en,
+          date: now,
+          now: now,
+          time: const TimeOfDay(hour: 13, minute: 0),
+          durationMinutes: 60,
+          reminder: ReminderOption.tenMinutesBefore,
+          remindAtPlace: false,
+        ),
+      );
+
+      // 距离 13:00 只剩 5 分钟：提前 10 分钟与提前 1 小时都会落到过去。
+      expect(
+        tester
+            .widget<CaptureRadioRow>(
+              find.widgetWithText(CaptureRadioRow, 'At 1 PM'),
+            )
+            .selected,
+        isTrue,
+      );
+      expect(
+        find.text('Too close to now for advance reminders'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<CaptureRadioRow>(
+              find.widgetWithText(CaptureRadioRow, '10 minutes before'),
+            )
+            .enabled,
+        isFalse,
+      );
+      expect(
+        tester
+            .widget<CaptureRadioRow>(
+              find.widgetWithText(CaptureRadioRow, '1 hour before'),
+            )
+            .enabled,
+        isFalse,
+      );
+
+      await tester.ensureVisible(find.text('10 minutes before'));
+      await tester.tap(find.text('10 minutes before'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<CaptureRadioRow>(
+              find.widgetWithText(CaptureRadioRow, '10 minutes before'),
+            )
+            .selected,
+        isFalse,
+      );
+      expect(
+        tester
+            .widget<CaptureRadioRow>(
+              find.widgetWithText(CaptureRadioRow, 'At 1 PM'),
+            )
+            .selected,
+        isTrue,
+      );
     });
 
     testWidgets('C05 重复：工作日选中，接下来三次跳过周末', (WidgetTester tester) async {
@@ -4879,7 +4944,7 @@ void main() {
       expect(find.text('Draft Q4 launch brief'), findsOneWidget);
       expect(find.textContaining('One page for the team'), findsOneWidget);
       expect(find.text('Today, 1:00 PM'), findsOneWidget);
-      expect(find.text('10 minutes before'), findsOneWidget);
+      expect(find.text('At 1 PM'), findsOneWidget);
       expect(find.text('P1 Urgent'), findsOneWidget);
       expect(find.text('deep-work'), findsOneWidget);
       expect(find.text('writing'), findsOneWidget);
@@ -5123,9 +5188,7 @@ void main() {
       expect(find.text('Recent'), findsNothing);
     });
 
-    testWidgets('H01 最近对话来自真实历史，发问后追加并支持展开', (
-      WidgetTester tester,
-    ) async {
+    testWidgets('H01 最近对话来自真实历史，发问后追加并支持展开', (WidgetTester tester) async {
       final AppSettings settings = AppSettings();
       for (int i = 0; i < 3; i++) {
         settings.recordAssistantRecent('Earlier question $i');
@@ -5153,7 +5216,10 @@ void main() {
       await tester.tap(find.byIcon(Icons.arrow_back_rounded));
       await tester.pumpAndSettle();
 
-      expect(settings.assistantRecents.first.question, 'What should I focus on?');
+      expect(
+        settings.assistantRecents.first.question,
+        'What should I focus on?',
+      );
       expect(find.text('What should I focus on?'), findsOneWidget);
     });
 

@@ -135,12 +135,16 @@ class CaptureRadioRow extends StatelessWidget {
     this.subtitle,
     required this.selected,
     required this.onTap,
+    this.enabled = true,
   });
 
   final String label;
   final String? subtitle;
   final bool selected;
   final VoidCallback onTap;
+
+  /// 提前提醒已经落到过去时置灰，点按不会改变选择。
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -149,10 +153,11 @@ class CaptureRadioRow extends StatelessWidget {
 
     return Semantics(
       selected: selected,
-      button: true,
+      button: enabled,
+      enabled: enabled,
       label: label,
       child: GestureDetector(
-        onTap: onTap,
+        onTap: enabled ? onTap : null,
         child: Container(
           height: tall ? 64 : 52,
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -173,7 +178,7 @@ class CaptureRadioRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.bodyLargeRegular.copyWith(
-                        color: c.textPrimary,
+                        color: enabled ? c.textPrimary : c.textDisabled,
                       ),
                     ),
                     if (subtitle != null) ...<Widget>[
@@ -191,7 +196,7 @@ class CaptureRadioRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              CaptureRadioDot(selected: selected),
+              CaptureRadioDot(selected: selected, enabled: enabled),
             ],
           ),
         ),
@@ -202,9 +207,14 @@ class CaptureRadioRow extends StatelessWidget {
 
 /// 20 的圆点：未选中空心描边，选中实心黑 + 内白点。
 class CaptureRadioDot extends StatelessWidget {
-  const CaptureRadioDot({super.key, required this.selected});
+  const CaptureRadioDot({
+    super.key,
+    required this.selected,
+    this.enabled = true,
+  });
 
   final bool selected;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -215,7 +225,12 @@ class CaptureRadioDot extends StatelessWidget {
       decoration: BoxDecoration(
         color: selected ? c.bgPrimary : Colors.transparent,
         shape: BoxShape.circle,
-        border: selected ? null : Border.all(color: c.borderStrong, width: 1.5),
+        border: selected
+            ? null
+            : Border.all(
+                color: enabled ? c.borderStrong : c.borderSubtle,
+                width: 1.5,
+              ),
       ),
       alignment: Alignment.center,
       child: selected

@@ -140,6 +140,8 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
       durationMinutes: _detail.durationMinutes,
       reminder: _detail.reminder,
       remindAtPlace: _detail.remindAtPlace,
+      date: _detail.date,
+      now: widget.now,
     );
     if (!mounted || value == null) return;
     _save(

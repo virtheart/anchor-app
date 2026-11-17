@@ -333,7 +333,7 @@ class TaskData {
     scheduledOn: parseApiDate(json['scheduled_on'] as String?),
     scheduledTime: json['scheduled_time'] as String?,
     durationMinutes: json['duration_minutes'] as int?,
-    reminder: json['reminder'] as String? ?? 'ten_minutes_before',
+    reminder: json['reminder'] as String? ?? 'at_time',
     remindAtPlace: json['remind_at_place'] as bool? ?? false,
     remindAt: DateTime.tryParse(json['remind_at'] as String? ?? ''),
     repeatKind: json['repeat_kind'] as String? ?? 'never',

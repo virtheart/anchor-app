@@ -288,7 +288,7 @@ class TaskStore extends ChangeNotifier {
     String todayGroup = 'later',
     bool? isHighlighted,
     bool isTriaged = false,
-    String reminder = 'ten_minutes_before',
+    String reminder = 'at_time',
     bool remindAtPlace = false,
     String repeatKind = 'never',
     List<int> repeatWeekdays = const <int>[],

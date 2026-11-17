@@ -16,7 +16,7 @@ TaskPriority priorityFromValue(int value) =>
 ReminderOption reminderFromWire(String? wire) => switch (wire) {
   'at_time' => ReminderOption.atTime,
   'one_hour_before' => ReminderOption.oneHourBefore,
-  _ => ReminderOption.tenMinutesBefore,
+  _ => ReminderOption.atTime,
 };
 
 String reminderToWire(ReminderOption reminder) => switch (reminder) {

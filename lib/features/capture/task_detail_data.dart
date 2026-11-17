@@ -130,7 +130,7 @@ class TaskDetail {
     this.date,
     this.time,
     this.durationMinutes = 60,
-    this.reminder = ReminderOption.tenMinutesBefore,
+    this.reminder = ReminderOption.atTime,
     this.remindAtPlace = false,
     this.priority = TaskPriority.p4,
     this.labels = const <String>[],
@@ -218,7 +218,7 @@ class TaskDetailStore {
       date: day,
       time: task.time,
       durationMinutes: 60,
-      reminder: ReminderOption.tenMinutesBefore,
+      reminder: ReminderOption.atTime,
       priority: task.priority == TodayPriority.p1
           ? TaskPriority.p1
           : TaskPriority.p2,

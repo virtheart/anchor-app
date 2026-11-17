@@ -30,6 +30,8 @@ class TimeReminderSheet extends StatefulWidget {
     required this.durationMinutes,
     required this.reminder,
     required this.remindAtPlace,
+    this.date,
+    this.now,
   });
 
   final AppStrings strings;
@@ -37,6 +39,12 @@ class TimeReminderSheet extends StatefulWidget {
   final int durationMinutes;
   final ReminderOption reminder;
   final bool remindAtPlace;
+
+  /// 任务所在日期；没有日期的任务不会排提醒，也就不校验提前量。
+  final DateTime? date;
+
+  /// 测试注入「现在」，提前提醒是否已经落到过去以此为准。
+  final DateTime? now;
 
   static const Key timeWheelKey = Key('time_reminder_wheel');
   static const Key placeRowKey = Key('time_reminder_place');
@@ -49,6 +57,8 @@ class TimeReminderSheet extends StatefulWidget {
     required int durationMinutes,
     required ReminderOption reminder,
     required bool remindAtPlace,
+    DateTime? date,
+    DateTime? now,
   }) => AnchorSheet.show<TimeReminderValue>(
     context,
     height: CaptureSheetScaffold.sheetHeight(context, 690),
@@ -58,6 +68,8 @@ class TimeReminderSheet extends StatefulWidget {
       durationMinutes: durationMinutes,
       reminder: reminder,
       remindAtPlace: remindAtPlace,
+      date: date,
+      now: now,
     ),
   );
 
@@ -90,23 +102,62 @@ class _TimeReminderSheetState extends State<TimeReminderSheet> {
       ? _time.hour
       : (_time.hourOfPeriod == 0 ? 12 : _time.hourOfPeriod) - 1;
 
+  DateTime get _now => widget.now ?? DateTime.now();
+
+  DateTime get _scheduledAt {
+    final DateTime day = widget.date ?? _now;
+    return DateTime(day.year, day.month, day.day, _time.hour, _time.minute);
+  }
+
+  /// 提前 10 分钟 / 1 小时的提醒时刻必须还在未来，否则到点前叫不醒用户。
+  bool _reminderAvailable(ReminderOption option) {
+    if (option == ReminderOption.atTime || widget.date == null) return true;
+    final int minutes = switch (option) {
+      ReminderOption.atTime => 0,
+      ReminderOption.tenMinutesBefore => 10,
+      ReminderOption.oneHourBefore => 60,
+    };
+    return _scheduledAt.subtract(Duration(minutes: minutes)).isAfter(_now);
+  }
+
+  bool get _hasUnavailableAdvance =>
+      !_reminderAvailable(ReminderOption.tenMinutesBefore) ||
+      !_reminderAvailable(ReminderOption.oneHourBefore);
+
+  @override
+  void initState() {
+    super.initState();
+    // 历史任务可能存着已经太近的提前提醒，打开时直接落到第一档。
+    if (!_reminderAvailable(_reminder)) _reminder = ReminderOption.atTime;
+  }
+
   String _hourLabel(int i) => _use24h
       ? i.toString().padLeft(2, '0')
       : (i + 1).toString().padLeft(2, '0');
+
+  void _setTime(TimeOfDay next) {
+    setState(() {
+      _time = next;
+      // 滚轮把时间拉近之后，之前的提前量可能已经落到过去。
+      if (!_reminderAvailable(_reminder)) {
+        _reminder = ReminderOption.atTime;
+      }
+    });
+  }
 
   void _setHour(int index) {
     final int hour = _use24h
         ? index
         : (index + 1) % 12 + (_periodIndex == 1 ? 12 : 0);
-    setState(() => _time = TimeOfDay(hour: hour, minute: _time.minute));
+    _setTime(TimeOfDay(hour: hour, minute: _time.minute));
   }
 
   void _setMinute(int minute) =>
-      setState(() => _time = TimeOfDay(hour: _time.hour, minute: minute));
+      _setTime(TimeOfDay(hour: _time.hour, minute: minute));
 
   void _setPeriod(int index) {
     final int hour = _time.hourOfPeriod % 12 + (index == 1 ? 12 : 0);
-    setState(() => _time = TimeOfDay(hour: hour, minute: _time.minute));
+    _setTime(TimeOfDay(hour: hour, minute: _time.minute));
   }
 
   @override
@@ -121,7 +172,9 @@ class _TimeReminderSheetState extends State<TimeReminderSheet> {
     TimeReminderValue(
       time: _time,
       durationMinutes: _duration,
-      reminder: _reminder,
+      reminder: _reminderAvailable(_reminder)
+          ? _reminder
+          : ReminderOption.atTime,
       remindAtPlace: _place,
     ),
   );
@@ -181,6 +234,7 @@ class _TimeReminderSheetState extends State<TimeReminderSheet> {
           CaptureRadioRow(
             label: s.captureReminderTen,
             selected: _reminder == ReminderOption.tenMinutesBefore,
+            enabled: _reminderAvailable(ReminderOption.tenMinutesBefore),
             onTap: () =>
                 setState(() => _reminder = ReminderOption.tenMinutesBefore),
           ),
@@ -188,9 +242,19 @@ class _TimeReminderSheetState extends State<TimeReminderSheet> {
           CaptureRadioRow(
             label: s.captureReminderHour,
             selected: _reminder == ReminderOption.oneHourBefore,
+            enabled: _reminderAvailable(ReminderOption.oneHourBefore),
             onTap: () =>
                 setState(() => _reminder = ReminderOption.oneHourBefore),
           ),
+          if (_hasUnavailableAdvance) ...<Widget>[
+            const SizedBox(height: 8),
+            Text(
+              s.captureReminderTooSoon,
+              style: AppTextStyles.bodyMediumRegular.copyWith(
+                color: c.textTertiary,
+              ),
+            ),
+          ],
           const SizedBox(height: 18),
           _placeRow(s, c),
         ],

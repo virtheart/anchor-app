@@ -2528,6 +2528,10 @@ class AppStrings {
   String get captureReminderTen => _zh ? '提前 10 分钟' : '10 minutes before';
   String get captureReminderHour => _zh ? '提前 1 小时' : '1 hour before';
 
+  /// C04：任务时间距现在太近时，提前提醒会落到过去，置灰并给出说明。
+  String get captureReminderTooSoon =>
+      _zh ? '所选时间太近，提前提醒不可用' : 'Too close to now for advance reminders';
+
   String get captureReminderPlace => _zh ? '到达地点时提醒' : 'Remind me at a place';
   String get captureReminderPlaceBody =>
       _zh ? '到办公室时' : 'When I arrive at the office';
