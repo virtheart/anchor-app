@@ -126,7 +126,7 @@ class CaptureCard extends StatelessWidget {
                 _RoundAction(
                   key: const Key('capture_send'),
                   icon: Icons.arrow_upward,
-                  onTap: draft.isEmpty ? null : onSend,
+                  onTap: draft.title.trim().isEmpty ? null : onSend,
                   label: strings.captureTitle,
                   primary: true,
                 ),

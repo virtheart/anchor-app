@@ -37,6 +37,9 @@ class TaskStore extends ChangeNotifier {
   );
   List<ProjectData> get projects => List<ProjectData>.unmodifiable(_projects);
   DateTime get today => _today;
+
+  /// 当前时刻（走注入的 clock，便于测试）。
+  DateTime get now => _clock();
   bool get loading => _loading;
   bool get loaded => _loaded;
   String? get error => _error;

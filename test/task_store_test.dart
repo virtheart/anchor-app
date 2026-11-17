@@ -409,6 +409,31 @@ void main() {
       },
     );
 
+    test('capture with only a time fills the nearest upcoming day', () async {
+      final _FakeTaskApi api = _FakeTaskApi();
+      final TaskStore store = TaskStore(api, clock: () => _now);
+      await store.load();
+      final InboxStore inbox = InboxStore(remote: store);
+      addTearDown(inbox.dispose);
+      addTearDown(store.dispose);
+
+      // 现在是 09:30：15:00 还没到 → 今天。
+      await inbox.addCaptured(
+        title: 'Standup',
+        scheduledTime: const TimeOfDay(hour: 15, minute: 0),
+      );
+      expect(api.lastCreatePayload!['scheduled_on'], '2026-11-17');
+      expect(api.lastCreatePayload!['scheduled_time'], '15:00');
+
+      // 09:00 已经过了 → 明天。
+      await inbox.addCaptured(
+        title: 'Breakfast',
+        scheduledTime: const TimeOfDay(hour: 9, minute: 0),
+      );
+      expect(api.lastCreatePayload!['scheduled_on'], '2026-11-18');
+      expect(api.lastCreatePayload!['scheduled_time'], '09:00');
+    });
+
     test('creating and deleting a project stays in sync', () async {
       final _FakeTaskApi api = _FakeTaskApi();
       final TaskStore store = TaskStore(api, clock: () => _now);

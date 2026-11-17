@@ -584,11 +584,26 @@ class InboxStore extends ChangeNotifier {
   }) async {
     final TaskStore? remote = _remote;
     if (remote != null) {
+      // 后端约束 scheduled_time 必须带 scheduled_on（DB 也有同名 check）。
+      // 只说了「下午 3 点」时按最近的未来时刻落到今天 / 明天，
+      // 否则请求会 422、用户只看到网络错误。
+      DateTime? effectiveOn = scheduledOn;
+      if (scheduledTime != null && effectiveOn == null) {
+        final DateTime now = remote.now;
+        final bool passed =
+            now.hour > scheduledTime.hour ||
+            (now.hour == scheduledTime.hour &&
+                now.minute >= scheduledTime.minute);
+        final DateTime today = remote.today;
+        effectiveOn = passed
+            ? DateTime(today.year, today.month, today.day + 1)
+            : today;
+      }
       final TaskData created = await remote.createTask(
         title: title,
         priority: priority.rank,
         projectId: projectId,
-        scheduledOn: scheduledOn,
+        scheduledOn: effectiveOn,
         scheduledTime: scheduledTime == null
             ? null
             : formatApiTime(scheduledTime),

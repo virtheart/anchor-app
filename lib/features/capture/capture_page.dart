@@ -115,7 +115,8 @@ class _CapturePageState extends State<CapturePage> {
   void _close() => Navigator.of(context).maybePop();
 
   void _send() {
-    if (_draft.isEmpty) return;
+    // 只有时间 / 优先级而没有标题时后端会拒绝（也存不出一条有意义的任务）。
+    if (_draft.title.trim().isEmpty) return;
     Navigator.of(
       context,
     ).pop(CaptureResult(draft: _draft, projectId: _projectId, repeat: _repeat));
