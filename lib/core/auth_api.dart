@@ -282,6 +282,26 @@ class CodeDelivery {
   );
 }
 
+/// 服务端当前可用的第三方登录渠道。
+class OAuthProviderAvailability {
+  const OAuthProviderAvailability({
+    required this.xiaomi,
+    required this.alipay,
+    required this.wechat,
+  });
+
+  final bool xiaomi;
+  final bool alipay;
+  final bool wechat;
+
+  factory OAuthProviderAvailability.fromJson(Map<String, dynamic> json) =>
+      OAuthProviderAvailability(
+        xiaomi: json['xiaomi'] as bool? ?? false,
+        alipay: json['alipay'] as bool? ?? false,
+        wechat: json['wechat'] as bool? ?? false,
+      );
+}
+
 class OnboardingPayload {
   const OnboardingPayload({
     required this.nickname,
@@ -421,6 +441,12 @@ abstract interface class AuthApi {
     required String newPassword,
     String? currentPassword,
   });
+
+  Future<OAuthProviderAvailability> oauthProviders();
+
+  Future<String> alipayAuthInfo();
+
+  Future<AuthTokens> loginWithAlipay({required String authCode});
 
   Future<void> logout(String accessToken);
 }
@@ -716,6 +742,36 @@ class DioAuthApi implements AuthApi {
         options: _auth(accessToken),
       ),
     );
+  }
+
+  @override
+  Future<OAuthProviderAvailability> oauthProviders() async {
+    final Response<dynamic> response = await _guard(
+      _dio.get<dynamic>('/auth/oauth/providers'),
+    );
+    return OAuthProviderAvailability.fromJson(
+      response.data as Map<String, dynamic>,
+    );
+  }
+
+  @override
+  Future<String> alipayAuthInfo() async {
+    final Response<dynamic> response = await _guard(
+      _dio.post<dynamic>('/auth/oauth/alipay/auth-info'),
+    );
+    final Map<String, dynamic> data = response.data as Map<String, dynamic>;
+    return data['auth_info'] as String;
+  }
+
+  @override
+  Future<AuthTokens> loginWithAlipay({required String authCode}) async {
+    final Response<dynamic> response = await _guard(
+      _dio.post<dynamic>(
+        '/auth/oauth/alipay/login',
+        data: await _loginBody(<String, dynamic>{'auth_code': authCode}),
+      ),
+    );
+    return AuthTokens.fromJson(response.data as Map<String, dynamic>);
   }
 
   @override

@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:anchor_app/core/alipay_auth.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/login_provider.dart';
+import 'package:anchor_app/features/auth/auth_flow.dart';
 import 'package:anchor_app/features/auth/email_auth_page.dart';
 import 'package:anchor_app/features/welcome/widgets/welcome_background.dart';
 import 'package:anchor_app/features/welcome/widgets/welcome_content.dart';
@@ -25,12 +28,16 @@ class WelcomePage extends StatefulWidget {
     super.key,
     required this.auth,
     this.logins = LoginProviders.fallback,
+    this.alipay,
   });
 
   final AuthRepository auth;
 
   /// 按机型挑出来的两个第三方登录入口；默认给通用兜底，测试可直接传入。
   final List<LoginProvider> logins;
+
+  /// 支付宝 SDK 包装；默认用 Tobias，测试可注入假实现。
+  final AlipayAuthorizer? alipay;
 
   @override
   State<WelcomePage> createState() => _WelcomePageState();
@@ -43,12 +50,15 @@ class _WelcomePageState extends State<WelcomePage>
   late final AnimationController _intro;
   late final Animation<double> _fade;
   late final Animation<Offset> _slide;
+  late final AlipayAuthorizer _alipay;
   Timer? _timer;
   int _index = 0;
+  bool _alipayBusy = false;
 
   @override
   void initState() {
     super.initState();
+    _alipay = widget.alipay ?? TobiasAlipayAuthorizer();
     _intro = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 900),
@@ -85,11 +95,43 @@ class _WelcomePageState extends State<WelcomePage>
     super.dispose();
   }
 
-  /// 第三方登录尚未接入真实 SDK：保持无登录动作，只提示可用方式。
-  Future<void> _login() async {
+  /// 第三方登录：支付宝走真实 Tobias + 服务端换票；其余通道等 SDK 接入。
+  Future<void> _login(LoginProvider provider) async {
+    final AppStrings s = AppStrings.of(context);
+    if (provider != LoginProvider.alipay) {
+      _toast(s.loginComingSoon);
+      return;
+    }
+    if (_alipayBusy) return;
+    setState(() => _alipayBusy = true);
+    try {
+      final String authInfo = await widget.auth.alipayAuthInfo();
+      final String authCode = await _alipay.authorize(authInfo);
+      await widget.auth.loginWithAlipay(authCode: authCode);
+      if (!mounted) return;
+      await AuthFlow.openAfterAuth(context, widget.auth);
+    } on AlipayAuthException catch (error) {
+      if (!mounted) return;
+      _toast(switch (error.failure) {
+        AlipayAuthFailure.notInstalled => s.alipayNotInstalled,
+        AlipayAuthFailure.cancelled => s.alipayCancelled,
+        AlipayAuthFailure.failed => s.alipayFailed,
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      _toast(error.detail ?? s.alipayFailed);
+    } on Exception {
+      if (!mounted) return;
+      _toast(s.alipayFailed);
+    } finally {
+      if (mounted) setState(() => _alipayBusy = false);
+    }
+  }
+
+  void _toast(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(AppStrings.of(context).loginComingSoon),
+        content: Text(message),
         duration: const Duration(seconds: 3),
         behavior: SnackBarBehavior.floating,
       ),

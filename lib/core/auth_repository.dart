@@ -122,6 +122,15 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
     return _completeLogin(tokens);
   }
 
+  Future<OAuthProviderAvailability> oauthProviders() => _api.oauthProviders();
+
+  Future<String> alipayAuthInfo() => _api.alipayAuthInfo();
+
+  Future<AuthSessionState> loginWithAlipay({required String authCode}) async {
+    final AuthTokens tokens = await _api.loginWithAlipay(authCode: authCode);
+    return _completeLogin(tokens);
+  }
+
   Future<AuthSessionState> submitOnboarding(OnboardingPayload payload) async {
     final MeData me = await _withAuth(
       (String token) => _api.submitOnboarding(token, payload),

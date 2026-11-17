@@ -72,6 +72,16 @@ class AppStrings {
       ? '该登录方式即将开放，请先使用邮箱或手机号'
       : 'This sign-in method is coming soon. Use email or phone for now.';
 
+  String get alipayNotInstalled => _zh
+      ? '请先安装支付宝 App 后再登录'
+      : 'Install Alipay first to sign in.';
+
+  String get alipayCancelled => _zh ? '已取消支付宝登录' : 'Alipay sign-in was cancelled.';
+
+  String get alipayFailed => _zh
+      ? '支付宝登录失败，请稍后再试'
+      : 'Alipay sign-in failed. Please try again.';
+
   /// 第三方登录按钮文案。两个按钮左右各 175 宽，英文用短品牌名才放得下。
   String loginLabel(LoginProvider provider) => switch (provider) {
     LoginProvider.apple => _zh ? 'Apple 登录' : 'Apple',

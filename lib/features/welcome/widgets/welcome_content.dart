@@ -32,8 +32,8 @@ class WelcomeContent extends StatelessWidget {
   final Animation<double> fade;
   final Animation<Offset> slide;
 
-  /// 第三方登录（目前没有真实 SDK，统一走模拟登录直接进主页面）。
-  final Future<void> Function() onLogin;
+  /// 第三方登录入口；页面按 provider 决定走哪套 SDK。
+  final Future<void> Function(LoginProvider provider) onLogin;
 
   /// 邮箱登录：进入 A05/A07 邮箱认证页，不再直接进主页面。
   final Future<void> Function() onEmail;
@@ -109,7 +109,7 @@ class WelcomeContent extends StatelessWidget {
                         provider: logins[i],
                         strings: strings,
                         primary: i == 0,
-                        onTap: onLogin,
+                        onTap: () => onLogin(logins[i]),
                       ),
                     ),
                   ],

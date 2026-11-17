@@ -6,6 +6,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:anchor_app/core/account_api.dart';
+import 'package:anchor_app/core/alipay_auth.dart';
 import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
@@ -440,7 +441,29 @@ class _FakeAuthApi implements AuthApi {
   }
 
   @override
+  Future<OAuthProviderAvailability> oauthProviders() async =>
+      const OAuthProviderAvailability(
+        xiaomi: false,
+        alipay: true,
+        wechat: false,
+      );
+
+  @override
+  Future<String> alipayAuthInfo() async => 'apiname=com.alipay.account.auth';
+
+  @override
+  Future<AuthTokens> loginWithAlipay({required String authCode}) async =>
+      _tokens;
+
+  @override
   Future<void> logout(String accessToken) async => logoutCalls++;
+}
+
+class _FakeAlipay implements AlipayAuthorizer {
+  @override
+  Future<String> authorize(String authInfo) async {
+    throw const AlipayAuthException(AlipayAuthFailure.notInstalled);
+  }
 }
 
 /// 测试用账号 API：会话列表可控，换绑验证码固定 999999。
@@ -1047,7 +1070,7 @@ void main() {
   test('登录入口按机型挑：苹果 / 小米 / 其他', () {
     expect(LoginProviders.pick(isApple: true, vendor: ''), <LoginProvider>[
       LoginProvider.apple,
-      LoginProvider.wechat,
+      LoginProvider.alipay,
     ]);
     // 小米系的 Redmi / POCO 在 manufacturer 里也报 Xiaomi，brand 才是 Redmi / POCO。
     for (final String vendor in <String>[
@@ -1057,7 +1080,7 @@ void main() {
     ]) {
       expect(
         LoginProviders.pick(isApple: false, vendor: vendor),
-        <LoginProvider>[LoginProvider.xiaomi, LoginProvider.wechat],
+        <LoginProvider>[LoginProvider.xiaomi, LoginProvider.alipay],
         reason: '"$vendor" 应该走小米入口',
       );
     }
@@ -1138,6 +1161,27 @@ void main() {
     expect(find.byType(HomePage), findsNothing);
     expect(find.byType(WelcomePage), findsOneWidget);
     expect(find.text('该登录方式即将开放，请先使用邮箱或手机号'), findsOneWidget);
+  });
+
+  testWidgets('支付宝未安装时给出提示并停留在 Welcome', (WidgetTester tester) async {
+    await _pumpDesign(
+      tester,
+      WelcomePage(
+        auth: await _auth(),
+        logins: const <LoginProvider>[
+          LoginProvider.wechat,
+          LoginProvider.alipay,
+        ],
+        alipay: _FakeAlipay(),
+      ),
+      locale: const Locale('zh'),
+    );
+
+    await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.alipay)));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(WelcomePage), findsOneWidget);
+    expect(find.text('请先安装支付宝 App 后再登录'), findsOneWidget);
   });
 
   testWidgets('Welcome 品牌方块、标题、副标题三者左对齐', (WidgetTester tester) async {
