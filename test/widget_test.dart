@@ -1279,7 +1279,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(BindAccountPage), findsOneWidget);
-    expect(find.text('绑定\n现有账号'), findsOneWidget);
+    expect(find.text('绑定账号'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(EmailStep.inputKey),
@@ -1351,6 +1351,41 @@ void main() {
 
     expect(find.byType(WelcomePage), findsOneWidget);
     expect(find.text('请先安装支付宝 App 后再登录'), findsOneWidget);
+  });
+
+  testWidgets('绑定页描述保持一行，不压到输入框', (WidgetTester tester) async {
+    await _pumpDesign(
+      tester,
+      BindAccountPage(auth: await _auth(), ticket: _ticket),
+      locale: const Locale('zh'),
+    );
+
+    // 内容区用 A05 的固定坐标（标题单行 → 说明 302 → 内容 350）；
+    // 标题或说明一旦换行就会顶到下面的输入框 / 验证码区。
+    final Rect title = tester.getRect(find.text('绑定账号'));
+    final Rect description = tester.getRect(find.text('验证后即可绑定该支付宝账号。'));
+    final Rect box = tester.getRect(find.byKey(EmailStep.boxKey));
+    expect(title.height, lessThan(40));
+    expect(description.height, lessThan(25));
+    expect(description.bottom, lessThanOrEqualTo(box.top));
+
+    await tester.enterText(
+      find.byKey(EmailStep.inputKey),
+      'e2e.anchor@virtheart.com',
+    );
+    await tester.tap(find.byKey(EmailStep.submitKey));
+    await tester.pumpAndSettle();
+
+    final Rect verifyDescription = tester.getRect(
+      find
+          .descendant(
+            of: find.byType(BindAccountPage),
+            matching: find.textContaining('验证码已发送到'),
+          )
+          .first,
+    );
+    final Rect resend = tester.getRect(find.byKey(VerifyStep.resendKey));
+    expect(verifyDescription.bottom, lessThanOrEqualTo(resend.top));
   });
 
   testWidgets('Welcome 品牌方块、标题、副标题三者左对齐', (WidgetTester tester) async {

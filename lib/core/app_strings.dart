@@ -111,11 +111,11 @@ class AppStrings {
 
   String get alipayRegisterNew => _zh ? '注册新账号' : 'Create new account';
 
-  String get alipayBindTitle => _zh ? '绑定\n现有账号' : 'Link your\nexisting account';
+  String get alipayBindTitle => _zh ? '绑定账号' : 'Link account';
 
-  String get alipayBindDescription => _zh
-      ? '输入 Anchor 账号的邮箱或手机号，验证后即可绑定支付宝。'
-      : 'Enter the email or phone of your Anchor account, then verify it to link Alipay.';
+  /// 必须控制在一行内：内容区按 A05 的固定坐标排版，换行会压到输入框。
+  String get alipayBindDescription =>
+      _zh ? '验证后即可绑定该支付宝账号。' : 'Verify to link this Alipay account.';
 
   String get brandLabel => _zh ? 'Anchor 待办 品牌标志' : 'Anchor 待办 logo';
 
