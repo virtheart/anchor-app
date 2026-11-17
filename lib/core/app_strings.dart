@@ -2536,6 +2536,21 @@ class AppStrings {
             ? '再移 ${3 - moved} 项就放得下'
             : 'Move ${3 - moved} more to fit your free time');
 
+  /// 真实 Rebalance 的勾选结果行。
+  String assistantRebalanceSelected(int n) =>
+      _zh ? '已选择 $n 项调整' : (n == 1 ? '1 move selected' : '$n moves selected');
+  String get assistantRebalanceEmpty =>
+      _zh ? '暂时没有需要移动的任务' : 'Nothing needs to move right now';
+
+  /// H07 应用 AI 给出的动作。
+  String get assistantApplyActions => _zh ? '应用这些调整' : 'Apply these changes';
+  String assistantActionsApplied(int n) =>
+      _zh ? '已应用 $n 项调整' : (n == 1 ? '1 change applied' : '$n changes applied');
+  String get assistantActionMove => _zh ? '移动' : 'Move';
+  String get assistantActionComplete => _zh ? '完成' : 'Complete';
+  String get assistantActionPriority => _zh ? '优先级' : 'Priority';
+  String get assistantActionCreate => _zh ? '新建' : 'Create';
+
   /// H 分区的固定文案。数据层只存 key，切语言时在这里解析。
   String assistantText(String key) => switch (key) {
     'action_plan' => _zh ? '规划我的一天' : 'Plan my day',

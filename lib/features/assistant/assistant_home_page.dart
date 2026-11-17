@@ -80,15 +80,20 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
       AssistantActionType.breakDown => AssistantBreakdownPage.show(
         context,
         strings: s,
+        inboxStore: widget.inboxStore,
+        api: widget.assistantApi,
       ),
       AssistantActionType.brainDump => AssistantBrainDumpPage.show(
         context,
         strings: s,
         inboxStore: widget.inboxStore,
+        api: widget.assistantApi,
       ),
       AssistantActionType.rebalance => AssistantRebalancePage.show(
         context,
         strings: s,
+        inboxStore: widget.inboxStore,
+        api: widget.assistantApi,
       ),
     };
   }
@@ -106,6 +111,8 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
           strings: widget.strings,
           question: question,
           rich: rich,
+          inboxStore: widget.inboxStore,
+          api: widget.assistantApi,
         ),
       ),
     );

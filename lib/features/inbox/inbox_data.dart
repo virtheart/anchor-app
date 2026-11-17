@@ -881,6 +881,48 @@ class InboxStore extends ChangeNotifier {
     await toggleDone(id);
   }
 
+  /// AI 助手写回：移动日期 / 改优先级 / 完成 / 追加子任务。
+  ///
+  /// 子任务 patch 必须带上已有子任务的 id，否则后端会把它们当成新条目重复插入。
+  Future<void> rescheduleTask(String id, DateTime? date, {String? time}) async {
+    final TaskStore? remote = _remote;
+    if (remote == null) return;
+    final Map<String, dynamic> patch = <String, dynamic>{
+      'scheduled_on': date == null ? null : formatApiDate(date),
+      'triaged': true,
+    };
+    if (time != null) patch['scheduled_time'] = time;
+    await remote.updateTask(id, patch);
+  }
+
+  Future<void> setTaskPriority(String id, int priority) async {
+    final TaskStore? remote = _remote;
+    if (remote == null) return;
+    await remote.updateTask(id, <String, dynamic>{'priority': priority});
+  }
+
+  Future<void> setTaskDone(String id, bool done) async {
+    final TaskStore? remote = _remote;
+    if (remote == null) return;
+    await remote.setDone(id, done);
+  }
+
+  Future<void> appendSubtasks(String taskId, List<String> titles) async {
+    final TaskStore? remote = _remote;
+    if (remote == null || titles.isEmpty) return;
+    final TaskData? task = remote.taskById(taskId);
+    if (task == null) return;
+    await remote.updateTask(taskId, <String, dynamic>{
+      'subtasks': <Map<String, dynamic>>[
+        for (final SubtaskData subtask in task.subtasks) subtask.toPatch(),
+        for (final String title in titles)
+          <String, dynamic>{'title': title, 'done': false},
+      ],
+    });
+  }
+
+  bool hasTask(String id) => _remote?.taskById(id) != null;
+
   InboxTask _fromTask(TaskData task) => InboxTask(
     id: task.id,
     titleKey: task.title,

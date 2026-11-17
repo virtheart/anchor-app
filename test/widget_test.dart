@@ -619,6 +619,45 @@ class _FakeAssistantApi implements AssistantApi {
     calls += 1;
     return plan;
   }
+
+  @override
+  Future<AssistantChatData> chat(List<AssistantChatMessage> messages) async =>
+      const AssistantChatData(
+        reply: '收到。',
+        actions: <AssistantActionData>[],
+        source: 'heuristic',
+      );
+
+  @override
+  Future<AssistantBreakdownData> breakdown({
+    String? taskId,
+    String? title,
+    String? description,
+  }) async => const AssistantBreakdownData(
+    summary: '拆成 2 步。',
+    steps: <AssistantStepData>[
+      AssistantStepData(title: '收集材料', minutes: 20),
+      AssistantStepData(title: '完成初稿', minutes: 40),
+    ],
+    source: 'heuristic',
+  );
+
+  @override
+  Future<AssistantBrainDumpData> brainDump(String text) async =>
+      const AssistantBrainDumpData(
+        tasks: <AssistantDumpTaskData>[
+          AssistantDumpTaskData(title: '回复客户邮件', priority: 2),
+        ],
+        source: 'heuristic',
+      );
+
+  @override
+  Future<AssistantRebalanceData> rebalance() async =>
+      const AssistantRebalanceData(
+        summary: '把任务挪出高峰日。',
+        moves: <AssistantMoveData>[],
+        source: 'heuristic',
+      );
 }
 
 void main() {
@@ -4591,6 +4630,74 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Plan Friday'), findsOneWidget);
+    });
+
+    testWidgets('H07 注入接口后展示真实回复', (WidgetTester tester) async {
+      final InboxStore store = InboxStore();
+      await _pumpDesign(
+        tester,
+        AssistantChatPage(
+          strings: AppStrings(const Locale('en')),
+          question: 'What should I do first?',
+          inboxStore: store,
+          api: _FakeAssistantApi(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('What should I do first?'), findsOneWidget);
+      expect(find.text('收到。'), findsOneWidget);
+    });
+
+    testWidgets('H04 注入接口后展示模型拆解步骤', (WidgetTester tester) async {
+      final InboxStore store = InboxStore();
+      await _pumpDesign(
+        tester,
+        AssistantBreakdownPage(
+          strings: AppStrings(const Locale('en')),
+          inboxStore: store,
+          api: _FakeAssistantApi(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('拆成 2 步。'), findsOneWidget);
+      expect(find.text('收集材料'), findsOneWidget);
+      expect(find.text('完成初稿'), findsOneWidget);
+      expect(find.text('Add 2 subtasks'), findsOneWidget);
+    });
+
+    testWidgets('H05 注入接口后识别随手记', (WidgetTester tester) async {
+      final InboxStore store = InboxStore();
+      await _pumpDesign(
+        tester,
+        AssistantBrainDumpPage(
+          strings: AppStrings(const Locale('en')),
+          inboxStore: store,
+          api: _FakeAssistantApi(),
+        ),
+      );
+      await tester.enterText(
+        find.byKey(AssistantBrainDumpPage.noteKey),
+        'Reply to the client tomorrow',
+      );
+      await tester.pump(const Duration(milliseconds: 1000));
+      await tester.pumpAndSettle();
+      expect(find.text('回复客户邮件'), findsOneWidget);
+      expect(find.text('Add 1 task to Inbox'), findsOneWidget);
+    });
+
+    testWidgets('H06 无建议时展示接口总结且按钮为 0', (WidgetTester tester) async {
+      final InboxStore store = InboxStore();
+      await _pumpDesign(
+        tester,
+        AssistantRebalancePage(
+          strings: AppStrings(const Locale('en')),
+          inboxStore: store,
+          api: _FakeAssistantApi(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('把任务挪出高峰日。'), findsOneWidget);
+      expect(find.text('Move 0 tasks'), findsOneWidget);
     });
   });
 

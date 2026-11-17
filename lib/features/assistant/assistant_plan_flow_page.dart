@@ -102,9 +102,7 @@ class _AssistantPlanFlowPageState extends State<AssistantPlanFlowPage> {
   }
 
   void _revealIfReady() {
-    if (_plan != null &&
-        _phase == _PlanPhase.generating &&
-        _progress >= 3) {
+    if (_plan != null && _phase == _PlanPhase.generating && _progress >= 3) {
       setState(() => _phase = _PlanPhase.proposal);
     }
   }
