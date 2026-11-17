@@ -40,6 +40,7 @@ class _NewHabitPageState extends State<NewHabitPage> {
   TimeOfDay _reminder = const TimeOfDay(hour: 21, minute: 30);
   bool _onCalendar = false;
   bool _seeded = false;
+  bool _saving = false;
 
   bool get _isEditing => widget.editing != null;
 
@@ -59,9 +60,25 @@ class _NewHabitPageState extends State<NewHabitPage> {
       _goal = editing.goal;
       _cadence = editing.cadence;
       _section = editing.section;
+      _onCalendar = editing.onCalendar;
+      _reminder = _parseTime(editing.reminderTime) ?? _reminder;
       _name.text = AppStrings.of(context).habitName(editing.nameKey);
     }
   }
+
+  static TimeOfDay? _parseTime(String? value) {
+    if (value == null) return null;
+    final List<String> parts = value.split(':');
+    if (parts.length < 2) return null;
+    final int? hour = int.tryParse(parts[0]);
+    final int? minute = int.tryParse(parts[1]);
+    if (hour == null || minute == null) return null;
+    return TimeOfDay(hour: hour, minute: minute);
+  }
+
+  static String _formatTime(TimeOfDay value) =>
+      '${value.hour.toString().padLeft(2, '0')}:'
+      '${value.minute.toString().padLeft(2, '0')}:00';
 
   @override
   void dispose() {
@@ -102,28 +119,40 @@ class _NewHabitPageState extends State<NewHabitPage> {
     if (picked != null) setState(() => _reminder = picked);
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     final String name = _name.text.trim();
-    if (name.isEmpty) return;
+    if (name.isEmpty || _saving) return;
+    setState(() => _saving = true);
     final Habit? editing = widget.editing;
-    if (editing == null) {
-      widget.store.addHabit(
-        name: name,
-        icon: _icon,
-        cadence: _cadence,
-        goal: _goal,
-        unit: _unit,
-        section: _section,
+    try {
+      if (editing == null) {
+        await widget.store.addHabit(
+          name: name,
+          icon: _icon,
+          cadence: _cadence,
+          goal: _goal,
+          unit: _unit,
+          section: _section,
+          reminderTime: _formatTime(_reminder),
+          onCalendar: _onCalendar,
+        );
+      } else {
+        await widget.store.updateHabit(
+          editing.id,
+          name: name,
+          cadence: _cadence,
+          goal: _goal,
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppStrings.of(context).habitActionFailed)),
       );
-    } else {
-      widget.store.updateHabit(
-        editing.id,
-        name: name,
-        cadence: _cadence,
-        goal: _goal,
-      );
+      return;
     }
-    Navigator.of(context).pop(true);
+    if (mounted) Navigator.of(context).pop(true);
   }
 
   @override
@@ -251,13 +280,24 @@ class _NewHabitPageState extends State<NewHabitPage> {
                   disabledBackgroundColor: c.bgPrimary.withValues(alpha: 0.4),
                   shape: const StadiumBorder(),
                 ),
-                onPressed: _name.text.trim().isEmpty ? null : _submit,
-                child: Text(
-                  _isEditing ? s.saveLabel : s.newHabitStart,
-                  style: AppTextStyles.headingH5.copyWith(
-                    color: c.textOnPrimary,
-                  ),
-                ),
+                onPressed: _name.text.trim().isEmpty || _saving
+                    ? null
+                    : _submit,
+                child: _saving
+                    ? SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: c.textOnPrimary,
+                        ),
+                      )
+                    : Text(
+                        _isEditing ? s.saveLabel : s.newHabitStart,
+                        style: AppTextStyles.headingH5.copyWith(
+                          color: c.textOnPrimary,
+                        ),
+                      ),
               ),
             ),
           ),

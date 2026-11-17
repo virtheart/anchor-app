@@ -1571,13 +1571,27 @@ class AppStrings {
   String get habitRangeYear => _zh ? '年' : 'Year';
   String habitCompletionIn(String month) =>
       _zh ? '$month完成率' : 'Completion in $month';
-  String habitDelta(int delta, String prev) =>
-      _zh ? '比 $prev +$delta%' : '+$delta% vs $prev';
+  String habitDelta(int delta, String prev) {
+    final String signed = '${delta >= 0 ? '+' : ''}$delta%';
+    return _zh ? '比 $prev $signed' : '$signed vs $prev';
+  }
+
   String get habitByHabit => _zh ? '按习惯' : 'By habit';
   String get habitShare => _zh ? '分享' : 'Share';
 
   /// 分享按钮复制摘要后的轻提示（设计稿没有分享弹层）。
   String get habitStatsCopied => _zh ? '统计摘要已复制' : 'Summary copied';
+
+  /// G01 / G03 的服务端错误与空态。
+  String get habitLoadFailed => _zh ? '习惯加载失败' : "Couldn't load habits";
+  String get habitStatsFailed => _zh ? '统计加载失败' : "Couldn't load stats";
+  String get habitActionFailed => _zh ? '操作失败，请重试' : 'That did not go through';
+  String get habitRetry => _zh ? '重试' : 'Retry';
+  String get habitNoCheckIns => _zh ? '还没有打卡记录' : 'No check-ins yet';
+  String get habitEmptyTitle => _zh ? '还没有习惯' : 'No habits yet';
+  String get habitEmptyBody => _zh
+      ? '从喝水、阅读这样的小事开始。'
+      : 'Start with something small, like water or reading.';
 
   String monthName(int month) => _zh
       ? const <String>[

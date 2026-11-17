@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/features/calendar/calendar_data.dart';
 import 'package:anchor_app/features/calendar/calendar_page.dart';
+import 'package:anchor_app/features/habits/habits_data.dart';
 import 'package:anchor_app/features/habits/habits_page.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/features/inbox/inbox_page.dart';
@@ -34,6 +35,7 @@ List<HomeDestination> homeDestinations(
   AppStrings s, {
   InboxStore? inboxStore,
   CalendarStore? calendarStore,
+  HabitsStore? habitStore,
 }) => <HomeDestination>[
   HomeDestination(
     tab: AnchorTabSpec(
@@ -66,6 +68,6 @@ List<HomeDestination> homeDestinations(
       icon: _nav('habits'),
       activeIcon: _nav('habits_fill'),
     ),
-    page: (_) => const HabitsPage(),
+    page: (_) => HabitsPage(store: habitStore),
   ),
 ];

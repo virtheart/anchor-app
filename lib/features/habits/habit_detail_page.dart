@@ -51,8 +51,26 @@ class HabitDetailPage extends StatelessWidget {
       destructive: true,
     );
     if (!ok) return;
-    store.removeHabit(habitId);
+    try {
+      await store.removeHabit(habitId);
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(s.habitActionFailed)));
+      return;
+    }
     if (context.mounted) Navigator.of(context).pop();
+  }
+
+  /// 服务端只存 `HH:mm:ss`，G03 头部要的是 `8:30 AM` / `08:30`。
+  static String? _reminderLabel(AppStrings s, String? raw) {
+    if (raw == null) return null;
+    final List<String> parts = raw.split(':');
+    if (parts.length < 2) return null;
+    final int? hour = int.tryParse(parts[0]);
+    final int? minute = int.tryParse(parts[1]);
+    if (hour == null || minute == null) return null;
+    return s.time(TimeOfDay(hour: hour, minute: minute));
   }
 
   @override
@@ -105,7 +123,13 @@ class HabitDetailPage extends StatelessWidget {
                 child: ListView(
                   padding: EdgeInsets.fromLTRB(20, 16, 20, bottom),
                   children: <Widget>[
-                    _Header(habit: habit, strings: s),
+                    _Header(
+                      habit: habit,
+                      strings: s,
+                      time:
+                          habit.detailTime ??
+                          _reminderLabel(s, habit.reminderTime),
+                    ),
                     const SizedBox(height: 16),
                     _StatsRow(
                       habit: habit,
@@ -122,9 +146,13 @@ class HabitDetailPage extends StatelessWidget {
                           : null,
                     ),
                     const SizedBox(height: 16),
-                    _HeatmapCard(habit: habit, strings: s),
+                    _HeatmapCard(
+                      habit: habit,
+                      strings: s,
+                      todayIndex: store.isDemo ? 30 : store.todayIndex,
+                    ),
                     const SizedBox(height: 16),
-                    _LogCard(habit: habit, strings: s),
+                    _LogCard(habit: habit, strings: s, demo: store.isDemo),
                   ],
                 ),
               ),
@@ -137,10 +165,15 @@ class HabitDetailPage extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.habit, required this.strings});
+  const _Header({
+    required this.habit,
+    required this.strings,
+    required this.time,
+  });
 
   final Habit habit;
   final AppStrings strings;
+  final String? time;
 
   @override
   Widget build(BuildContext context) {
@@ -167,7 +200,7 @@ class _Header extends StatelessWidget {
                             ? '${habit.goal} ${strings.habitUnit(habit.unit.key)}'
                             : null),
                   cadence: strings.habitCadence(habit.cadence.key),
-                  time: habit.detailTime,
+                  time: time,
                 ),
                 style: AppTextStyles.bodySmallMedium.copyWith(
                   color: c.textSecondary,
@@ -268,19 +301,33 @@ class _StatCard extends StatelessWidget {
 
 /// 最近 5 周热力图：7 列（周一→周日）× 5 行，今天那格是黄底黑框。
 class _HeatmapCard extends StatelessWidget {
-  const _HeatmapCard({required this.habit, required this.strings});
+  const _HeatmapCard({
+    required this.habit,
+    required this.strings,
+    required this.todayIndex,
+  });
 
   final Habit habit;
   final AppStrings strings;
+  final int todayIndex;
 
   static const double _cell = 30;
   static const double _gap = 6;
 
+  /// 服务端给的是 35 格扁平数组；示例模式仍用确定性图案兜底。
+  List<List<int>> get _grid {
+    if (habit.heatmap.length == 35) {
+      return <List<int>>[
+        for (int w = 0; w < 5; w++) habit.heatmap.sublist(w * 7, w * 7 + 7),
+      ];
+    }
+    return habitHeatmap(habit.id, todayIndex: todayIndex);
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppSemanticColors c = AppSemanticColors.of(context);
-    // 设计稿里「今天」落在最后一行第 3 格（4×7 + 2）。
-    final List<List<int>> grid = habitHeatmap(habit.id, todayIndex: 30);
+    final List<List<int>> grid = _grid;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -414,30 +461,61 @@ class _HeatCell extends StatelessWidget {
 
 /// 最近三天打卡记录：`Today 3.1 mi · 26:40`。
 class _LogCard extends StatelessWidget {
-  const _LogCard({required this.habit, required this.strings});
+  const _LogCard({
+    required this.habit,
+    required this.strings,
+    required this.demo,
+  });
 
   final Habit habit;
   final AppStrings strings;
 
+  /// 示例模式没有真实记录，按设计稿生成三行占位。
+  final bool demo;
+
+  String _value(HabitLog log) {
+    if (!habit.counted) return strings.habitLegendDone;
+    return '${log.value} ${strings.habitUnit(habit.unit.key)}';
+  }
+
   /// 今日 + 前两天各一条。跑步用设计稿那组「距离 · 用时」；
   /// 其余计数型写当天的量，布尔型只写完成 —— 都套跑步数据会像假数据。
-  List<(int, String)> _rows(AppStrings s) {
+  List<(DateTime, String)> _rows() {
+    final DateTime today = DateTime.now();
+    if (habit.logs.isNotEmpty) {
+      return <(DateTime, String)>[
+        for (final HabitLog log in habit.logs.take(3))
+          (DateTime(log.date.year, log.date.month, log.date.day), _value(log)),
+      ];
+    }
+    if (!demo) return const <(DateTime, String)>[];
     if (habit.goalText != null) {
-      return <(int, String)>[
-        for (final HabitLog log in habitLogSample())
-          (log.daysAgo, s.habitLogValue(log.distance, log.duration)),
+      return <(DateTime, String)>[
+        (today, strings.habitLogValue('3.1', '26:40')),
+        (
+          today.subtract(const Duration(days: 1)),
+          strings.habitLogValue('2.8', '24:05'),
+        ),
+        (
+          today.subtract(const Duration(days: 2)),
+          strings.habitLogValue('3.4', '28:12'),
+        ),
       ];
     }
     final String value = habit.counted
-        ? '${habit.goal} ${s.habitUnit(habit.unit.key)}'
-        : s.habitLegendDone;
-    return <(int, String)>[(0, value), (1, value), (2, value)];
+        ? '${habit.goal} ${strings.habitUnit(habit.unit.key)}'
+        : strings.habitLegendDone;
+    return <(DateTime, String)>[
+      (today, value),
+      (today.subtract(const Duration(days: 1)), value),
+      (today.subtract(const Duration(days: 2)), value),
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
     final AppSemanticColors c = AppSemanticColors.of(context);
-    final List<(int, String)> rows = _rows(strings);
+    final List<(DateTime, String)> rows = _rows();
     final DateTime now = DateTime.now();
 
     return Container(
@@ -447,37 +525,47 @@ class _LogCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(color: c.borderSubtle),
       ),
-      child: Column(
-        children: <Widget>[
-          for (int i = 0; i < rows.length; i++) ...<Widget>[
-            if (i > 0) Divider(height: 1, color: c.borderSubtle),
-            SizedBox(
-              height: 46,
-              child: Row(
-                children: <Widget>[
-                  Text(
-                    rows[i].$1 == 0
-                        ? strings.todayTag
-                        : strings.weekdayShort(
-                            now.subtract(Duration(days: rows[i].$1)),
-                          ),
-                    style: AppTextStyles.bodySmallMedium.copyWith(
-                      color: c.textPrimary,
-                    ),
+      child: rows.isEmpty
+          ? SizedBox(
+              height: 72,
+              child: Center(
+                child: Text(
+                  strings.habitNoCheckIns,
+                  style: AppTextStyles.bodySmallMedium.copyWith(
+                    color: c.textTertiary,
                   ),
-                  const Spacer(),
-                  Text(
-                    rows[i].$2,
-                    style: AppTextStyles.bodySmallMedium.copyWith(
-                      color: c.textSecondary,
+                ),
+              ),
+            )
+          : Column(
+              children: <Widget>[
+                for (int i = 0; i < rows.length; i++) ...<Widget>[
+                  if (i > 0) Divider(height: 1, color: c.borderSubtle),
+                  SizedBox(
+                    height: 46,
+                    child: Row(
+                      children: <Widget>[
+                        Text(
+                          HabitWeek.sameDay(rows[i].$1, now)
+                              ? strings.todayTag
+                              : strings.weekdayShort(rows[i].$1),
+                          style: AppTextStyles.bodySmallMedium.copyWith(
+                            color: c.textPrimary,
+                          ),
+                        ),
+                        const Spacer(),
+                        Text(
+                          rows[i].$2,
+                          style: AppTextStyles.bodySmallMedium.copyWith(
+                            color: c.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
-              ),
+              ],
             ),
-          ],
-        ],
-      ),
     );
   }
 }

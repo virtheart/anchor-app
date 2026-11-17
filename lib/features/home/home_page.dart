@@ -10,6 +10,8 @@ import 'package:anchor_app/core/task_store.dart';
 import 'package:anchor_app/features/capture/capture_page.dart';
 import 'package:anchor_app/features/capture/capture_parser.dart';
 import 'package:anchor_app/features/calendar/calendar_data.dart';
+import 'package:anchor_app/features/habits/habit_scope.dart';
+import 'package:anchor_app/features/habits/habits_data.dart';
 import 'package:anchor_app/features/home/home_destinations.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/features/today/all_done_page.dart';
@@ -175,10 +177,12 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
+    final HabitsStore? habits = HabitStoreScope.maybeOf(context);
     final List<HomeDestination> destinations = homeDestinations(
       s,
       inboxStore: _inbox,
       calendarStore: _calendar,
+      habitStore: habits,
     );
 
     // 设计稿 402 × 874：胶囊底边 834 = 底部 34 的 Home Indicator 区 + 6 留白。

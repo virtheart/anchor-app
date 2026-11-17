@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/habit_api.dart';
 import 'package:anchor_app/features/habits/habits_data.dart';
 import 'package:anchor_app/features/habits/widgets/habit_icon_tile.dart';
 import 'package:anchor_app/widgets/anchor_controls.dart';
@@ -25,14 +28,24 @@ class HabitStatsPage extends StatefulWidget {
 class _HabitStatsPageState extends State<HabitStatsPage> {
   HabitStatsRange _range = HabitStatsRange.month;
 
+  @override
+  void initState() {
+    super.initState();
+    // 首次拉取会 notifyListeners，放到微任务里避开构建期间的通知。
+    scheduleMicrotask(widget.store.ensureStats);
+  }
+
   int get _bars => _range == HabitStatsRange.week ? 7 : 12;
+
+  int get _completion =>
+      widget.store.statsFor(_range)?.completion ?? _range.completion;
 
   Future<void> _share() async {
     final AppStrings s = AppStrings.of(context);
     final DateTime now = DateTime.now();
     final String text =
         '${s.habitStatsTitle} · ${s.monthName(now.month)} '
-        '${_range.completion}%';
+        '$_completion%';
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -45,84 +58,144 @@ class _HabitStatsPageState extends State<HabitStatsPage> {
     final AppSemanticColors c = AppSemanticColors.of(context);
     final double top = MediaQuery.viewPaddingOf(context).top;
     final double bottom = 24 + MediaQuery.viewPaddingOf(context).bottom;
-    final DateTime now = DateTime.now();
 
-    final List<double> series = habitChartSeries(
-      _range,
-      widget.store.habits.length + _range.index,
+    return AnimatedBuilder(
+      animation: widget.store,
+      builder: (BuildContext context, Widget? _) {
+        // 这些值都依赖 store，必须在 builder 内求值，否则通知到达时仍是旧值。
+        final DateTime now = DateTime.now();
+        final HabitStatsRangeData? stats = widget.store.statsFor(_range);
+        final bool demo = widget.store.isDemo;
+        final bool loading =
+            !demo && stats == null && !widget.store.statsFailed;
+        final bool failed = !demo && stats == null && widget.store.statsFailed;
+        final List<double> series =
+            stats?.series ??
+            habitChartSeries(_range, widget.store.habits.length + _range.index);
+        final int completion = stats?.completion ?? _range.completion;
+        final int delta = stats?.delta ?? _range.delta;
+        final DateTime start = _range == HabitStatsRange.year
+            ? DateTime(now.year, now.month - (_bars - 1))
+            : now.subtract(Duration(days: _bars - 1));
+        final DateTime prev = _range == HabitStatsRange.year
+            ? DateTime(now.year, now.month - 12)
+            : (now.month == 1
+                  ? DateTime(now.year - 1, 12)
+                  : DateTime(now.year, now.month - 1));
+
+        return Scaffold(
+          backgroundColor: c.bgCanvas,
+          body: Column(
+            children: <Widget>[
+              Padding(
+                padding: EdgeInsets.fromLTRB(20, top > 0 ? top + 6 : 62, 20, 0),
+                child: AnchorPageTopBar(
+                  title: s.habitStatsTitle,
+                  onBack: () => Navigator.of(context).pop(),
+                  trailing: <Widget>[
+                    AnchorRoundIconButton(
+                      key: const Key('habit_stats_share'),
+                      icon: Icons.ios_share,
+                      label: s.habitShare,
+                      onTap: _share,
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(20, 14, 20, bottom),
+                  children: <Widget>[
+                    _RangeSwitch(
+                      value: _range,
+                      labels: <HabitStatsRange, String>{
+                        HabitStatsRange.week: s.habitRangeWeek,
+                        HabitStatsRange.month: s.habitRangeMonth,
+                        HabitStatsRange.year: s.habitRangeYear,
+                      },
+                      onChanged: (HabitStatsRange v) =>
+                          setState(() => _range = v),
+                    ),
+                    const SizedBox(height: 14),
+                    if (failed)
+                      _StatsFailed(
+                        message: s.habitStatsFailed,
+                        retryLabel: s.habitRetry,
+                        onRetry: () => widget.store.loadStats(force: true),
+                      )
+                    else if (loading)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 60),
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else ...<Widget>[
+                      _OverviewCard(
+                        title: s.habitCompletionIn(
+                          _range == HabitStatsRange.year
+                              ? '${now.year}'
+                              : s.monthName(now.month),
+                        ),
+                        value: '$completion%',
+                        deltaLabel: s.habitDelta(
+                          delta,
+                          _range == HabitStatsRange.year
+                              ? '${now.year - 1}'
+                              : s.monthShort(prev.month),
+                        ),
+                        series: series,
+                        startLabel: _range == HabitStatsRange.year
+                            ? s.monthShort(start.month)
+                            : '${s.monthShort(start.month)} ${start.day}',
+                        endLabel: _range == HabitStatsRange.year
+                            ? s.monthShort(now.month)
+                            : '${s.monthShort(now.month)} ${now.day}',
+                      ),
+                      const SizedBox(height: 14),
+                      _ByHabitCard(
+                        habits: widget.store.habits,
+                        title: s.habitByHabit,
+                        strings: s,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
-    final DateTime start = _range == HabitStatsRange.year
-        ? DateTime(now.year, now.month - (_bars - 1))
-        : now.subtract(Duration(days: _bars - 1));
-    final DateTime prev = _range == HabitStatsRange.year
-        ? DateTime(now.year, now.month - 12)
-        : (now.month == 1
-              ? DateTime(now.year - 1, 12)
-              : DateTime(now.year, now.month - 1));
+  }
+}
 
-    return Scaffold(
-      backgroundColor: c.bgCanvas,
-      body: Column(
+class _StatsFailed extends StatelessWidget {
+  const _StatsFailed({
+    required this.message,
+    required this.retryLabel,
+    required this.onRetry,
+  });
+
+  final String message;
+  final String retryLabel;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 60),
+      child: Column(
         children: <Widget>[
-          Padding(
-            padding: EdgeInsets.fromLTRB(20, top > 0 ? top + 6 : 62, 20, 0),
-            child: AnchorPageTopBar(
-              title: s.habitStatsTitle,
-              onBack: () => Navigator.of(context).pop(),
-              trailing: <Widget>[
-                AnchorRoundIconButton(
-                  key: const Key('habit_stats_share'),
-                  icon: Icons.ios_share,
-                  label: s.habitShare,
-                  onTap: _share,
-                ),
-              ],
+          Icon(Icons.cloud_off, size: 32, color: c.textTertiary),
+          const SizedBox(height: 12),
+          Text(
+            message,
+            style: AppTextStyles.bodySmallMedium.copyWith(
+              color: c.textSecondary,
             ),
           ),
-          Expanded(
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(20, 14, 20, bottom),
-              children: <Widget>[
-                _RangeSwitch(
-                  value: _range,
-                  labels: <HabitStatsRange, String>{
-                    HabitStatsRange.week: s.habitRangeWeek,
-                    HabitStatsRange.month: s.habitRangeMonth,
-                    HabitStatsRange.year: s.habitRangeYear,
-                  },
-                  onChanged: (HabitStatsRange v) => setState(() => _range = v),
-                ),
-                const SizedBox(height: 14),
-                _OverviewCard(
-                  title: s.habitCompletionIn(
-                    _range == HabitStatsRange.year
-                        ? '${now.year}'
-                        : s.monthName(now.month),
-                  ),
-                  value: '${_range.completion}%',
-                  deltaLabel: s.habitDelta(
-                    _range.delta,
-                    _range == HabitStatsRange.year
-                        ? '${now.year - 1}'
-                        : s.monthShort(prev.month),
-                  ),
-                  series: series,
-                  startLabel: _range == HabitStatsRange.year
-                      ? s.monthShort(start.month)
-                      : '${s.monthShort(start.month)} ${start.day}',
-                  endLabel: _range == HabitStatsRange.year
-                      ? s.monthShort(now.month)
-                      : '${s.monthShort(now.month)} ${now.day}',
-                ),
-                const SizedBox(height: 14),
-                _ByHabitCard(
-                  habits: widget.store.habits,
-                  title: s.habitByHabit,
-                  strings: s,
-                ),
-              ],
-            ),
-          ),
+          const SizedBox(height: 12),
+          OutlinedButton(onPressed: onRetry, child: Text(retryLabel)),
         ],
       ),
     );
@@ -225,6 +298,7 @@ class _OverviewCard extends StatelessWidget {
             children: <Widget>[
               Text(
                 value,
+                key: const Key('habit_stats_value'),
                 style: AppTextStyles.numberLarge.copyWith(color: c.textPrimary),
               ),
               const Spacer(),

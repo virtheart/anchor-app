@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/features/habits/check_in_sheet.dart';
 import 'package:anchor_app/features/habits/habit_detail_page.dart';
+import 'package:anchor_app/features/habits/habit_scope.dart';
 import 'package:anchor_app/features/habits/habit_stats_page.dart';
 import 'package:anchor_app/features/habits/habits_data.dart';
 import 'package:anchor_app/features/habits/new_habit_page.dart';
@@ -32,16 +35,42 @@ class HabitsPage extends StatefulWidget {
 }
 
 class _HabitsPageState extends State<HabitsPage> {
-  late final HabitsStore _store = widget.store ?? HabitsStore();
-  late final HabitWeek _week = HabitWeek.of(DateTime.now());
+  HabitsStore? _store;
+  HabitsStore? _fallback;
+  bool _requested = false;
+
+  HabitsStore get _s => _store!;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final HabitsStore next =
+        widget.store ??
+        HabitStoreScope.maybeOf(context) ??
+        (_fallback ??= HabitsStore());
+    if (!identical(next, _store)) {
+      _store = next;
+      _requested = false;
+    }
+    if (_requested) return;
+    _requested = true;
+    // 初次加载会 notifyListeners，放到微任务里避开构建期间的 setState。
+    scheduleMicrotask(_s.ensureLoaded);
+  }
+
+  @override
+  void dispose() {
+    _fallback?.dispose();
+    super.dispose();
+  }
 
   void _openStats() => Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(builder: (_) => HabitStatsPage(store: _store)),
+    MaterialPageRoute<void>(builder: (_) => HabitStatsPage(store: _s)),
   );
 
   Future<void> _openNewHabit() async {
     final bool? created = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(builder: (_) => NewHabitPage(store: _store)),
+      MaterialPageRoute<bool>(builder: (_) => NewHabitPage(store: _s)),
     );
     if (created == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -52,17 +81,24 @@ class _HabitsPageState extends State<HabitsPage> {
 
   void _openDetail(Habit habit) => Navigator.of(context).push<void>(
     MaterialPageRoute<void>(
-      builder: (_) => HabitDetailPage(store: _store, habitId: habit.id),
+      builder: (_) => HabitDetailPage(store: _s, habitId: habit.id),
     ),
   );
 
   Future<void> _onControlTap(Habit habit) async {
-    if (!habit.counted) {
-      _store.toggle(habit.id);
-      return;
+    try {
+      if (!habit.counted) {
+        await _s.toggle(habit.id);
+        return;
+      }
+      final int? value = await showCheckInSheet(context, habit: habit);
+      if (value != null) await _s.checkIn(habit.id, value);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppStrings.of(context).habitActionFailed)),
+      );
     }
-    final int? value = await showCheckInSheet(context, habit: habit);
-    if (value != null) _store.checkIn(habit.id, value);
   }
 
   @override
@@ -79,64 +115,153 @@ class _HabitsPageState extends State<HabitsPage> {
         16;
 
     return AnimatedBuilder(
-      animation: _store,
-      builder: (BuildContext context, Widget? _) => ColoredBox(
-        color: c.bgCanvas,
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(20, top, 20, bottom),
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    s.habitsTitle,
-                    style: AppTextStyles.headingH1.copyWith(
-                      color: c.textPrimary,
+      animation: _s,
+      builder: (BuildContext context, Widget? _) {
+        final HabitWeek week = _s.week ?? HabitWeek.of(DateTime.now());
+        final bool failed = _s.failed && !_s.loaded;
+        final bool firstLoad = !_s.isDemo && !_s.loaded && !failed;
+        return ColoredBox(
+          color: c.bgCanvas,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(20, top, 20, bottom),
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      s.habitsTitle,
+                      style: AppTextStyles.headingH1.copyWith(
+                        color: c.textPrimary,
+                      ),
                     ),
                   ),
+                  AnchorRoundIconButton(
+                    key: const Key('habits_stats'),
+                    icon: Icons.bar_chart_rounded,
+                    label: s.habitStatsTitle,
+                    onTap: _openStats,
+                  ),
+                  const SizedBox(width: 8),
+                  AnchorRoundIconButton(
+                    key: const Key('habits_new'),
+                    icon: Icons.add,
+                    label: s.newHabitTitle,
+                    onTap: _openNewHabit,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              if (firstLoad)
+                const Padding(
+                  padding: EdgeInsets.only(top: 80),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (failed)
+                _LoadFailed(
+                  message: s.habitLoadFailed,
+                  retryLabel: s.habitRetry,
+                  onRetry: _s.refresh,
+                )
+              else if (_s.total == 0)
+                _EmptyState(strings: s, onStart: _openNewHabit)
+              else ...<Widget>[
+                _DateStrip(week: week, strings: s),
+                const SizedBox(height: 16),
+                _SummaryBar(
+                  done: _s.doneCount,
+                  total: _s.total,
+                  streak: _s.longestStreak,
+                  strings: s,
                 ),
-                AnchorRoundIconButton(
-                  key: const Key('habits_stats'),
-                  icon: Icons.bar_chart_rounded,
-                  label: s.habitStatsTitle,
-                  onTap: _openStats,
+                const SizedBox(height: 24),
+                _Section(
+                  label: s.habitsMorning,
+                  habits: _s.section(HabitSection.morning),
+                  strings: s,
+                  onOpen: _openDetail,
+                  onControl: _onControlTap,
                 ),
-                const SizedBox(width: 8),
-                AnchorRoundIconButton(
-                  key: const Key('habits_new'),
-                  icon: Icons.add,
-                  label: s.newHabitTitle,
-                  onTap: _openNewHabit,
+                const SizedBox(height: 24),
+                _Section(
+                  label: s.habitsEvening,
+                  habits: _s.section(HabitSection.evening),
+                  strings: s,
+                  onOpen: _openDetail,
+                  onControl: _onControlTap,
                 ),
               ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _LoadFailed extends StatelessWidget {
+  const _LoadFailed({
+    required this.message,
+    required this.retryLabel,
+    required this.onRetry,
+  });
+
+  final String message;
+  final String retryLabel;
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 80),
+      child: Column(
+        children: <Widget>[
+          Icon(Icons.cloud_off, size: 32, color: c.textTertiary),
+          const SizedBox(height: 12),
+          Text(
+            message,
+            style: AppTextStyles.bodySmallMedium.copyWith(
+              color: c.textSecondary,
             ),
-            const SizedBox(height: 16),
-            _DateStrip(week: _week, strings: s),
-            const SizedBox(height: 16),
-            _SummaryBar(
-              done: _store.doneCount,
-              total: _store.total,
-              streak: _store.longestStreak,
-              strings: s,
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton(onPressed: onRetry, child: Text(retryLabel)),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({required this.strings, required this.onStart});
+
+  final AppStrings strings;
+  final Future<void> Function() onStart;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 48),
+      child: Column(
+        children: <Widget>[
+          Icon(Icons.self_improvement, size: 40, color: c.textTertiary),
+          const SizedBox(height: 14),
+          Text(
+            strings.habitEmptyTitle,
+            style: AppTextStyles.headingH5.copyWith(color: c.textPrimary),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            strings.habitEmptyBody,
+            textAlign: TextAlign.center,
+            style: AppTextStyles.bodySmallMedium.copyWith(
+              color: c.textSecondary,
             ),
-            const SizedBox(height: 24),
-            _Section(
-              label: s.habitsMorning,
-              habits: _store.section(HabitSection.morning),
-              strings: s,
-              onOpen: _openDetail,
-              onControl: _onControlTap,
-            ),
-            const SizedBox(height: 24),
-            _Section(
-              label: s.habitsEvening,
-              habits: _store.section(HabitSection.evening),
-              strings: s,
-              onOpen: _openDetail,
-              onControl: _onControlTap,
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 18),
+          FilledButton(onPressed: onStart, child: Text(strings.newHabitTitle)),
+        ],
       ),
     );
   }
