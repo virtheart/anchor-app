@@ -17,9 +17,11 @@ import 'package:anchor_app/features/inbox/inbox_page.dart';
 import 'package:anchor_app/features/inbox/priority_matrix_page.dart';
 import 'package:anchor_app/features/inbox/project_page.dart';
 import 'package:anchor_app/features/inbox/triage_page.dart';
+import 'package:anchor_app/features/search/notification_detail_page.dart';
 import 'package:anchor_app/features/search/notifications_page.dart';
 import 'package:anchor_app/features/search/search_data.dart';
 import 'package:anchor_app/features/search/search_page.dart';
+import 'package:anchor_app/features/today/today_scenario_launcher.dart';
 import 'package:anchor_app/widgets/anchor_dialog.dart';
 
 /// D · Inbox & Projects / G · Habits / K · Search & Notifications 的验收用例。
@@ -736,11 +738,7 @@ void main() {
 
     expect(find.text('Cancel'), findsOneWidget);
     expect(find.text('Due this week'), findsOneWidget);
-    expect(
-      find.text('Recent'),
-      findsNothing,
-      reason: '没有真实历史时不应该显示示例搜索词',
-    );
+    expect(find.text('Recent'), findsNothing, reason: '没有真实历史时不应该显示示例搜索词');
     expect(find.text('expense report'), findsNothing);
     expect(find.text('Jump to'), findsOneWidget);
   });
@@ -792,6 +790,53 @@ void main() {
     store.markAllRead();
     await tester.pumpAndSettle();
     expect(store.unreadCount, 0);
+  });
+
+  testWidgets('K03 通知：没有跳转目标时点开也要进入内容页', (WidgetTester tester) async {
+    const AppStrings s = AppStrings(Locale('en'));
+    final NotificationsStore store = NotificationsStore();
+    await _pump(tester, NotificationsCenterPage(store: store));
+
+    final AppNotification mention = store.items.firstWhere(
+      (AppNotification n) => n.id == 'n1',
+    );
+    await tester.tap(find.text(mention.displayTitle(s)));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NotificationDetailPage), findsOneWidget);
+    expect(find.text(mention.displayBody(s)), findsOneWidget);
+    expect(
+      store.items.firstWhere((AppNotification n) => n.id == 'n1').unread,
+      isFalse,
+    );
+  });
+
+  testWidgets('K03 通知：简报与晚间回顾交给 Today 场景页', (WidgetTester tester) async {
+    const AppStrings s = AppStrings(Locale('en'));
+    final List<String> opened = <String>[];
+    TodayScenarioLauncher.register(
+      morningBrief: () async {
+        opened.add('morning');
+        return true;
+      },
+      eveningReview: () async {
+        opened.add('evening');
+        return true;
+      },
+    );
+    addTearDown(TodayScenarioLauncher.unregister);
+
+    final NotificationsStore store = NotificationsStore();
+    await _pump(tester, NotificationsCenterPage(store: store));
+
+    final AppNotification brief = store.items.firstWhere(
+      (AppNotification n) => n.kind == NotificationKind.brief,
+    );
+    await tester.tap(find.text(brief.displayTitle(s)));
+    await tester.pumpAndSettle();
+
+    expect(opened, <String>['morning']);
+    expect(find.byType(NotificationDetailPage), findsNothing);
   });
 
   testWidgets('K04 空态：筛到没有内容时给空状态与设置入口', (WidgetTester tester) async {

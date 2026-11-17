@@ -30,6 +30,7 @@ import 'package:anchor_app/features/today/morning_brief_page.dart';
 import 'package:anchor_app/features/today/overdue_reschedule_sheet.dart';
 import 'package:anchor_app/features/today/today_data.dart';
 import 'package:anchor_app/features/today/today_scenarios.dart';
+import 'package:anchor_app/features/today/today_scenario_launcher.dart';
 import 'package:anchor_app/features/today/today_task.dart';
 import 'package:anchor_app/features/today/widgets/day_ribbon.dart';
 import 'package:anchor_app/features/today/widgets/day_ribbon_data.dart';
@@ -104,6 +105,40 @@ class _TodayPageState extends State<TodayPage> {
     if (_store != null && !_store!.loaded) unawaited(_store!.load());
     _focus = FocusStoreScope.maybeOf(context);
     unawaited(_focus?.ensureLoaded());
+    TodayScenarioLauncher.register(
+      morningBrief: _launchMorningBrief,
+      eveningReview: _launchEveningReview,
+    );
+  }
+
+  @override
+  void dispose() {
+    TodayScenarioLauncher.unregister();
+    super.dispose();
+  }
+
+  List<TodayTask> _liveTodayTasks() {
+    final TaskStore? store = _store;
+    if (store == null) return _tasks;
+    return store.todayTasks.map(_todayTaskFromData).toList(growable: false);
+  }
+
+  Future<bool> _launchMorningBrief() async {
+    if (!mounted) return false;
+    final List<TodayTask> tasks = _liveTodayTasks();
+    if (!tasks.any((TodayTask task) => !task.done)) return false;
+    await _openMorningBrief(
+      _morningBriefData(context, AppStrings.of(context), tasks),
+    );
+    return true;
+  }
+
+  Future<bool> _launchEveningReview() async {
+    if (!mounted) return false;
+    await _openEveningReview(
+      _eveningReviewData(context, AppStrings.of(context)),
+    );
+    return true;
   }
 
   Future<void> _openDetail(TodayTask task) async {

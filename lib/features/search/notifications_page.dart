@@ -15,7 +15,9 @@ import 'package:anchor_app/features/habits/habit_detail_page.dart';
 import 'package:anchor_app/features/habits/habit_scope.dart';
 import 'package:anchor_app/features/habits/habits_data.dart';
 import 'package:anchor_app/features/profile/notifications_page.dart';
+import 'package:anchor_app/features/search/notification_detail_page.dart';
 import 'package:anchor_app/features/search/search_data.dart';
+import 'package:anchor_app/features/today/today_scenario_launcher.dart';
 import 'package:anchor_app/widgets/anchor_controls.dart';
 
 /// K03 Notifications / K04 空状态。
@@ -88,9 +90,7 @@ class _NotificationsCenterPageState extends State<NotificationsCenterPage> {
             ),
           ),
         ),
-        onSkip: data.seriesId == null
-            ? null
-            : () => _skipTask(tasks, data.id),
+        onSkip: data.seriesId == null ? null : () => _skipTask(tasks, data.id),
       );
       return;
     }
@@ -103,10 +103,41 @@ class _NotificationsCenterPageState extends State<NotificationsCenterPage> {
           builder: (_) => HabitDetailPage(store: habits, habitId: habitId!),
         ),
       );
+      return;
     }
+
+    // 简报 / 晚间回顾没有任务可跳转，回到 Today 打开对应场景页；
+    // 其他无目标的通知至少进入内容页，而不是只把红点消掉。
+    if (notification.kind == NotificationKind.brief) {
+      final Future<bool> Function()? opener =
+          notification.serverKind == 'evening_review'
+          ? TodayScenarioLauncher.openEveningReview
+          : TodayScenarioLauncher.openMorningBrief;
+      if (opener != null) {
+        final NavigatorState navigator = Navigator.of(context);
+        navigator.popUntil((Route<dynamic> route) => route.isFirst);
+        if (await opener()) return;
+        await navigator.push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => NotificationDetailPage(notification: notification),
+          ),
+        );
+        return;
+      }
+    }
+
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => NotificationDetailPage(notification: notification),
+      ),
+    );
   }
 
-  Future<void> _saveTask(TaskStore tasks, String id, Map<String, dynamic> patch) async {
+  Future<void> _saveTask(
+    TaskStore tasks,
+    String id,
+    Map<String, dynamic> patch,
+  ) async {
     try {
       await tasks.updateTask(id, patch);
     } catch (_) {

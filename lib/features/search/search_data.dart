@@ -68,6 +68,7 @@ class AppNotification {
     this.taskId,
     this.habitId,
     this.projectId,
+    this.serverKind,
   });
 
   final String id;
@@ -93,6 +94,10 @@ class AppNotification {
   final String? taskId;
   final String? habitId;
   final String? projectId;
+
+  /// 服务端原始类型；简报与晚间回顾都归一成 [NotificationKind.brief]，
+  /// 点按时靠它区分要打开哪个页面。
+  final String? serverKind;
 
   String displayTitle(AppStrings s) => title?.isNotEmpty == true
       ? title!
@@ -123,6 +128,7 @@ class AppNotification {
     taskId: taskId,
     habitId: habitId,
     projectId: projectId,
+    serverKind: serverKind,
   );
 
   factory AppNotification.fromServer(NotificationData data, DateTime now) {
@@ -162,6 +168,7 @@ class AppNotification {
       taskId: data.taskId,
       habitId: data.habitId,
       projectId: data.projectId,
+      serverKind: data.kind,
     );
   }
 }
