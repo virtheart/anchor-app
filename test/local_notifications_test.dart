@@ -272,6 +272,37 @@ void main() {
     expect(again.snoozeOf, 42);
   });
 
+  test('稍后提醒可按任务查询，并在重启后仍能恢复', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final LocalNotificationService service = LocalNotificationService(
+      prefs: prefs,
+    );
+    final LocalReminder reminder = LocalReminder(
+      id: 43,
+      when: DateTime.now(),
+      title: 'T',
+      body: 'B',
+      taskId: 't1',
+    );
+
+    expect(service.snoozeForTask('t1'), isNull);
+    await service.snooze(reminder, delay: const Duration(minutes: 10));
+    final LocalReminder? snoozed = service.snoozeForTask('t1');
+    expect(snoozed, isNotNull);
+    expect(snoozed!.when.isAfter(DateTime.now()), isTrue);
+    expect(service.snoozeForTask('t2'), isNull);
+
+    final LocalNotificationService restarted = LocalNotificationService(
+      prefs: prefs,
+    );
+    expect(restarted.snoozeForTask('t1'), isNotNull);
+
+    await service.dismiss(reminder);
+    expect(service.snoozeForTask('t1'), isNull);
+  });
+
   test('通知通道按提醒音区分，默认音沿用旧通道', () {
     expect(localReminderChannelId('task_alarms', ''), 'task_alarms');
     expect(localReminderChannelId('task_reminders', ''), 'task_reminders');
@@ -279,10 +310,7 @@ void main() {
       localReminderChannelId('task_alarms', 'silent'),
       'task_alarms-silent',
     );
-    expect(
-      localReminderChannelId('task_alarms', 'chime'),
-      'task_alarms-chime',
-    );
+    expect(localReminderChannelId('task_alarms', 'chime'), 'task_alarms-chime');
     expect(
       localReminderChannelId('task_reminders', 'deep'),
       'task_reminders-deep',

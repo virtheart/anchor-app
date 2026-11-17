@@ -294,7 +294,7 @@ DateTime _weekStart(DateTime date) => DateTime(
 
 /// 本地系统通知：App 退到后台时把接下来的提醒排进系统，回到前台再撤销，
 /// 与 WebSocket 的前台推送不重复。排期时刻全部来自服务端的 remind_at。
-class LocalNotificationService {
+class LocalNotificationService extends ChangeNotifier {
   LocalNotificationService({
     FlutterLocalNotificationsPlugin? plugin,
     this.prefs,
@@ -410,11 +410,24 @@ class LocalNotificationService {
     return List<LocalReminder>.unmodifiable(_snoozes);
   }
 
+  /// 任务当前生效的稍后提醒（没有则为 null），任务卡 / 详情用它标记状态。
+  LocalReminder? snoozeForTask(String taskId) {
+    _loadSnoozes();
+    final DateTime now = DateTime.now();
+    for (final LocalReminder reminder in _snoozes) {
+      if (reminder.taskId == taskId && reminder.when.isAfter(now)) {
+        return reminder;
+      }
+    }
+    return null;
+  }
+
   /// 注销 / 退出登录：连同稍后提醒一起清空。
   Future<void> reset() async {
     await initialize();
     _snoozes.clear();
     await _persistSnoozes();
+    notifyListeners();
     if (!_ready) return;
     try {
       await _plugin.cancelAll();
@@ -448,6 +461,7 @@ class LocalNotificationService {
       final Map<String, TaskData> tasksById = <String, TaskData>{
         for (final TaskData task in tasks) task.id: task,
       };
+      final int snoozeCount = _snoozes.length;
       _snoozes.removeWhere((LocalReminder reminder) {
         if (!reminder.when.isAfter(localNow)) return true;
         final String? taskId = reminder.taskId;
@@ -500,6 +514,7 @@ class LocalNotificationService {
       }
       await _persistSnoozes();
       await _pruneChannels();
+      if (_snoozes.length != snoozeCount) notifyListeners();
     } catch (error) {
       debugPrint('LocalNotificationService.sync failed: $error');
     }
@@ -559,6 +574,7 @@ class LocalNotificationService {
     );
     _snoozes.add(entry);
     await _persistSnoozes();
+    notifyListeners();
     if (!_ready) return;
     try {
       await _schedule(entry);
@@ -581,6 +597,7 @@ class LocalNotificationService {
         (LocalReminder item) => (item.snoozeOf ?? item.id) == originId,
       );
       await _persistSnoozes();
+      notifyListeners();
     }
     if (!_ready) return;
     try {

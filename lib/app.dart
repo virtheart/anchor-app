@@ -16,6 +16,7 @@ import 'package:anchor_app/core/habit_api.dart';
 import 'package:anchor_app/core/insights_api.dart';
 import 'package:anchor_app/core/insights_store.dart';
 import 'package:anchor_app/core/local_notifications.dart';
+import 'package:anchor_app/core/local_reminder_scope.dart';
 import 'package:anchor_app/core/membership_api.dart';
 import 'package:anchor_app/core/membership_store.dart';
 import 'package:anchor_app/core/notification_api.dart';
@@ -469,6 +470,7 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     _sharing.dispose();
     _membership.dispose();
     _calendarSync.dispose();
+    _localNotifications.dispose();
     super.dispose();
   }
 
@@ -496,31 +498,34 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
                         settings: widget.settings,
                         child: CalendarSyncScope(
                           service: _calendarSync,
-                          child: ListenableBuilder(
-                            listenable: widget.settings,
-                            builder: (BuildContext context, Widget? _) =>
-                                MaterialApp(
-                                  title: 'Anchor 待办',
-                                  debugShowCheckedModeBanner: false,
-                                  theme: AppTheme.light,
-                                  darkTheme: AppTheme.dark,
-                                  themeMode: widget.settings.themeMode,
-                                  // L02 的语言：null = 跟随系统；指定时强制该语言。
-                                  locale: widget.settings.locale,
-                                  // 只支持英文与中文；en 放首位，系统为其他语言时兜底到英文。
-                                  supportedLocales: const <Locale>[
-                                    Locale('en'),
-                                    Locale('zh'),
-                                  ],
-                                  localizationsDelegates:
-                                      const <LocalizationsDelegate<dynamic>>[
-                                        GlobalMaterialLocalizations.delegate,
-                                        GlobalWidgetsLocalizations.delegate,
-                                        GlobalCupertinoLocalizations.delegate,
-                                      ],
-                                  navigatorKey: _navigatorKey,
-                                  home: SplashPage(auth: widget.auth),
-                                ),
+                          child: LocalReminderScope(
+                            service: _localNotifications,
+                            child: ListenableBuilder(
+                              listenable: widget.settings,
+                              builder: (BuildContext context, Widget? _) =>
+                                  MaterialApp(
+                                    title: 'Anchor 待办',
+                                    debugShowCheckedModeBanner: false,
+                                    theme: AppTheme.light,
+                                    darkTheme: AppTheme.dark,
+                                    themeMode: widget.settings.themeMode,
+                                    // L02 的语言：null = 跟随系统；指定时强制该语言。
+                                    locale: widget.settings.locale,
+                                    // 只支持英文与中文；en 放首位，系统为其他语言时兜底到英文。
+                                    supportedLocales: const <Locale>[
+                                      Locale('en'),
+                                      Locale('zh'),
+                                    ],
+                                    localizationsDelegates:
+                                        const <LocalizationsDelegate<dynamic>>[
+                                          GlobalMaterialLocalizations.delegate,
+                                          GlobalWidgetsLocalizations.delegate,
+                                          GlobalCupertinoLocalizations.delegate,
+                                        ],
+                                    navigatorKey: _navigatorKey,
+                                    home: SplashPage(auth: widget.auth),
+                                  ),
+                            ),
                           ),
                         ),
                       ),

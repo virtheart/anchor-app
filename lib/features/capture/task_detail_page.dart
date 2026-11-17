@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/local_notifications.dart';
+import 'package:anchor_app/core/local_reminder_scope.dart';
 import 'package:anchor_app/features/capture/priority_labels_sheet.dart';
 import 'package:anchor_app/features/capture/schedule_sheet.dart';
 import 'package:anchor_app/features/capture/task_activity_page.dart';
@@ -281,6 +283,9 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
     final AppSemanticColors c = AppSemanticColors.of(context);
     final String title = s.taskTitle(_detail.titleKey);
     final DateTime today = widget.now ?? DateTime.now();
+    final LocalReminder? snooze = _detail.done
+        ? null
+        : LocalReminderScope.maybeOf(context)?.snoozeForTask(widget.task.id);
 
     return Scaffold(
       backgroundColor: c.bgCanvas,
@@ -387,6 +392,33 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
             ),
           ),
           const SizedBox(height: 20),
+          if (snooze != null) ...<Widget>[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: c.bgWarningSubtle,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
+              child: Row(
+                children: <Widget>[
+                  Icon(Icons.alarm_on, size: 18, color: c.textWarning),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      s.snoozedUntil(
+                        s.time(TimeOfDay.fromDateTime(snooze.when)),
+                      ),
+                      style: AppTextStyles.bodyMediumRegular.copyWith(
+                        color: c.textWarning,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
           TaskPropertiesCard(
             strings: s,
             detail: _detail,

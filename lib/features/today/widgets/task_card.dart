@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/local_notifications.dart';
+import 'package:anchor_app/core/local_reminder_scope.dart';
 import 'package:anchor_app/features/today/today_task.dart';
 
 /// B01 / B04 共用的 Task Item（组件 `2005:4202 / 4221 / 4241`）：
@@ -153,14 +155,35 @@ class _Meta extends StatelessWidget {
     final String time = task.time == null
         ? strings.todayTag
         : strings.time(task.time!);
+    // 稍后提醒期间用提醒状态代替时间，用户能直接看到还要等到几点。
+    final LocalReminder? snooze = task.done
+        ? null
+        : LocalReminderScope.maybeOf(context)?.snoozeForTask(task.id);
 
     return Row(
       children: <Widget>[
-        Icon(Icons.schedule, size: 14, color: colors.textSecondary),
-        const SizedBox(width: 4),
-        Flexible(
-          child: Text(time, style: style, overflow: TextOverflow.ellipsis),
-        ),
+        if (snooze != null) ...<Widget>[
+          Icon(Icons.alarm_on, size: 14, color: colors.textWarning),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              strings.snoozedUntil(
+                strings.time(TimeOfDay.fromDateTime(snooze.when)),
+              ),
+              style: style.copyWith(
+                color: colors.textWarning,
+                fontWeight: FontWeight.w600,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ] else ...<Widget>[
+          Icon(Icons.schedule, size: 14, color: colors.textSecondary),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(time, style: style, overflow: TextOverflow.ellipsis),
+          ),
+        ],
         const SizedBox(width: 8),
         Container(
           width: 8,

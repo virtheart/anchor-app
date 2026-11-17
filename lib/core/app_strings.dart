@@ -1249,6 +1249,9 @@ class AppStrings {
   String get reminderAlarmClose => _zh ? '关闭' : 'Close';
   String get reminderAlarmSnoozed =>
       _zh ? '已设为 10 分钟后再次提醒' : 'Snoozed for 10 minutes';
+
+  /// 任务卡 / 详情上的稍后提醒状态：`$time` 是再次响铃的钟点。
+  String snoozedUntil(String time) => _zh ? '已延后到 $time' : 'Snoozed to $time';
   String get reminderAlarmCompleted => _zh ? '已完成' : 'Completed';
   String get reminderAlarmHabitBody =>
       _zh ? '该打卡了，打开 App 完成今天的记录' : 'Time to check in for today';
