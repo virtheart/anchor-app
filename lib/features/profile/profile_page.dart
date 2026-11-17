@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
 import 'package:anchor_app/core/focus_api.dart';
 import 'package:anchor_app/core/focus_store.dart';
+import 'package:anchor_app/core/membership_store.dart';
 import 'package:anchor_app/features/calendar/calendar_data.dart';
 import 'package:anchor_app/features/calendar/plan_week_page.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
@@ -77,6 +77,10 @@ class _ProfilePageState extends State<ProfilePage> {
     _statsRequested = true;
     // 每次打开个人页都刷新一次，避免刚完成任务后仍显示旧数字。
     scheduleMicrotask(focus.refresh);
+    final MembershipStore? membership = MembershipStoreScope.maybeOf(context);
+    if (membership != null) {
+      scheduleMicrotask(membership.ensureLoaded);
+    }
   }
 
   @override
@@ -92,16 +96,20 @@ class _ProfilePageState extends State<ProfilePage> {
   void _openSettings(BuildContext context, {bool focusPlanning = false}) =>
       _push(context, SettingsPage(focusPlanning: focusPlanning));
 
-  void _openPro(BuildContext context, AppSettings settings) => _push(
-    context,
-    settings.proTrial ? const ManagePlanPage() : const ProPaywallPage(),
-  );
+  void _openPro(BuildContext context) {
+    final MembershipStore? membership = MembershipStoreScope.maybeOf(context);
+    _push(
+      context,
+      (membership?.isPro ?? false)
+          ? const ManagePlanPage()
+          : const ProPaywallPage(),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
     final AppSemanticColors c = AppSemanticColors.of(context);
-    final AppSettings settings = AppSettingsScope.of(context);
     final AuthRepository auth = AuthScope.of(context);
     final FocusStore? focus = FocusStoreScope.maybeOf(context);
     final String contact =
@@ -152,8 +160,8 @@ class _ProfilePageState extends State<ProfilePage> {
         _ProBanner(
           strings: s,
           colors: c,
-          subscribed: settings.proTrial,
-          onTap: () => _openPro(context, settings),
+          subscribed: MembershipStoreScope.maybeOf(context)?.isPro ?? false,
+          onTap: () => _openPro(context),
         ),
         const SizedBox(height: 16),
         SettingsSection(

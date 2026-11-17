@@ -15,6 +15,8 @@ import 'package:anchor_app/core/habit_api.dart';
 import 'package:anchor_app/core/insights_api.dart';
 import 'package:anchor_app/core/insights_store.dart';
 import 'package:anchor_app/core/local_notifications.dart';
+import 'package:anchor_app/core/membership_api.dart';
+import 'package:anchor_app/core/membership_store.dart';
 import 'package:anchor_app/core/notification_api.dart';
 import 'package:anchor_app/core/notification_scope.dart';
 import 'package:anchor_app/core/sharing_api.dart';
@@ -49,6 +51,7 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
   late HabitsStore _habits;
   late FocusStore _focus;
   late SharingStore _sharing;
+  late MembershipStore _membership;
   final LocalNotificationService _localNotifications =
       LocalNotificationService();
   String? _notificationUserId;
@@ -63,6 +66,7 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     _habits = HabitsStore(api: DioHabitApi(widget.auth));
     _focus = FocusStore(api: DioFocusApi(widget.auth));
     _sharing = SharingStore(api: DioSharingApi(widget.auth));
+    _membership = MembershipStore(api: DioMembershipApi(widget.auth));
     widget.auth.addListener(_syncSession);
     _syncSession();
     // 冷启动时撤销上一次后台留下的待发提醒：用户已经在前台，提醒改由
@@ -90,12 +94,14 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
       _habits.dispose();
       _focus.dispose();
       _sharing.dispose();
+      _membership.dispose();
       _tasks = TaskStore(DioTaskApi(widget.auth));
       _notifications = _createNotifications(widget.auth);
       _insights = InsightsStore(api: DioInsightsApi(widget.auth));
       _habits = HabitsStore(api: DioHabitApi(widget.auth));
       _focus = FocusStore(api: DioFocusApi(widget.auth));
       _sharing = SharingStore(api: DioSharingApi(widget.auth));
+      _membership = MembershipStore(api: DioMembershipApi(widget.auth));
       _notificationUserId = null;
       widget.auth.addListener(_syncSession);
       _syncSession();
@@ -111,10 +117,12 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     _habits.bindUser(userId);
     _focus.bindUser(userId);
     _sharing.bindUser(userId);
+    _membership.bindUser(userId);
     if (userId != null) {
       unawaited(_habits.ensureLoaded());
       unawaited(_focus.ensureLoaded());
       unawaited(_sharing.ensureLoaded());
+      unawaited(_membership.ensureLoaded());
     }
     if (userId == _notificationUserId) return;
     _notificationUserId = userId;
@@ -221,6 +229,7 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     _habits.dispose();
     _focus.dispose();
     _sharing.dispose();
+    _membership.dispose();
     super.dispose();
   }
 
@@ -240,30 +249,34 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
                 store: _focus,
                 child: SharingScope(
                   store: _sharing,
-                  child: AppSettingsScope(
-                    settings: widget.settings,
-                    child: ListenableBuilder(
-                      listenable: widget.settings,
-                      builder: (BuildContext context, Widget? _) => MaterialApp(
-                        title: 'Anchor 待办',
-                        debugShowCheckedModeBanner: false,
-                        theme: AppTheme.light,
-                        darkTheme: AppTheme.dark,
-                        themeMode: widget.settings.themeMode,
-                        // L02 的语言：null = 跟随系统；指定时强制该语言。
-                        locale: widget.settings.locale,
-                        // 只支持英文与中文；en 放首位，系统为其他语言时兜底到英文。
-                        supportedLocales: const <Locale>[
-                          Locale('en'),
-                          Locale('zh'),
-                        ],
-                        localizationsDelegates:
-                            const <LocalizationsDelegate<dynamic>>[
-                              GlobalMaterialLocalizations.delegate,
-                              GlobalWidgetsLocalizations.delegate,
-                              GlobalCupertinoLocalizations.delegate,
-                            ],
-                        home: SplashPage(auth: widget.auth),
+                  child: MembershipStoreScope(
+                    store: _membership,
+                    child: AppSettingsScope(
+                      settings: widget.settings,
+                      child: ListenableBuilder(
+                        listenable: widget.settings,
+                        builder: (BuildContext context, Widget? _) =>
+                            MaterialApp(
+                              title: 'Anchor 待办',
+                              debugShowCheckedModeBanner: false,
+                              theme: AppTheme.light,
+                              darkTheme: AppTheme.dark,
+                              themeMode: widget.settings.themeMode,
+                              // L02 的语言：null = 跟随系统；指定时强制该语言。
+                              locale: widget.settings.locale,
+                              // 只支持英文与中文；en 放首位，系统为其他语言时兜底到英文。
+                              supportedLocales: const <Locale>[
+                                Locale('en'),
+                                Locale('zh'),
+                              ],
+                              localizationsDelegates:
+                                  const <LocalizationsDelegate<dynamic>>[
+                                    GlobalMaterialLocalizations.delegate,
+                                    GlobalWidgetsLocalizations.delegate,
+                                    GlobalCupertinoLocalizations.delegate,
+                                  ],
+                              home: SplashPage(auth: widget.auth),
+                            ),
                       ),
                     ),
                   ),

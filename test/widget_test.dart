@@ -20,6 +20,8 @@ import 'package:anchor_app/core/insights_api.dart';
 import 'package:anchor_app/core/insights_store.dart';
 import 'package:anchor_app/core/login_identifier.dart';
 import 'package:anchor_app/core/login_provider.dart';
+import 'package:anchor_app/core/membership_api.dart';
+import 'package:anchor_app/core/membership_store.dart';
 import 'package:anchor_app/features/assistant/assistant_breakdown_page.dart';
 import 'package:anchor_app/features/assistant/assistant_brain_dump_page.dart';
 import 'package:anchor_app/features/assistant/assistant_chat_page.dart';
@@ -70,7 +72,6 @@ import 'package:anchor_app/features/profile/notifications_page.dart';
 import 'package:anchor_app/features/profile/personal_info_page.dart';
 import 'package:anchor_app/features/profile/privacy_settings_page.dart';
 import 'package:anchor_app/features/profile/pro_paywall_page.dart';
-import 'package:anchor_app/features/profile/pro_welcome_page.dart';
 import 'package:anchor_app/features/profile/profile_page.dart';
 import 'package:anchor_app/features/profile/security_center_page.dart';
 import 'package:anchor_app/features/profile/security_contact_page.dart';
@@ -130,6 +131,7 @@ Widget _app(
   // 这样 push 出来的新路由也能读到 AuthScope。
   AuthRepository? auth,
   InsightsStore? insights,
+  MembershipStore? membership,
 }) {
   // MaterialApp 必须每次在 builder 里重建，themeMode 才会跟着 settings 刷新；
   // 捕获一个已经建好的实例是无效的（与 app.dart 的写法保持一致）。
@@ -160,9 +162,14 @@ Widget _app(
   );
   Widget withInsights(Widget child) =>
       insights == null ? child : InsightsScope(store: insights, child: child);
+  Widget withMembership(Widget child) => membership == null
+      ? child
+      : MembershipStoreScope(store: membership, child: child);
   if (settings == null) {
-    return withInsights(
-      auth == null ? buildApp() : AuthScope(auth: auth, child: buildApp()),
+    return withMembership(
+      withInsights(
+        auth == null ? buildApp() : AuthScope(auth: auth, child: buildApp()),
+      ),
     );
   }
   final Widget scoped = AppSettingsScope(
@@ -172,8 +179,8 @@ Widget _app(
       builder: (BuildContext context, Widget? child) => buildApp(),
     ),
   );
-  return withInsights(
-    auth == null ? scoped : AuthScope(auth: auth, child: scoped),
+  return withMembership(
+    withInsights(auth == null ? scoped : AuthScope(auth: auth, child: scoped)),
   );
 }
 
@@ -189,6 +196,7 @@ Future<void> _pumpDesign(
   AppSettings? settings,
   AuthRepository? auth,
   InsightsStore? insights,
+  MembershipStore? membership,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -204,6 +212,7 @@ Future<void> _pumpDesign(
       settings: settings,
       auth: auth,
       insights: insights,
+      membership: membership,
     ),
   );
   await tester.pumpAndSettle();
@@ -739,21 +748,83 @@ class _FakeFeedbackApi implements FeedbackApi {
   Future<List<FeedbackData>> listMine() async => List<FeedbackData>.of(items);
 }
 
+class _FakeMembershipApi implements MembershipApi {
+  _FakeMembershipApi({DateTime? expiresAt})
+    : data = MembershipData(
+        plan: expiresAt == null ? 'free' : 'pro',
+        planName: expiresAt == null ? 'Anchor Free' : 'Anchor Pro',
+        active: expiresAt != null,
+        expiresAt: expiresAt,
+        assistantDailyLimit: expiresAt == null ? 60 : 200,
+        assistantUsedToday: 3,
+      );
+
+  MembershipData data;
+
+  @override
+  Future<MembershipData> fetch() async => data;
+
+  @override
+  Future<MembershipRedeemResult> redeem(String code) async {
+    final String normalized = code.toUpperCase().replaceAll(
+      RegExp(r'[^A-Z0-9]'),
+      '',
+    );
+    if (normalized != 'ANCHOR2026') {
+      throw const ApiException(statusCode: 404, detail: '兑换码不存在');
+    }
+    final DateTime now = DateTime.now();
+    final DateTime expiry = (data.isPro ? data.expiresAt! : now).add(
+      const Duration(days: 30),
+    );
+    data = MembershipData(
+      plan: 'pro',
+      planName: 'Anchor Pro',
+      active: true,
+      expiresAt: expiry,
+      assistantDailyLimit: 200,
+      assistantUsedToday: data.assistantUsedToday,
+      redemptions: <MembershipRedemptionData>[
+        MembershipRedemptionData(
+          id: 'redemption-1',
+          code: 'ANCHOR2026',
+          plan: 'pro',
+          durationDays: 30,
+          expiresAt: expiry,
+          source: 'redeem',
+          createdAt: now,
+        ),
+        ...data.redemptions,
+      ],
+    );
+    return MembershipRedeemResult(membership: data, message: '兑换成功，Pro 会员已到账');
+  }
+}
+
+Future<MembershipStore> _membershipStore({DateTime? expiresAt}) async {
+  final MembershipStore store = MembershipStore(
+    api: _FakeMembershipApi(expiresAt: expiresAt),
+  );
+  store.bindUser('user-1');
+  await store.refresh();
+  return store;
+}
+
 void main() {
-  // 回归：写盘曾经是 fire-and-forget，连点开关 / 快速切套餐时多个写闭包
-  // 会交错 await，后执行的旧快照覆盖新值（表现为「切了月付，重开又变回年付」）。
+  // 回归：写盘曾经是 fire-and-forget，连点开关时多个写闭包
+  // 会交错 await，后执行的旧快照覆盖新值。
   test('快速连续改设置时，最后落盘的是最后一次改动', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     final AppSettings settings = AppSettings(prefs: prefs);
 
     for (int i = 0; i < 12; i++) {
-      settings.setAnnualPlan(i.isEven);
+      settings.setShowCompletedTasks(i.isEven);
       settings.setTheme(
         i.isEven ? AppThemePreference.dark : AppThemePreference.light,
       );
     }
-    settings.setAnnualPlan(false);
+    settings.setShowCompletedTasks(false);
     settings.setTheme(AppThemePreference.system);
 
     // 排空写盘队列（每次 set 都追加一次串行写入）。
@@ -761,8 +832,23 @@ void main() {
       await Future<void>.delayed(Duration.zero);
     }
 
-    expect(prefs.getBool('anchor.settings.annual_plan'), isFalse);
+    expect(prefs.getBool('anchor.settings.show_completed'), isFalse);
     expect(prefs.getString('anchor.settings.theme'), 'system');
+  });
+
+  test('会员剩余天数按自然日向上取整，整 7 天不能显示成 8 天', () {
+    MembershipData withExpiry(Duration left) => MembershipData(
+      plan: 'pro',
+      planName: 'Anchor Pro',
+      active: true,
+      expiresAt: DateTime.now().add(left),
+      assistantDailyLimit: 200,
+      assistantUsedToday: 0,
+    );
+
+    expect(withExpiry(const Duration(days: 7)).daysLeft, 7);
+    expect(withExpiry(const Duration(days: 6, hours: 23)).daysLeft, 7);
+    expect(withExpiry(const Duration(hours: 1)).daysLeft, 1);
   });
 
   test('语义色严格来自 Figma 设计稿', () {
@@ -3059,8 +3145,8 @@ void main() {
       '86h',
       'Focus',
       'Anchor Pro',
-      'Unlimited AI plans, focus stats and themes',
-      'Try free',
+      'Higher AI limits and member perks',
+      'Redeem',
       'Planning',
       'Work hours, morning brief',
       'Goals',
@@ -3317,36 +3403,21 @@ void main() {
     expect(find.text('Monday'), findsNothing);
   });
 
-  // 设计稿 L02 / L08：值右缘 = 行右缘 − 32（箭头 20 + 12 间距），箭头贴卡片右缘。
+  // 设计稿 L02：值右缘 = 行右缘 − 32（箭头 20 + 12 间距），箭头贴卡片右缘。
   // 之前值是 Flexible（flex 1），和标题平分剩余空间，值停在行中间、箭头跟在
   // 值后面，看起来整行没靠右。
-  testWidgets('L02 / L08 行内当前值右对齐到设计稿坐标', (tester) async {
-    for (final Widget page in <Widget>[
-      const SettingsPage(),
-      const ManagePlanPage(),
-    ]) {
-      await _pumpDesign(tester, page, settings: AppSettings());
-      final double rowRight =
-          402 - AppSpacing.screenMargin - 16; // 362 卡片 + 16 内边距
-      final Rect chevron = tester.getRect(
-        find.byIcon(Icons.chevron_right).first,
-      );
-      expect(chevron.right, rowRight, reason: '${page.runtimeType} 箭头没贴右缘');
+  testWidgets('L02 行内当前值右对齐到设计稿坐标', (tester) async {
+    await _pumpDesign(tester, const SettingsPage(), settings: AppSettings());
+    final double rowRight =
+        402 - AppSpacing.screenMargin - 16; // 362 卡片 + 16 内边距
+    final Rect chevron = tester.getRect(find.byIcon(Icons.chevron_right).first);
+    expect(chevron.right, rowRight, reason: '箭头没贴右缘');
 
-      for (final String value in const <String>[
-        'Monday',
-        'Inbox',
-        'Apple Pay',
-      ]) {
-        final Finder finder = find.text(value);
-        if (finder.evaluate().isEmpty) continue;
-        final Rect rect = tester.getRect(finder);
-        expect(
-          rect.right,
-          chevron.left - 12,
-          reason: '${page.runtimeType} 的「$value」没右对齐到箭头左侧 12',
-        );
-      }
+    for (final String value in const <String>['Monday', 'Inbox', 'Apple Pay']) {
+      final Finder finder = find.text(value);
+      if (finder.evaluate().isEmpty) continue;
+      final Rect rect = tester.getRect(finder);
+      expect(rect.right, chevron.left - 12, reason: '「$value」没右对齐到箭头左侧 12');
     }
   });
 
@@ -3892,95 +3963,99 @@ void main() {
     expect(auth.profile?.quietHoursEnabled, isFalse);
   });
 
-  testWidgets('L06 paywall 规格齐全、年付月付可切，且无 Docket', (tester) async {
-    final AppSettings settings = AppSettings();
-    await _pumpDesign(tester, const ProPaywallPage(), settings: settings);
+  testWidgets('L06 paywall 展示真实权益与兑换入口，没有虚构价格', (tester) async {
+    await _pumpDesign(
+      tester,
+      const ProPaywallPage(),
+      settings: AppSettings(),
+      membership: await _membershipStore(),
+    );
 
     for (final String text in const <String>[
-      'Restore',
       'Plan less.',
       'Do more.',
       'Anchor Pro plans your day for you, every day.',
-      'Unlimited AI plans',
-      'Focus stats and sounds',
-      'All your calendars',
-      'Themes and app icons',
-      'BEST VALUE · SAVE 33%',
-      'Annual',
-      'Monthly',
-      'Start 7-day free trial',
+      'Higher AI limits',
+      'Membership sync',
+      'Online payments soon',
+      'Redeem Pro with a code',
+      'Alipay / WeChat Pay are coming soon. Have a code? Redeem it now.',
+      'Pro: 200 calls per day',
     ]) {
       expect(find.text(text), findsOneWidget, reason: '缺少 L06 文案：$text');
     }
+    for (final String text in const <String>[
+      'Start 7-day free trial',
+      'BEST VALUE · SAVE 33%',
+      'Annual',
+      'Monthly',
+    ]) {
+      expect(find.text(text), findsNothing, reason: 'L06 不应再出现虚构套餐：$text');
+    }
     expect(find.textContaining('Docket'), findsNothing);
-    expect(settings.annualPlan, isTrue);
-    await tester.tap(find.byKey(ProPaywallPage.monthlyKey));
+
+    await tester.tap(find.byKey(ProPaywallPage.primaryKey));
     await tester.pumpAndSettle();
-    expect(settings.annualPlan, isFalse);
+    expect(find.byType(ManagePlanPage), findsOneWidget);
+    expect(find.text('Your plan'), findsOneWidget);
   });
 
-  testWidgets('完整闭环：L06 试用 → L07 回主页 → L01 管理 → L08 取消试用', (tester) async {
-    final AppSettings settings = AppSettings();
+  testWidgets('完整闭环：L01 免费横幅 → L06 → L08 输入兑换码开通 Pro', (tester) async {
+    final MembershipStore membership = await _membershipStore();
     await _pumpDesign(
       tester,
       const TodayPage(),
-      settings: settings,
+      settings: AppSettings(),
       auth: await _signedInAuth(),
+      membership: membership,
     );
 
-    // B01 头像 → L01 → Try free → L06。
+    // B01 头像 → L01：免费用户横幅显示兑换入口。
     await tester.tap(find.byKey(TodayHeader.avatarKey));
     await tester.pumpAndSettle();
+    expect(find.text('Redeem'), findsOneWidget);
+    expect(find.text('Manage'), findsNothing);
     await tester.tap(find.byKey(ProfilePage.proBannerKey));
     await tester.pumpAndSettle();
     expect(find.byType(ProPaywallPage), findsOneWidget);
 
-    // 开始试用 → L07（稿上没有返回按钮）。
+    // 兑换入口 → L08。
     await tester.tap(find.byKey(ProPaywallPage.primaryKey));
     await tester.pumpAndSettle();
-    expect(settings.proTrial, isTrue);
-    expect(find.byType(ProWelcomePage), findsOneWidget);
-    expect(find.text('Welcome to Pro, Riley'), findsOneWidget);
-
-    // Plan tomorrow → pop 到根，回到 Today。
-    await tester.tap(find.byKey(ProWelcomePage.primaryKey));
-    await tester.pumpAndSettle();
-    expect(find.byType(TodayPage), findsOneWidget);
-    expect(find.byType(ProWelcomePage), findsNothing);
-    expect(find.byType(ProPaywallPage), findsNothing);
-
-    // 试用中 L01 横幅改为 Manage → L08。
-    await tester.tap(find.byKey(TodayHeader.avatarKey));
-    await tester.pumpAndSettle();
-    expect(find.text('Manage'), findsOneWidget);
-    expect(find.text('Try free'), findsNothing);
-    await tester.tap(find.byKey(ProfilePage.proBannerKey));
-    await tester.pumpAndSettle();
     expect(find.byType(ManagePlanPage), findsOneWidget);
-    expect(find.text('Your plan'), findsOneWidget);
+    expect(find.text('Anchor Free'), findsWidgets);
+    expect(find.text('Redeem membership'), findsOneWidget);
+    expect(find.text('No redemptions yet'), findsOneWidget);
 
-    // 取消试用要过二次确认：直接点不会生效。
-    await tester.tap(find.byKey(ManagePlanPage.cancelTrialKey));
+    // 错误的码留在页面并提示原因。
+    await tester.enterText(
+      find.byKey(ManagePlanPage.redeemFieldKey),
+      'WRONGCODE',
+    );
+    await tester.tap(find.byKey(ManagePlanPage.redeemButtonKey));
     await tester.pumpAndSettle();
-    expect(find.byKey(AnchorDialog.dialogKey), findsOneWidget);
-    expect(settings.proTrial, isTrue, reason: '弹窗还没确认就把试用取消了');
-    expect(find.byType(ManagePlanPage), findsOneWidget);
+    expect(find.text('兑换码不存在'), findsOneWidget);
+    expect(find.text('Anchor Free'), findsWidgets);
 
-    // 选「继续使用 Pro」→ 原地不动，试用仍在。
-    await tester.tap(find.byKey(AnchorDialog.secondaryKey));
+    // 正确的码 → 会员状态与兑换记录即刻刷新。
+    await tester.enterText(
+      find.byKey(ManagePlanPage.redeemFieldKey),
+      'anchor-2026',
+    );
+    await tester.tap(find.byKey(ManagePlanPage.redeemButtonKey));
     await tester.pumpAndSettle();
-    expect(find.byKey(AnchorDialog.dialogKey), findsNothing);
-    expect(settings.proTrial, isTrue);
-    expect(find.byType(ManagePlanPage), findsOneWidget);
+    expect(find.text('兑换成功，Pro 会员已到账'), findsOneWidget);
+    expect(find.text('Anchor Pro'), findsOneWidget);
+    expect(find.text('Pro is active'), findsOneWidget);
+    expect(find.text('30 days of Pro'), findsOneWidget);
+    expect(find.text('ANCHOR2026'), findsOneWidget);
 
-    // 再点一次并确认 → 取消试用，回 L01，横幅复原。
-    await tester.tap(find.byKey(ManagePlanPage.cancelTrialKey));
+    // 返回 L01 后横幅切换为管理入口。
+    await tester.tap(find.byKey(SettingsPageScaffold.leadingKey));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(AnchorDialog.primaryKey));
-    await tester.pumpAndSettle();
-    expect(settings.proTrial, isFalse);
     expect(find.byType(ProfilePage), findsOneWidget);
-    expect(find.text('Try free'), findsOneWidget);
+    expect(find.text('Manage'), findsOneWidget);
+    expect(find.text('Redeem'), findsNothing);
   });
 
   // 回归：设备逻辑宽度只有 384（不是稿面的 402）时，L03 的主题预览
@@ -4004,7 +4079,6 @@ void main() {
       const AppearancePage(),
       const NotificationsPage(),
       const ProPaywallPage(),
-      const ProWelcomePage(),
       const ManagePlanPage(),
     ];
     final AuthRepository auth = await _signedInAuth();
@@ -4043,7 +4117,7 @@ void main() {
       auth: await _signedInAuth(),
     );
     expect(find.text('Anchor Pro'), findsOneWidget);
-    expect(find.text('免费试用'), findsOneWidget);
+    expect(find.text('兑换 Pro'), findsOneWidget);
     expect(find.text('共享项目'), findsOneWidget);
     expect(find.text('个人资料'), findsNothing); // 头像语义标签不是可见文字
     expect(find.textContaining('Docket'), findsNothing);

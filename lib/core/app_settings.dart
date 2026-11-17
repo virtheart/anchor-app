@@ -101,10 +101,6 @@ class AppSettings extends ChangeNotifier {
   bool _comments = false;
   bool _quietHours = true;
 
-  // ── L06–L08 Pro 状态（纯 UI 状态，没有接后端） ─────────────────────────────
-  bool _proTrial = false;
-  bool _annualPlan = true;
-
   // ── 隐私设置（本地保存） ──────────────────────────────────────────────────
   bool _personalizedContent = true;
   bool _usageAnalytics = true;
@@ -140,9 +136,6 @@ class AppSettings extends ChangeNotifier {
   bool get assignedToMe => _assignedToMe;
   bool get comments => _comments;
   bool get quietHours => _quietHours;
-
-  bool get proTrial => _proTrial;
-  bool get annualPlan => _annualPlan;
 
   bool get personalizedContent => _personalizedContent;
   bool get usageAnalytics => _usageAnalytics;
@@ -182,13 +175,6 @@ class AppSettings extends ChangeNotifier {
   void setAssignedToMe(bool value) => _update(() => _assignedToMe = value);
   void setComments(bool value) => _update(() => _comments = value);
   void setQuietHours(bool value) => _update(() => _quietHours = value);
-
-  void startTrial() => _update(() {
-    _proTrial = true;
-    _annualPlan = true;
-  });
-  void cancelTrial() => _update(() => _proTrial = false);
-  void setAnnualPlan(bool value) => _update(() => _annualPlan = value);
 
   void setPersonalizedContent(bool value) =>
       _update(() => _personalizedContent = value);
@@ -238,9 +224,6 @@ class AppSettings extends ChangeNotifier {
     _comments = p.getBool('${_prefix}comments') ?? false;
     _quietHours = p.getBool('${_prefix}quiet_hours') ?? true;
 
-    _proTrial = p.getBool('${_prefix}pro_trial') ?? false;
-    _annualPlan = p.getBool('${_prefix}annual_plan') ?? true;
-
     _personalizedContent = p.getBool('${_prefix}personalized_content') ?? true;
     _usageAnalytics = p.getBool('${_prefix}usage_analytics') ?? true;
     _locationReminders = p.getBool('${_prefix}location_reminders') ?? false;
@@ -283,8 +266,6 @@ class AppSettings extends ChangeNotifier {
     await p.setBool('${_prefix}assigned_to_me', _assignedToMe);
     await p.setBool('${_prefix}comments', _comments);
     await p.setBool('${_prefix}quiet_hours', _quietHours);
-    await p.setBool('${_prefix}pro_trial', _proTrial);
-    await p.setBool('${_prefix}annual_plan', _annualPlan);
     await p.setBool('${_prefix}personalized_content', _personalizedContent);
     await p.setBool('${_prefix}usage_analytics', _usageAnalytics);
     await p.setBool('${_prefix}location_reminders', _locationReminders);

@@ -796,8 +796,8 @@ class AppStrings {
   String get profileFocus => _zh ? '专注' : 'Focus';
   String get proPlanName => 'Anchor Pro';
   String get proBenefits =>
-      _zh ? '不限次 AI 规划、专注统计与主题' : 'Unlimited AI plans, focus stats and themes';
-  String get proTryFree => _zh ? '免费试用' : 'Try free';
+      _zh ? '更高的 AI 助手额度与会员权益' : 'Higher AI limits and member perks';
+  String get proTryFree => _zh ? '兑换 Pro' : 'Redeem';
   String get proManage => _zh ? '管理' : 'Manage';
   String get profilePlanning => _zh ? '规划' : 'Planning';
   String get profilePlanningSub =>
@@ -1081,8 +1081,7 @@ class AppStrings {
       ? '通知权限未开启，请到系统设置里允许 Anchor 待办发送通知'
       : 'Notifications are off. Allow them in system settings to get reminders.';
 
-  // ── L06 Anchor Pro paywall（只做 UI，不接支付） ─────────────────────────────
-  String get paywallRestore => _zh ? '恢复购买' : 'Restore';
+  // ── L06 Anchor Pro paywall ─────────────────────────────────────────────────
   String get paywallPlanLess => _zh ? '少规划。' : 'Plan less.';
   String get paywallDoMore => _zh ? '多完成。' : 'Do more.';
   String get paywallTagline => _zh
@@ -1090,79 +1089,65 @@ class AppStrings {
       : 'Anchor Pro plans your day for you, every day.';
   List<List<String>> get paywallFeatures => _zh
       ? const <List<String>>[
-          <String>['不限次 AI 规划', '安排我的一天、重新平衡、清空大脑'],
-          <String>['专注统计与音效', '深度工作记录与 6 种环境音'],
-          <String>['全部日历', '手机、邮箱与订阅日历'],
-          <String>['主题与应用图标', '按你的喜好来'],
+          <String>['更高的 AI 额度', '规划、拆解与回顾更从容'],
+          <String>['会员状态云端同步', '换设备也能保持 Pro'],
+          <String>['即将支持在线支付', '支付宝 / 微信支付正在接入'],
         ]
       : const <List<String>>[
-          <String>['Unlimited AI plans', 'Plan my day, rebalance, brain dump'],
           <String>[
-            'Focus stats and sounds',
-            'Deep work history and 6 soundscapes',
+            'Higher AI limits',
+            'Plan, break down and review with room to spare',
           ],
-          <String>['All your calendars', 'Device, email and subscribed'],
-          <String>['Themes and app icons', 'Make it yours'],
+          <String>['Membership sync', 'Pro follows you across devices'],
+          <String>[
+            'Online payments soon',
+            'Alipay and WeChat Pay are on the way',
+          ],
         ];
-  String get paywallBestValue => _zh ? '超值 · 省 33%' : 'BEST VALUE · SAVE 33%';
-  String get paywallAnnual => _zh ? '年付' : 'Annual';
-  String get paywallAnnualDetail =>
-      _zh ? '7 天免费试用，之后 \$39.99/年' : r'7-day free trial, then $39.99/year';
-  String get paywallAnnualPrice => r'$3.33';
-  String get paywallMonthly => _zh ? '月付' : 'Monthly';
-  String get paywallCancelAnytime => _zh ? '随时取消' : 'Cancel anytime';
-  String get paywallMonthlyPrice => r'$4.99';
-  String get paywallPerMonth => _zh ? '/月' : '/month';
-  String get paywallStartTrial => _zh ? '开始 7 天免费试用' : 'Start 7-day free trial';
-  String get paywallFreeNote => _zh
-      ? '免费版永久免费：每周 3 次 AI 规划、5 个项目。'
-      : 'Free plan stays free: 3 AI plans a week, 5 projects.';
+  String get paywallRedeemCta => _zh ? '使用兑换码开通 Pro' : 'Redeem Pro with a code';
+  String get paywallPaymentSoon => _zh
+      ? '支付宝 / 微信支付即将开放。已有兑换码？现在就能开通。'
+      : 'Alipay / WeChat Pay are coming soon. Have a code? Redeem it now.';
+  String paywallAiPro(int limit) =>
+      _zh ? 'Pro 额度：每日 $limit 次' : 'Pro: $limit calls per day';
 
-  // ── L07 Pro welcome ────────────────────────────────────────────────────────
-  String get proChip => 'PRO';
-  String get proWelcomeTitle =>
-      _zh ? '欢迎加入 Pro，Riley' : 'Welcome to Pro, Riley';
-  String get proWelcomeBody => _zh
-      ? '试用期至 11 月 19 日，我们会提前 2 天提醒你。'
-      : 'Your trial runs until Nov 19. We will remind you 2 days before.';
-  String get proWelcomePlanTomorrow =>
-      _zh ? '用 AI 安排明天' : 'Plan tomorrow with AI';
-  String get proWelcomeFocusSound => _zh ? '挑一个专注音效' : 'Pick a focus sound';
-  String get proWelcomeAppIcon => _zh ? '选择应用图标' : 'Choose an app icon';
-
-  // ── L08 Manage plan ────────────────────────────────────────────────────────
+  // ── L08 Membership & redemption ────────────────────────────────────────────
   String get planYourPlan => _zh ? '你的方案' : 'Your plan';
-  String get planTrial => _zh ? '试用中' : 'Trial';
-  String get planPriceYear => r'$39.99';
-  String get planPriceMonth => r'$4.99';
-  String get planPerYear => _zh ? '试用后每年' : '/year after trial';
-  String get planPerMonthAfter => _zh ? '每月' : '/month';
-  String get planTrialEnds => _zh ? '试用 11 月 19 日结束' : 'Trial ends Nov 19';
-  String get planDaysLeft => _zh ? '剩余 7 天' : '7 days left';
-  String get planThisMonth => _zh ? '本月' : 'THIS MONTH';
-  String get planAiPlans => _zh ? 'AI 规划' : 'AI plans';
-  String get planNowUnlimited => _zh ? '现已不限次' : 'Now unlimited';
-  String get planFocus => _zh ? '专注' : 'Focus';
-  String get planTracked => _zh ? '已记录' : 'Tracked';
-  String get planPayment => _zh ? '付款方式' : 'Payment';
-  String get planApplePay => 'Apple Pay';
-  String get planBillingHistory => _zh ? '账单记录' : 'Billing history';
-  String get planSwitchToMonthly => _zh ? '改为月付' : 'Switch to monthly';
-  String get planSwitchToAnnual => _zh ? '改为年付' : 'Switch to annual';
-  String get planMonthlyPrice => _zh ? '\$4.99/月' : r'$4.99/month';
-  String get planAnnualPrice => _zh ? '\$39.99/年' : r'$39.99/year';
-  String get planCancelTrial => _zh ? '取消试用' : 'Cancel trial';
-  String get planCancelConfirmTitle => _zh ? '要取消试用吗？' : 'Cancel your trial?';
-  String get planCancelConfirmDescription => _zh
-      ? '试用结束前仍可继续使用 Pro 功能，之后回到免费方案：每周 3 次 AI 规划、5 个项目。'
-      : 'Pro stays on until the trial ends, then you drop to the free plan: '
-            '3 AI plans a week, 5 projects.';
-  String get planCancelConfirmPrimary => _zh ? '取消试用' : 'Cancel trial';
-  String get planKeepPro => _zh ? '继续使用 Pro' : 'Keep Pro';
-  String get planSwitchedToMonthly =>
-      _zh ? '已改为按月付费，下次续费 \$4.99' : r'Now billed monthly at $4.99';
-  String get planSwitchedToAnnual =>
-      _zh ? '已改为按年付费，下次续费 \$39.99' : r'Now billed yearly at $39.99';
+  String get membershipFreeName => _zh ? 'Anchor Free' : 'Anchor Free';
+  String get membershipCurrentPlan => _zh ? '当前方案' : 'CURRENT PLAN';
+  String get membershipProActive => _zh ? 'Pro 会员生效中' : 'Pro is active';
+  String membershipExpiresOn(String date) =>
+      _zh ? '有效期至 $date' : 'Valid until $date';
+  String membershipDaysLeft(int days) => _zh ? '剩余 $days 天' : '$days days left';
+  String membershipAiLimit(int limit) =>
+      _zh ? 'AI 助手每日 $limit 次' : '$limit AI assistant calls per day';
+  String membershipAiUsed(int used, int limit) =>
+      _zh ? '今日已用 $used / $limit 次' : '$used of $limit used today';
+  String get membershipRedeemTitle => _zh ? '兑换会员' : 'Redeem membership';
+  String get membershipRedeemHint => _zh ? '输入兑换码' : 'Enter redemption code';
+  String get membershipRedeemButton => _zh ? '立即兑换' : 'Redeem now';
+  String get membershipRedeeming => _zh ? '兑换中…' : 'Redeeming…';
+  String get membershipRedeemEmpty =>
+      _zh ? '请输入兑换码' : 'Enter a redemption code';
+  String get membershipPaymentSoon => _zh
+      ? '支付宝 / 微信支付即将开放，当前可通过兑换码开通 Pro。'
+      : 'Alipay / WeChat Pay are coming soon. Use a redemption code for now.';
+  String get membershipHistory => _zh ? '兑换记录' : 'REDEMPTIONS';
+  String get membershipHistoryEmpty => _zh ? '还没有兑换记录' : 'No redemptions yet';
+  String get membershipManualGrant => _zh ? '后台发放' : 'Granted by support';
+  String get membershipSourceRedeem => _zh ? '兑换码' : 'Redemption code';
+  String membershipGrantedDays(int days) =>
+      _zh ? '$days 天 Pro' : '$days days of Pro';
+  String get membershipPerks => _zh ? '会员权益' : 'MEMBER PERKS';
+  String get membershipPerkAi =>
+      _zh ? '更高的 AI 助手每日额度' : 'Higher daily AI assistant limits';
+  String get membershipPerkCloud =>
+      _zh ? '会员状态云端同步' : 'Membership synced across devices';
+  String get membershipLoadFailed =>
+      _zh ? '会员信息加载失败，请稍后重试' : 'Could not load membership';
+  String get membershipRedeemFailed =>
+      _zh ? '兑换失败，请稍后重试' : 'Could not redeem this code';
+  String get membershipRetry => _zh ? '重试' : 'Retry';
 
   // ── D · Inbox & Projects ───────────────────────────────────────────────────
   // 任务标题按 key 翻译；项目名是用户数据，示例项目名恰好就是英文原名，
