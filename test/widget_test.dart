@@ -15,6 +15,7 @@ import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
 import 'package:anchor_app/core/collaboration_api.dart';
 import 'package:anchor_app/core/email_validator.dart';
+import 'package:anchor_app/core/feedback_api.dart';
 import 'package:anchor_app/core/insights_api.dart';
 import 'package:anchor_app/core/insights_store.dart';
 import 'package:anchor_app/core/login_identifier.dart';
@@ -658,6 +659,39 @@ class _FakeAssistantApi implements AssistantApi {
         moves: <AssistantMoveData>[],
         source: 'heuristic',
       );
+}
+
+class _FakeFeedbackApi implements FeedbackApi {
+  final List<FeedbackData> items = <FeedbackData>[];
+  String? lastCategory;
+  String? lastContent;
+  String? lastContact;
+
+  @override
+  Future<FeedbackData> submit({
+    required String category,
+    required String content,
+    String? contact,
+    String? page,
+    String? appVersion,
+    String? platform,
+  }) async {
+    lastCategory = category;
+    lastContent = content;
+    lastContact = contact;
+    final FeedbackData created = FeedbackData(
+      id: 'fb-${items.length + 1}',
+      category: category,
+      content: content,
+      status: 'open',
+      createdAt: DateTime(2026, 11, 17, 14, 30),
+    );
+    items.insert(0, created);
+    return created;
+  }
+
+  @override
+  Future<List<FeedbackData>> listMine() async => List<FeedbackData>.of(items);
 }
 
 void main() {
@@ -3092,13 +3126,44 @@ void main() {
     await tester.tap(find.byKey(FeedbackPage.submitKey));
     await tester.pumpAndSettle();
     expect(find.byKey(FeedbackPage.errorKey), findsOneWidget);
-    await tester.enterText(
-      find.byKey(FeedbackPage.messageKey),
-      'Calendar sync is slow',
-    );
+  });
+
+  testWidgets('意见反馈接真实接口并回显最近反馈', (tester) async {
+    final _FakeFeedbackApi api = _FakeFeedbackApi();
+    await _pumpDesign(tester, FeedbackPage(api: api));
+
+    await tester.tap(find.byKey(FeedbackPage.categoryIdeaKey));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(FeedbackPage.messageKey), '希望支持桌面小组件');
+    await tester.enterText(find.byKey(FeedbackPage.contactKey), 'wx-anchor');
     await tester.tap(find.byKey(FeedbackPage.submitKey));
     await tester.pumpAndSettle();
-    expect(find.text('Thanks — we\'ve received your feedback'), findsOneWidget);
+
+    expect(api.lastCategory, 'idea');
+    expect(api.lastContent, '希望支持桌面小组件');
+    expect(api.lastContact, 'wx-anchor');
+    expect(find.byKey(FeedbackPage.recentKey), findsOneWidget);
+    expect(find.text('Open'), findsOneWidget);
+    expect(find.text('希望支持桌面小组件'), findsOneWidget);
+  });
+
+  testWidgets('最近反馈展示后台处理状态与回复', (tester) async {
+    final _FakeFeedbackApi api = _FakeFeedbackApi();
+    api.items.add(
+      FeedbackData(
+        id: 'fb-9',
+        category: 'bug',
+        content: '导出失败',
+        status: 'resolved',
+        createdAt: DateTime(2026, 11, 16),
+        adminNote: '已修复，更新到最新版本即可',
+      ),
+    );
+    await _pumpDesign(tester, FeedbackPage(api: api));
+
+    expect(find.text('Resolved'), findsOneWidget);
+    expect(find.text('Reply from Anchor'), findsOneWidget);
+    expect(find.text('已修复，更新到最新版本即可'), findsOneWidget);
   });
 
   // 个人信息页点头像应弹出更换来源，而不是只能看占位图。

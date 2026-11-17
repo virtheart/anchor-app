@@ -988,6 +988,28 @@ class AppStrings {
       _zh ? '请先写点内容' : 'Please write something first';
   String get feedbackSent =>
       _zh ? '感谢反馈，我们会尽快处理' : 'Thanks — we\'ve received your feedback';
+  String get feedbackCategoryBug => _zh ? '问题' : 'Bug';
+  String get feedbackCategoryIdea => _zh ? '建议' : 'Idea';
+  String get feedbackCategoryOther => _zh ? '其他' : 'Other';
+  String get feedbackRecent => _zh ? '最近反馈' : 'Recent feedback';
+  String get feedbackReply => _zh ? '官方回复' : 'Reply from Anchor';
+  String get feedbackStatusOpen => _zh ? '待处理' : 'Open';
+  String get feedbackStatusInProgress => _zh ? '处理中' : 'In progress';
+  String get feedbackStatusResolved => _zh ? '已解决' : 'Resolved';
+  String get feedbackStatusClosed => _zh ? '已关闭' : 'Closed';
+
+  String feedbackCategoryLabel(String category) => switch (category) {
+    'bug' => feedbackCategoryBug,
+    'idea' => feedbackCategoryIdea,
+    _ => feedbackCategoryOther,
+  };
+
+  String feedbackStatusLabel(String status) => switch (status) {
+    'in_progress' => feedbackStatusInProgress,
+    'resolved' => feedbackStatusResolved,
+    'closed' => feedbackStatusClosed,
+    _ => feedbackStatusOpen,
+  };
 
   String get legalUpdated =>
       _zh ? '更新日期：2026 年 11 月 16 日' : 'Last updated: November 16, 2026';
