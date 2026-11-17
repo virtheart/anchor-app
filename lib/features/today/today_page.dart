@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/assistant_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
 import 'package:anchor_app/core/focus_api.dart';
@@ -53,6 +54,7 @@ class TodayPage extends StatefulWidget {
     this.onAvatar,
     this.inboxStore,
     this.calendarStore,
+    this.assistantApi,
   });
 
   final List<TodayTask>? initialTasks;
@@ -69,6 +71,9 @@ class TodayPage extends StatefulWidget {
 
   /// L01 的项目 / 规划入口复用主页面持有的 store，跳转后数据保持一致。
   final CalendarStore? calendarStore;
+
+  /// H02 的 AI 计划接口；测试注入，真机从 AuthScope 构造。
+  final AssistantApi? assistantApi;
 
   @override
   State<TodayPage> createState() => _TodayPageState();
@@ -249,46 +254,22 @@ class _TodayPageState extends State<TodayPage> {
     );
   }
 
-  /// B01 的 Ask → H01 Ask Docket。接受计划时把 H03 保留的任务追加到 Today；
+  /// B01 的 Ask → H01 Ask Docket。接受计划时按 H03 的块改原任务时间；
   /// 其余效果（拆子任务 / 写 Inbox / 移动任务）由对应页面自己落数据，
   /// 这里只负责用一条 SnackBar 告诉用户发生了什么。
   Future<void> _openAssistant(AppStrings s) async {
+    final DateTime day = _store?.today ?? DateTime.now();
     final AssistantOutcome? outcome = await AssistantHomePage.show(
       context,
       strings: s,
+      day: day,
       inboxStore: widget.inboxStore,
+      assistantApi: widget.assistantApi,
     );
     if (!mounted || outcome == null) return;
 
-    if (outcome.effect == AssistantEffect.planAccepted &&
-        outcome.titles.isNotEmpty) {
-      final TaskStore? store = _store;
-      if (store != null) {
-        try {
-          for (final String title in outcome.titles) {
-            await store.createTask(
-              title: title,
-              scheduledOn: store.today,
-              isTriaged: true,
-            );
-          }
-        } catch (_) {
-          _showSyncError();
-        }
-      } else {
-        setState(() {
-          _tasks = <TodayTask>[
-            ..._tasks,
-            for (final String title in outcome.titles)
-              TodayTask(
-                id: 'plan${_sequence++}',
-                titleKey: title,
-                group: TodayGroup.later,
-                project: TodayProject.q4Launch,
-              ),
-          ];
-        });
-      }
+    if (outcome.effect == AssistantEffect.planAccepted) {
+      await _applyPlan(outcome, day);
     }
 
     if (!mounted) return;
@@ -305,6 +286,67 @@ class _TodayPageState extends State<TodayPage> {
         behavior: SnackBarBehavior.floating,
       ),
     );
+  }
+
+  /// H03 的时间线已有 task_id 的块只改时间，不能重复建任务；
+  /// 没有 store 的测试 / 预览才把标题追加到本地列表。
+  Future<void> _applyPlan(AssistantOutcome outcome, DateTime day) async {
+    final List<AssistantPlanBlockData> blocks = <AssistantPlanBlockData>[
+      for (final AssistantPlanBlockData block
+          in outcome.plan?.blocks ?? const <AssistantPlanBlockData>[])
+        if (block.kind != 'break') block,
+    ];
+    if (blocks.isEmpty) return;
+
+    final TaskStore? store = _store;
+    if (store == null) {
+      setState(() {
+        _tasks = <TodayTask>[
+          ..._tasks,
+          for (final AssistantPlanBlockData block in blocks)
+            TodayTask(
+              id: 'plan${_sequence++}',
+              titleKey: block.title,
+              group: TodayGroup.later,
+              project: TodayProject.q4Launch,
+              time: _parseClock(block.start),
+            ),
+        ];
+      });
+      return;
+    }
+
+    try {
+      for (final AssistantPlanBlockData block in blocks) {
+        final String? taskId = block.taskId;
+        if (taskId != null) {
+          await store.updateTask(taskId, <String, dynamic>{
+            'scheduled_on': formatApiDate(day),
+            'scheduled_time': block.start,
+            'duration_minutes': block.durationMinutes,
+          });
+          continue;
+        }
+        await store.createTask(
+          title: block.title,
+          scheduledOn: day,
+          scheduledTime: block.start,
+          durationMinutes: block.durationMinutes,
+          isTriaged: true,
+        );
+      }
+    } catch (_) {
+      _showSyncError();
+    }
+  }
+
+  TimeOfDay? _parseClock(String value) {
+    final List<String> parts = value.split(':');
+    if (parts.length != 2) return null;
+    final int? hour = int.tryParse(parts[0]);
+    final int? minute = int.tryParse(parts[1]);
+    if (hour == null || minute == null) return null;
+    return TimeOfDay(hour: hour, minute: minute);
   }
 
   /// B04：左滑「Tomorrow」= 改期到明天。

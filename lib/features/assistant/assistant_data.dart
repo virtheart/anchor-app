@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/assistant_api.dart';
 
 /// H · AI Assistant 的数据层。
 ///
@@ -16,6 +17,7 @@ class AssistantOutcome {
     this.effect, {
     this.count = 0,
     this.titles = const <String>[],
+    this.plan,
   });
 
   final AssistantEffect effect;
@@ -25,6 +27,9 @@ class AssistantOutcome {
 
   /// H03 接受计划后要落到 Today 的任务标题（用户可能先删掉几项）。
   final List<String> titles;
+
+  /// 接受后的时间线：带 taskId 的块改原任务时间，其余按标题新建。
+  final AssistantPlanData? plan;
 }
 
 /// H01 的四张动作卡。
@@ -194,74 +199,6 @@ const List<AssistantChatTask> assistantChatTasks = <AssistantChatTask>[
     titleKey: 'chat_task_tax',
     durationKey: 'chat_meta_30m',
     dot: AssistantChatDot.green,
-  ),
-];
-
-/// H03 时间线上的块类型决定底色与尾标。
-enum PlanBlockKind { meeting, task, focus, breakTime, kept }
-
-class AssistantPlanBlock {
-  const AssistantPlanBlock({
-    required this.time,
-    required this.titleKey,
-    required this.kind,
-    this.trailingKey,
-  });
-
-  final String time;
-  final String titleKey;
-  final PlanBlockKind kind;
-
-  /// `Meeting` / `Kept`，或专注块的时间胶囊（`min_90`）。
-  final String? trailingKey;
-
-  bool get removable =>
-      kind == PlanBlockKind.task ||
-      kind == PlanBlockKind.focus ||
-      kind == PlanBlockKind.kept;
-}
-
-const List<AssistantPlanBlock> assistantPlanBlocks = <AssistantPlanBlock>[
-  AssistantPlanBlock(
-    time: '9:00',
-    titleKey: 'timeline_standup',
-    kind: PlanBlockKind.meeting,
-    trailingKey: 'timeline_meeting',
-  ),
-  AssistantPlanBlock(
-    time: '9:30',
-    titleKey: 'timeline_quick',
-    kind: PlanBlockKind.task,
-    trailingKey: 'min_15',
-  ),
-  AssistantPlanBlock(
-    time: '10:30',
-    titleKey: 'timeline_deep',
-    kind: PlanBlockKind.focus,
-    trailingKey: 'min_90',
-  ),
-  AssistantPlanBlock(
-    time: '12:00',
-    titleKey: 'timeline_lunch',
-    kind: PlanBlockKind.breakTime,
-  ),
-  AssistantPlanBlock(
-    time: '1:00',
-    titleKey: 'timeline_review',
-    kind: PlanBlockKind.kept,
-    trailingKey: 'kept_badge',
-  ),
-  AssistantPlanBlock(
-    time: '3:30',
-    titleKey: 'timeline_design_review',
-    kind: PlanBlockKind.meeting,
-    trailingKey: 'timeline_meeting',
-  ),
-  AssistantPlanBlock(
-    time: '4:30',
-    titleKey: 'timeline_invoice',
-    kind: PlanBlockKind.kept,
-    trailingKey: 'kept_badge',
   ),
 ];
 

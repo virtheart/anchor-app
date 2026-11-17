@@ -4,6 +4,10 @@ import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/assistant_api.dart';
+import 'package:anchor_app/core/auth_api.dart' show ApiException;
+import 'package:anchor_app/core/auth_repository.dart';
+import 'package:anchor_app/core/auth_scope.dart';
 import 'package:anchor_app/features/assistant/assistant_data.dart';
 import 'package:anchor_app/features/assistant/widgets/assistant_bits.dart';
 import 'package:anchor_app/widgets/anchor_actions.dart';
@@ -11,25 +15,40 @@ import 'package:anchor_app/widgets/anchor_controls.dart';
 
 /// H02 生成中 + H03 计划提案（node 2015:3416 / 2015:3489）。
 ///
-/// 两页共用一个路由：先按设计稿的四步检查逐条点亮，再淡出到时间线。
-/// 接受计划时把当前保留的任务标题交给 Today；用户按返回则什么都不改，
-/// 与 H01 副标题承诺的「Nothing changes until you accept」一致。
+/// 两页共用一个路由：进入时请求 `/app/assistant/plan`，同时按设计稿的
+/// 四步检查逐条点亮；结果回来后淡出到真实时间线。接受计划时把当前保留的
+/// 块交给 Today；用户按返回则什么都不改，与 H01 副标题承诺一致。
 class AssistantPlanFlowPage extends StatefulWidget {
-  const AssistantPlanFlowPage({super.key, required this.strings});
+  const AssistantPlanFlowPage({
+    super.key,
+    required this.strings,
+    required this.day,
+    this.api,
+  });
 
   final AppStrings strings;
+
+  /// 要规划的那一天；Today 传当前日期，测试传固定日期。
+  final DateTime day;
+
+  /// 测试注入；真机上从 AuthScope 构造 Dio 实现。
+  final AssistantApi? api;
 
   static const Key cancelKey = Key('assistant_plan_cancel');
   static const Key acceptKey = Key('assistant_plan_accept');
   static const Key editKey = Key('assistant_plan_edit');
   static const Key undoKey = Key('assistant_plan_undo');
+  static const Key retryKey = Key('assistant_plan_retry');
 
   static Future<AssistantOutcome?> show(
     BuildContext context, {
     required AppStrings strings,
+    required DateTime day,
+    AssistantApi? api,
   }) => Navigator.of(context).push<AssistantOutcome>(
     MaterialPageRoute<AssistantOutcome>(
-      builder: (BuildContext _) => AssistantPlanFlowPage(strings: strings),
+      builder: (BuildContext _) =>
+          AssistantPlanFlowPage(strings: strings, day: day, api: api),
     ),
   );
 
@@ -42,25 +61,87 @@ enum _PlanPhase { generating, proposal }
 class _AssistantPlanFlowPageState extends State<AssistantPlanFlowPage> {
   _PlanPhase _phase = _PlanPhase.generating;
 
-  /// 已完成步骤数：设计稿停在第 2 步完成、第 3 步转圈。
-  int _progress = 2;
+  /// 已完成步骤数：<= 2 时第 3 步转圈，3 时第 4 步转圈。
+  int _progress = 0;
   Timer? _ticker;
 
-  List<AssistantPlanBlock> _blocks = assistantPlanBlocks;
+  AssistantApi? _api;
+  bool _requested = false;
+  AssistantPlanData? _plan;
+  List<AssistantPlanBlockData> _blocks = const <AssistantPlanBlockData>[];
+  String? _error;
   bool _editing = false;
 
   @override
   void initState() {
     super.initState();
-    _ticker = Timer.periodic(const Duration(milliseconds: 850), (Timer timer) {
+    _startTicker();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_requested) return;
+    _requested = true;
+    final AuthRepository? auth = AuthScope.maybeOf(context);
+    _api = widget.api ?? (auth == null ? null : DioAssistantApi(auth));
+    unawaited(_load());
+  }
+
+  void _startTicker() {
+    _ticker?.cancel();
+    _ticker = Timer.periodic(const Duration(milliseconds: 450), (Timer timer) {
       if (!mounted) return;
       if (_progress >= 3) {
         timer.cancel();
-        setState(() => _phase = _PlanPhase.proposal);
+        _revealIfReady();
         return;
       }
       setState(() => _progress += 1);
     });
+  }
+
+  void _revealIfReady() {
+    if (_plan != null &&
+        _phase == _PlanPhase.generating &&
+        _progress >= 3) {
+      setState(() => _phase = _PlanPhase.proposal);
+    }
+  }
+
+  Future<void> _load() async {
+    final AssistantApi? api = _api;
+    if (api == null) {
+      _error = widget.strings.assistantPlanFailed;
+      return;
+    }
+    _error = null;
+    try {
+      final AssistantPlanData plan = await api.planFor(widget.day);
+      if (!mounted) return;
+      setState(() {
+        _plan = plan;
+        _blocks = plan.blocks;
+      });
+      _revealIfReady();
+    } catch (error) {
+      if (!mounted) return;
+      _ticker?.cancel();
+      setState(() {
+        _error = error is ApiException
+            ? (error.detail ?? widget.strings.assistantPlanFailed)
+            : widget.strings.assistantPlanFailed;
+      });
+    }
+  }
+
+  void _retry() {
+    setState(() {
+      _progress = 0;
+      _error = null;
+    });
+    _startTicker();
+    unawaited(_load());
   }
 
   @override
@@ -72,29 +153,33 @@ class _AssistantPlanFlowPageState extends State<AssistantPlanFlowPage> {
   void _cancel() => Navigator.of(context).pop();
 
   void _accept(AppStrings s) {
-    // 会议与午餐本来就占着日历，接受计划只把「任务类」块写回 Today。
-    final List<String> titles = <String>[
-      for (final AssistantPlanBlock block in _blocks)
-        if (block.removable) s.assistantText(block.titleKey),
+    final AssistantPlanData? plan = _plan;
+    if (plan == null) return;
+    final List<AssistantPlanBlockData> taskBlocks = <AssistantPlanBlockData>[
+      for (final AssistantPlanBlockData block in _blocks)
+        if (block.taskId != null) block,
     ];
     Navigator.of(context).pop(
       AssistantOutcome(
         AssistantEffect.planAccepted,
-        count: titles.length,
-        titles: titles,
+        count: taskBlocks.length,
+        titles: <String>[for (final block in taskBlocks) block.title],
+        plan: plan.withBlocks(_blocks),
       ),
     );
   }
 
   void _undo() => setState(() {
-    _blocks = assistantPlanBlocks;
+    _blocks = _plan?.blocks ?? const <AssistantPlanBlockData>[];
     _editing = false;
   });
 
   void _showClock() {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(widget.strings.assistantText('plan_summary')),
+        content: Text(
+          _plan?.summary ?? widget.strings.assistantText('plan_summary'),
+        ),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -141,6 +226,20 @@ class _AssistantPlanFlowPageState extends State<AssistantPlanFlowPage> {
                   onTap: _cancel,
                 ),
               )
+            else if (_blocks.isEmpty)
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  8,
+                  16,
+                  MediaQuery.paddingOf(context).bottom + 12,
+                ),
+                child: AnchorActionButton(
+                  label: s.done,
+                  outlined: true,
+                  onTap: _cancel,
+                ),
+              )
             else
               _bottomBar(s, c),
           ],
@@ -151,6 +250,8 @@ class _AssistantPlanFlowPageState extends State<AssistantPlanFlowPage> {
 
   // ── H02 ───────────────────────────────────────────────────────────────────
   Widget _generating(AppStrings s, AppSemanticColors c) {
+    if (_error != null) return _errorState(s, c);
+
     const List<String> steps = <String>[
       'step_calendar',
       'step_tasks',
@@ -171,7 +272,7 @@ class _AssistantPlanFlowPageState extends State<AssistantPlanFlowPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
-                    s.assistantText('planning_wed'),
+                    s.assistantPlanningDay(widget.day),
                     style: AppTextStyles.headingH3.copyWith(
                       color: c.textPrimary,
                     ),
@@ -268,6 +369,55 @@ class _AssistantPlanFlowPageState extends State<AssistantPlanFlowPage> {
     );
   }
 
+  Widget _errorState(AppStrings s, AppSemanticColors c) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            const DocketMark(size: 40, radius: 12),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                s.assistantPlanningDay(widget.day),
+                style: AppTextStyles.headingH3.copyWith(color: c.textPrimary),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: c.bgSurface,
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            border: Border.all(color: c.borderSubtle),
+          ),
+          child: Column(
+            children: <Widget>[
+              Icon(Icons.cloud_off_rounded, size: 32, color: c.textTertiary),
+              const SizedBox(height: 12),
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: AppTextStyles.bodyMediumRegular.copyWith(
+                  color: c.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 16),
+              AnchorActionButton(
+                key: AssistantPlanFlowPage.retryKey,
+                label: s.assistantPlanRetry,
+                outlined: true,
+                onTap: _retry,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _checkRow(
     AppSemanticColors c, {
     required String label,
@@ -328,15 +478,14 @@ class _AssistantPlanFlowPageState extends State<AssistantPlanFlowPage> {
 
   // ── H03 ───────────────────────────────────────────────────────────────────
   Widget _proposal(AppStrings s, AppSemanticColors c) {
-    final int kept = <AssistantPlanBlock>[
-      for (final AssistantPlanBlock b in _blocks)
-        if (b.kind == PlanBlockKind.task ||
-            b.kind == PlanBlockKind.focus ||
-            b.kind == PlanBlockKind.kept)
-          b,
-    ].length;
+    final AssistantPlanData? plan = _plan;
+    if (plan == null) return const SizedBox.shrink();
+
+    final int kept = _blocks
+        .where((AssistantPlanBlockData b) => b.taskId != null)
+        .length;
     final int focusBlocks = _blocks
-        .where((AssistantPlanBlock b) => b.kind == PlanBlockKind.focus)
+        .where((AssistantPlanBlockData b) => b.kind == 'focus')
         .length;
 
     return ListView(
@@ -358,7 +507,7 @@ class _AssistantPlanFlowPageState extends State<AssistantPlanFlowPage> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      s.assistantText('here_wed'),
+                      s.assistantProposalTitle(widget.day),
                       style: AppTextStyles.headingH5.copyWith(
                         color: c.textPrimary,
                       ),
@@ -368,41 +517,61 @@ class _AssistantPlanFlowPageState extends State<AssistantPlanFlowPage> {
               ),
               const SizedBox(height: 10),
               Text(
-                s.assistantText('plan_summary'),
+                plan.summary,
                 style: AppTextStyles.bodyMediumRegular.copyWith(
                   color: c.textSecondary,
                 ),
               ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: <Widget>[
-                  _summaryChip(s.assistantChipKept(kept), c),
-                  _summaryChip(s.assistantChipFromYesterday(2), c),
-                  _summaryChip(s.assistantChipFocus(focusBlocks), c),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 20),
-        Container(
-          decoration: BoxDecoration(
-            color: c.bgSurface,
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-            border: Border.all(color: c.borderSubtle),
-          ),
-          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 14),
-          child: Column(
-            children: <Widget>[
-              for (int i = 0; i < _blocks.length; i++) ...<Widget>[
-                if (i > 0) const SizedBox(height: 6),
-                _timelineBlock(_blocks[i], s, c),
+              if (kept > 0 || focusBlocks > 0) ...<Widget>[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    if (kept > 0) _summaryChip(s.assistantChipKept(kept), c),
+                    if (focusBlocks > 0)
+                      _summaryChip(s.assistantChipFocus(focusBlocks), c),
+                  ],
+                ),
               ],
             ],
           ),
         ),
+        const SizedBox(height: 20),
+        if (_blocks.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: c.bgSurface,
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              border: Border.all(color: c.borderSubtle),
+            ),
+            child: Center(
+              child: Text(
+                s.assistantPlanEmpty,
+                style: AppTextStyles.bodyMediumRegular.copyWith(
+                  color: c.textSecondary,
+                ),
+              ),
+            ),
+          )
+        else
+          Container(
+            decoration: BoxDecoration(
+              color: c.bgSurface,
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              border: Border.all(color: c.borderSubtle),
+            ),
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 14),
+            child: Column(
+              children: <Widget>[
+                for (int i = 0; i < _blocks.length; i++) ...<Widget>[
+                  if (i > 0) const SizedBox(height: 6),
+                  _timelineBlock(_blocks[i], s, c),
+                ],
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -422,50 +591,15 @@ class _AssistantPlanFlowPageState extends State<AssistantPlanFlowPage> {
   }
 
   Widget _timelineBlock(
-    AssistantPlanBlock block,
+    AssistantPlanBlockData block,
     AppStrings s,
     AppSemanticColors c,
   ) {
-    final bool focus = block.kind == PlanBlockKind.focus;
+    final bool focus = block.kind == 'focus';
+    final bool rest = block.kind == 'break';
+    final bool removable = block.taskId != null;
     final Color background = focus ? c.highlightMarker : c.bgSubtle;
     final Color foreground = focus ? c.highlightOnMarker : c.textPrimary;
-    final Widget? trailing = block.trailingKey == null
-        ? null
-        : (focus
-              ? Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: c.bgSurface,
-                    borderRadius: BorderRadius.circular(AppRadius.full),
-                  ),
-                  child: Text(
-                    s.assistantText(block.trailingKey!),
-                    style: AppTextStyles.bodySmallMedium.copyWith(
-                      color: foreground,
-                    ),
-                  ),
-                )
-              : Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: block.kind == PlanBlockKind.meeting
-                        ? Colors.transparent
-                        : c.bgMuted,
-                    borderRadius: BorderRadius.circular(AppRadius.full),
-                  ),
-                  child: Text(
-                    s.assistantText(block.trailingKey!),
-                    style: AppTextStyles.bodySmallMedium.copyWith(
-                      color: c.textSecondary,
-                    ),
-                  ),
-                ));
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -475,7 +609,7 @@ class _AssistantPlanFlowPageState extends State<AssistantPlanFlowPage> {
           child: Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Text(
-              block.time,
+              _clock(block.start),
               style: AppTextStyles.bodySmallRegular.copyWith(
                 color: c.textTertiary,
               ),
@@ -495,22 +629,35 @@ class _AssistantPlanFlowPageState extends State<AssistantPlanFlowPage> {
               children: <Widget>[
                 Expanded(
                   child: Text(
-                    s.assistantText(block.titleKey),
+                    block.title,
                     style: AppTextStyles.bodyMediumMedium.copyWith(
                       color: foreground,
                     ),
                   ),
                 ),
-                if (trailing != null) ...<Widget>[
-                  const SizedBox(width: 8),
-                  trailing,
-                ],
-                if (_editing && block.removable) ...<Widget>[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: focus ? c.bgSurface : Colors.transparent,
+                    borderRadius: BorderRadius.circular(AppRadius.full),
+                  ),
+                  child: Text(
+                    s.assistantDuration(block.durationMinutes),
+                    style: AppTextStyles.bodySmallMedium.copyWith(
+                      color: rest ? c.textSecondary : foreground,
+                    ),
+                  ),
+                ),
+                if (_editing && removable) ...<Widget>[
                   const SizedBox(width: 8),
                   GestureDetector(
                     onTap: () => setState(
-                      () => _blocks = <AssistantPlanBlock>[
-                        for (final AssistantPlanBlock b in _blocks)
+                      () => _blocks = <AssistantPlanBlockData>[
+                        for (final AssistantPlanBlockData b in _blocks)
                           if (b != block) b,
                       ],
                     ),
@@ -527,6 +674,15 @@ class _AssistantPlanFlowPageState extends State<AssistantPlanFlowPage> {
         ),
       ],
     );
+  }
+
+  String _clock(String value) {
+    final List<String> parts = value.split(':');
+    if (parts.length != 2) return value;
+    final int? hour = int.tryParse(parts[0]);
+    if (hour == null) return value;
+    final int display = hour > 12 ? hour - 12 : (hour == 0 ? 12 : hour);
+    return '$display:${parts[1]}';
   }
 
   Widget _bottomBar(AppStrings s, AppSemanticColors c) {

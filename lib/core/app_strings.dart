@@ -2442,7 +2442,7 @@ class AppStrings {
   /// 带数量的行内文案单独给方法 —— 中英文的复数规则不一样，不能拼字符串。
   String get assistantTitle => _zh ? '询问 Docket' : 'Ask Docket';
   String get assistantHomeTitle =>
-      _zh ? '想理清什么，Riley？' : 'What should we sort out, Riley?';
+      _zh ? '想理清什么？' : 'What should we sort out?';
   String get assistantHomeSubtitle => _zh
       ? '我能看到你的任务、日历和习惯。你确认之前不会改动任何东西。'
       : 'I can see your tasks, calendar and habits. '
@@ -2486,6 +2486,19 @@ class AppStrings {
       _zh ? '昨天 $n 项' : '$n from yesterday';
   String assistantChipFocus(int n) =>
       _zh ? '$n 个专注块' : (n == 1 ? '1 focus block' : '$n focus blocks');
+  String assistantDuration(int minutes) =>
+      _zh ? '$minutes 分钟' : '$minutes min';
+  String assistantPlanningDay(DateTime day) => _zh
+      ? '正在规划${weekdayShort(day)}'
+      : 'Planning ${_weekdayLongEn(day.weekday)}';
+  String assistantProposalTitle(DateTime day) => _zh
+      ? '这是你的${weekdayShort(day)}'
+      : 'Here is your ${_weekdayLongEn(day.weekday)}';
+  String get assistantPlanFailed =>
+      _zh ? '没能生成计划，请再试一次' : 'Could not build a plan. Try again.';
+  String get assistantPlanRetry => _zh ? '重试' : 'Retry';
+  String get assistantPlanEmpty =>
+      _zh ? '今天没有可排的任务' : 'Nothing to schedule today';
 
   /// H04 的总结行：步数与总时长都从当前建议列表实时算，点「精简步骤」
   /// 或取消勾选后文案会跟着变。
@@ -2526,9 +2539,9 @@ class AppStrings {
     'planning_wed' => _zh ? '正在规划周三' : 'Planning Wednesday',
     'about_seconds' => _zh ? '大约 5 秒' : 'About 5 seconds',
     'step_calendar' =>
-      _zh ? '读取了日历里的 2 个会议' : 'Read 2 meetings from your calendar',
+      _zh ? '读取今天的工作时间' : 'Read your working hours',
     'step_tasks' =>
-      _zh ? '检查了 9 个任务及截止日期' : 'Checked 9 tasks and their due dates',
+      _zh ? '检查今天的任务与优先级' : 'Checked today’s tasks and priorities',
     'step_focus' => _zh ? '正在寻找最佳专注时段' : 'Finding your best focus window',
     'step_place' => _zh ? '把任务排进休息之间' : 'Placing tasks around breaks',
     'draft_plan' => _zh ? '计划草稿' : 'Draft plan',

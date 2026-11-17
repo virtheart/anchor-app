@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/assistant_api.dart';
 import 'package:anchor_app/features/assistant/assistant_breakdown_page.dart';
 import 'package:anchor_app/features/assistant/assistant_brain_dump_page.dart';
 import 'package:anchor_app/features/assistant/assistant_chat_page.dart';
@@ -18,12 +19,24 @@ import 'package:anchor_app/widgets/anchor_controls.dart';
 /// H06（Rebalance）；最近对话与底部输入条进入 H07。任何子流程产生的
 /// [AssistantOutcome] 都会原样冒泡给 Today，由它决定怎么写回任务列表。
 class AssistantHomePage extends StatefulWidget {
-  const AssistantHomePage({super.key, required this.strings, this.inboxStore});
+  const AssistantHomePage({
+    super.key,
+    required this.strings,
+    required this.day,
+    this.inboxStore,
+    this.assistantApi,
+  });
 
   final AppStrings strings;
 
+  /// H03 规划的目标日期；Today 传当前日期。
+  final DateTime day;
+
   /// H05 的「Add tasks to Inbox」要落到主页面持有的同一份 store。
   final InboxStore? inboxStore;
+
+  /// 测试注入；真机上 H02 从 AuthScope 构造 Dio 实现。
+  final AssistantApi? assistantApi;
 
   static const Key planKey = Key('assistant_action_plan');
   static const Key breakdownKey = Key('assistant_action_breakdown');
@@ -34,11 +47,17 @@ class AssistantHomePage extends StatefulWidget {
   static Future<AssistantOutcome?> show(
     BuildContext context, {
     required AppStrings strings,
+    required DateTime day,
     InboxStore? inboxStore,
+    AssistantApi? assistantApi,
   }) => Navigator.of(context).push<AssistantOutcome>(
     MaterialPageRoute<AssistantOutcome>(
-      builder: (BuildContext _) =>
-          AssistantHomePage(strings: strings, inboxStore: inboxStore),
+      builder: (BuildContext _) => AssistantHomePage(
+        strings: strings,
+        day: day,
+        inboxStore: inboxStore,
+        assistantApi: assistantApi,
+      ),
     ),
   );
 
@@ -55,6 +74,8 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
       AssistantActionType.planDay => AssistantPlanFlowPage.show(
         context,
         strings: s,
+        day: widget.day,
+        api: widget.assistantApi,
       ),
       AssistantActionType.breakDown => AssistantBreakdownPage.show(
         context,

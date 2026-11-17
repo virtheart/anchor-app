@@ -9,6 +9,7 @@ import 'package:anchor_app/core/account_api.dart';
 import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/assistant_api.dart';
 import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
@@ -563,6 +564,51 @@ class _FakeCollaborationApi implements CollaborationApi {
   @override
   Future<Uint8List> downloadAttachment(TaskAttachmentData attachment) async =>
       Uint8List.fromList(<int>[1, 2, 3]);
+}
+
+class _FakeAssistantApi implements AssistantApi {
+  _FakeAssistantApi({AssistantPlanData? plan}) : plan = plan ?? _samplePlan();
+
+  static final DateTime planDay = DateTime(2026, 11, 18);
+
+  static AssistantPlanData _samplePlan() => AssistantPlanData(
+    date: planDay,
+    summary:
+        '今天有 2 个待办，按优先级排进 09:00-18:00。'
+        '先专注高优先级任务，再用碎片时间处理其余事项。',
+    source: 'heuristic',
+    blocks: const <AssistantPlanBlockData>[
+      AssistantPlanBlockData(
+        start: '09:30',
+        durationMinutes: 90,
+        kind: 'focus',
+        title: 'Deep work: Q4 launch brief',
+        taskId: 'task-1',
+      ),
+      AssistantPlanBlockData(
+        start: '12:00',
+        durationMinutes: 60,
+        kind: 'break',
+        title: '午休',
+      ),
+      AssistantPlanBlockData(
+        start: '13:30',
+        durationMinutes: 45,
+        kind: 'task',
+        title: 'Review homepage copy',
+        taskId: 'task-2',
+      ),
+    ],
+  );
+
+  final AssistantPlanData plan;
+  int calls = 0;
+
+  @override
+  Future<AssistantPlanData> planFor(DateTime day) async {
+    calls += 1;
+    return plan;
+  }
 }
 
 void main() {
@@ -4299,7 +4345,7 @@ void main() {
       await _pumpDesign(tester, const HomePage());
       await openAssistant(tester);
 
-      expect(find.text('What should we sort out, Riley?'), findsOneWidget);
+      expect(find.text('What should we sort out?'), findsOneWidget);
       expect(find.byKey(AssistantHomePage.planKey), findsOneWidget);
       expect(find.byKey(AssistantHomePage.breakdownKey), findsOneWidget);
       expect(find.byKey(AssistantHomePage.brainDumpKey), findsOneWidget);
@@ -4317,25 +4363,34 @@ void main() {
       expect(find.text('Move standup to 10'), findsNothing);
     });
 
-    testWidgets('H02 生成后进入 H03，接受计划写回 Today', (WidgetTester tester) async {
+    testWidgets('H02 调接口生成计划，接受后写回 Today', (WidgetTester tester) async {
       final TodayTask first = todaySampleTasks().first;
+      final _FakeAssistantApi assistant = _FakeAssistantApi();
       await _pumpDesign(
         tester,
-        Scaffold(body: TodayPage(initialTasks: <TodayTask>[first])),
+        Scaffold(
+          body: TodayPage(
+            initialTasks: <TodayTask>[first],
+            assistantApi: assistant,
+          ),
+        ),
       );
       await openAssistant(tester);
 
       await tester.tap(find.byKey(AssistantHomePage.planKey));
-      // 生成页在 850ms 后自动切到提案，不能用 pumpAndSettle 等它稳定。
+      // 生成页按 450ms 点亮一步，不能用 pumpAndSettle 等它稳定。
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('Planning Wednesday'), findsOneWidget);
+      expect(find.textContaining('Planning'), findsOneWidget);
       expect(find.text('Draft plan'), findsOneWidget);
+      expect(assistant.calls, 1);
 
       await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('Here is your Wednesday'), findsOneWidget);
+      expect(find.textContaining('Here is your'), findsOneWidget);
       expect(find.text('Deep work: Q4 launch brief'), findsOneWidget);
+      expect(find.text('90 min'), findsOneWidget);
+      expect(find.text('2 kept'), findsOneWidget);
 
       await tester.tap(find.byKey(AssistantPlanFlowPage.acceptKey));
       await tester.pumpAndSettle();
