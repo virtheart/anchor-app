@@ -106,6 +106,9 @@ class AppSettings extends ChangeNotifier {
   bool _usageAnalytics = true;
   bool _locationReminders = false;
 
+  // ── 搜索历史（K01 Recent，最近 5 条，最新在前） ───────────────────────────
+  List<String> _recentSearches = const <String>[];
+
   // ── getters ───────────────────────────────────────────────────────────────
   AppThemePreference get theme => _theme;
   ThemeMode get themeMode => switch (_theme) {
@@ -140,6 +143,8 @@ class AppSettings extends ChangeNotifier {
   bool get personalizedContent => _personalizedContent;
   bool get usageAnalytics => _usageAnalytics;
   bool get locationReminders => _locationReminders;
+  List<String> get recentSearches =>
+      List<String>.unmodifiable(_recentSearches);
 
   // ── setters ───────────────────────────────────────────────────────────────
   void _update(void Function() mutate) {
@@ -181,6 +186,23 @@ class AppSettings extends ChangeNotifier {
   void setUsageAnalytics(bool value) => _update(() => _usageAnalytics = value);
   void setLocationReminders(bool value) =>
       _update(() => _locationReminders = value);
+
+  /// 记录一次搜索；相同的旧词会被提到最前，只保留最近 5 条。
+  void addRecentSearch(String text) {
+    final String value = text.trim();
+    if (value.isEmpty) return;
+    final List<String> next = <String>[
+      value,
+      for (final String item in _recentSearches)
+        if (item.toLowerCase() != value.toLowerCase()) item,
+    ].take(5).toList(growable: false);
+    _update(() => _recentSearches = next);
+  }
+
+  void clearRecentSearches() {
+    if (_recentSearches.isEmpty) return;
+    _update(() => _recentSearches = const <String>[]);
+  }
 
   // ── 本地持久化 ────────────────────────────────────────────────────────────
   void _load() {
@@ -227,6 +249,9 @@ class AppSettings extends ChangeNotifier {
     _personalizedContent = p.getBool('${_prefix}personalized_content') ?? true;
     _usageAnalytics = p.getBool('${_prefix}usage_analytics') ?? true;
     _locationReminders = p.getBool('${_prefix}location_reminders') ?? false;
+
+    _recentSearches =
+        p.getStringList('${_prefix}recent_searches') ?? const <String>[];
   }
 
   /// 写盘串行化：每次 `_update` 都会排一次写入，如果并发跑（拨开关、切主题
@@ -269,6 +294,7 @@ class AppSettings extends ChangeNotifier {
     await p.setBool('${_prefix}personalized_content', _personalizedContent);
     await p.setBool('${_prefix}usage_analytics', _usageAnalytics);
     await p.setBool('${_prefix}location_reminders', _locationReminders);
+    await p.setStringList('${_prefix}recent_searches', _recentSearches);
   }
 
   static TimeOfDay _minutesToTime(int minutes) =>

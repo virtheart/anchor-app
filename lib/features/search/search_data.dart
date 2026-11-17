@@ -16,6 +16,8 @@ import 'package:anchor_app/core/notification_api.dart';
 /// 真实产品里这里会换成全文索引。
 
 /// 最近搜索（K01 `Recent` 三行）。
+///
+/// 仅供测试注入初始历史；真实运行时由 AppSettings 持久化。
 class SearchRecent {
   const SearchRecent(this.text, {this.isProject = false});
 
@@ -24,13 +26,6 @@ class SearchRecent {
   /// `#Studio` 这类项目检索带井号，显示时保持原样。
   final bool isProject;
 }
-
-/// 示例历史按当前语言给默认词：中文界面下点「报销单」能命中中文任务标题。
-List<SearchRecent> searchRecentSample(AppStrings s) => <SearchRecent>[
-  SearchRecent(s.searchRecentExpense),
-  SearchRecent('#${s.inboxProjectName('Studio')}', isProject: true),
-  SearchRecent(s.searchRecentPerson),
-];
 
 /// 搜索结果：按分类分组，条数用于 K02 的 chip 文案（`Tasks 4`）。
 ///

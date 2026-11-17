@@ -730,15 +730,37 @@ void main() {
 
   // ── K · Search & Notifications ────────────────────────────────────────────
 
-  testWidgets('K01 空态：快捷 chip、最近搜索与跳转项目', (WidgetTester tester) async {
+  testWidgets('K01 空态：快捷 chip、无伪历史与跳转项目', (WidgetTester tester) async {
     final InboxStore store = InboxStore();
     await _pump(tester, SearchPage(store: store));
 
     expect(find.text('Cancel'), findsOneWidget);
     expect(find.text('Due this week'), findsOneWidget);
-    expect(find.text('Recent'), findsOneWidget);
-    expect(find.text('expense report'), findsOneWidget);
+    expect(
+      find.text('Recent'),
+      findsNothing,
+      reason: '没有真实历史时不应该显示示例搜索词',
+    );
+    expect(find.text('expense report'), findsNothing);
     expect(find.text('Jump to'), findsOneWidget);
+  });
+
+  testWidgets('K01 历史：注入的真实搜索词可回填并触发搜索', (WidgetTester tester) async {
+    final InboxStore store = InboxStore();
+    await _pump(
+      tester,
+      SearchPage(store: store, recent: <SearchRecent>[SearchRecent('brief')]),
+    );
+
+    expect(find.text('Recent'), findsOneWidget);
+    await tester.tap(find.text('brief'));
+    await tester.pumpAndSettle();
+    expect(find.text('Jump to'), findsNothing);
+    expect(
+      find.textContaining('brief', findRichText: true),
+      findsWidgets,
+      reason: '回填真实历史后应直接进入结果状态',
+    );
   });
 
   testWidgets('K02 结果：输入 brief 同时命中任务与项目', (WidgetTester tester) async {

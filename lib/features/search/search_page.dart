@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/auth_api.dart';
+import 'package:anchor_app/core/search_api.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/features/inbox/project_page.dart';
 import 'package:anchor_app/features/search/search_data.dart';
@@ -9,116 +14,262 @@ import 'package:anchor_app/widgets/anchor_controls.dart';
 
 /// K01 Search / K02 Search results：同一个页面的两种状态。
 ///
-/// 设计稿把它们画成两页，但区别只是「输入框是否为空」：空 → 最近搜索 +
-/// 跳转到；非空 → 分类结果 + 关键词高亮。做成一个页面后，输入即切换，
-/// 不需要在两个路由之间来回 push。
-///
-/// 搜索不建索引：直接查 [InboxStore] 的任务与项目（中英文都能搜：key 与
-/// 翻译后的文案都参与匹配）。这样在 Inbox 删掉的任务立刻搜不到，
-/// 结果与真实数据永远一致。
+/// 挂载 [SearchApiScope] 时走服务端搜索（Meilisearch 优先，后端自动回退
+/// 数据库）；单页测试或网络失败时退回 [InboxStore] 本地匹配，界面不空转。
+/// 搜索历史存在 AppSettings，跨启动保留最近 5 条。
 class SearchPage extends StatefulWidget {
-  const SearchPage({super.key, required this.store, this.recent});
+  const SearchPage({
+    super.key,
+    required this.store,
+    this.recent,
+    this.api,
+    this.debounce = const Duration(milliseconds: 300),
+  });
 
   final InboxStore store;
 
   /// 最近搜索可注入（测试里传空列表验证「没有最近搜索」的分支）。
   final List<SearchRecent>? recent;
 
+  /// 显式注入优先于 [SearchApiScope]，便于组件测试替换网络。
+  final SearchApi? api;
+
+  final Duration debounce;
+
   @override
   State<SearchPage> createState() => _SearchPageState();
 }
+
+enum _QuickFilter { dueWeek, priorityOne, assigned }
 
 class _SearchPageState extends State<SearchPage> {
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focus = FocusNode();
 
-  /// 示例历史要在拿到 [AppStrings] 之后才能定文案，所以放到
-  /// [didChangeDependencies] 里补一次（initState 里取不到 AppStrings）。
-  late List<SearchRecent> _recent;
-  bool _recentSeeded = false;
+  SearchApi? _api;
+  late List<String> _recent;
+  bool _recentLoaded = false;
   String _query = '';
+  _QuickFilter? _filter;
   int _tabIndex = 0; // 0 = All, 1 = Tasks, 2 = Projects
+
+  Timer? _debounce;
+  int _requestSeq = 0;
+  bool _loading = false;
+  bool _hasRemote = false;
+  SearchResponse _remote = SearchResponse.empty;
 
   @override
   void initState() {
     super.initState();
-    final List<SearchRecent>? injected = widget.recent;
-    if (injected != null) {
-      _recent = injected;
-      _recentSeeded = true;
-    } else {
-      _recent = const <SearchRecent>[];
-    }
+    _recent = <String>[
+      for (final SearchRecent item in widget.recent ?? const <SearchRecent>[])
+        item.text,
+    ];
+    _recentLoaded = widget.recent != null;
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_recentSeeded) {
-      _recentSeeded = true;
-      _recent = searchRecentSample(AppStrings.of(context));
+    _api = widget.api ?? SearchApiScope.maybeOf(context);
+    if (!_recentLoaded) {
+      _recentLoaded = true;
+      _recent = AppSettingsScope.of(context).recentSearches;
     }
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _controller.dispose();
     _focus.dispose();
     super.dispose();
   }
 
+  String get _rawQuery => _query.trim();
+
   String get _trimmed {
-    final String raw = _query.trim();
+    final String raw = _rawQuery;
     // `#Studio` 是项目检索的写法：匹配时去掉井号，否则搜不到项目。
     return raw.startsWith('#') ? raw.substring(1).trim() : raw;
   }
 
-  SearchResults _results(AppStrings s) {
-    final String q = _trimmed.toLowerCase();
-    if (q.isEmpty) {
-      return const SearchResults(tasks: <String>[], projects: <String>[]);
-    }
+  bool get _searching => _trimmed.isNotEmpty || _filter != null;
 
-    final List<String> tasks = <String>[
-      for (final InboxTask t
-          in widget.store.allOpenTasks.toList()..addAll(<InboxTask>[
-            for (final InboxTask t in widget.store.tasks)
-              if (t.done) t,
-            for (final InboxTask t in widget.store.projectItems)
-              if (t.done) t,
-          ]))
-        if (_matchesTask(t, q, s)) t.id,
-    ];
-    final List<String> projects = <String>[
-      for (final InboxProject p in widget.store.projects)
-        if (s.inboxProjectName(p.name).toLowerCase().contains(q) ||
-            p.name.toLowerCase().contains(q))
-          p.id,
-    ];
-    return SearchResults(tasks: tasks, projects: projects);
+  void _onQueryChanged(String value) {
+    setState(() {
+      _query = value;
+      _hasRemote = false;
+      if (!_searching) {
+        _remote = SearchResponse.empty;
+        _loading = false;
+      }
+    });
+    _debounce?.cancel();
+    if (!_searching) {
+      _requestSeq += 1;
+      return;
+    }
+    _debounce = Timer(widget.debounce, _runSearch);
   }
 
-  /// key 与显示文案都参与匹配：中文界面下搜 `brief` 也能命中 key 含 brief 的任务。
-  bool _matchesTask(InboxTask t, String q, AppStrings s) =>
-      t.titleKey.toLowerCase().contains(q) ||
-      s.inboxTaskTitle(t.titleKey).toLowerCase().contains(q);
+  Future<void> _runSearch() async {
+    final SearchApi? api = _api;
+    if (api == null) return;
+    final int seq = ++_requestSeq;
+    setState(() => _loading = true);
+    try {
+      final SearchResponse response = await api.search(
+        query: _trimmed,
+        due: _filter == _QuickFilter.dueWeek ? 'week' : null,
+        priority: _filter == _QuickFilter.priorityOne ? 1 : null,
+        assigned: _filter == _QuickFilter.assigned,
+      );
+      if (!mounted || seq != _requestSeq) return;
+      setState(() {
+        _remote = response;
+        _hasRemote = true;
+        _loading = false;
+      });
+    } on ApiException catch (error) {
+      debugPrint('search failed: ${error.statusCode} ${error.detail}');
+      if (!mounted || seq != _requestSeq) return;
+      setState(() {
+        _hasRemote = false;
+        _remote = SearchResponse.empty;
+        _loading = false;
+      });
+    } catch (error) {
+      debugPrint('search failed: $error');
+      if (!mounted || seq != _requestSeq) return;
+      setState(() {
+        _hasRemote = false;
+        _remote = SearchResponse.empty;
+        _loading = false;
+      });
+    }
+  }
 
   void _submit(String value) {
     final String text = value.trim();
     if (text.isEmpty) return;
     setState(() {
       _query = text;
-      _recent = <SearchRecent>[
-        SearchRecent(text),
-        for (final SearchRecent r in _recent)
-          if (r.text.toLowerCase() != text.toLowerCase()) r,
-      ].take(5).toList();
+      _recent = <String>[
+        text,
+        for (final String item in _recent)
+          if (item.toLowerCase() != text.toLowerCase()) item,
+      ].take(5).toList(growable: false);
     });
+    AppSettingsScope.of(context).addRecentSearch(text);
+    _debounce?.cancel();
+    unawaited(_runSearch());
   }
 
-  void _useRecent(SearchRecent recent) {
-    _controller.text = recent.text;
-    _submit(recent.text);
+  void _useRecent(String text) {
+    _controller.text = text;
+    _submit(text);
+  }
+
+  void _toggleFilter(_QuickFilter filter) {
+    setState(() {
+      _filter = _filter == filter ? null : filter;
+      _tabIndex = 0;
+    });
+    _debounce?.cancel();
+    if (_searching) {
+      unawaited(_runSearch());
+    } else {
+      _requestSeq += 1;
+      setState(() {
+        _hasRemote = false;
+        _remote = SearchResponse.empty;
+        _loading = false;
+      });
+    }
+  }
+
+  void _clearRecent() {
+    setState(() => _recent = <String>[]);
+    AppSettingsScope.of(context).clearRecentSearches();
+  }
+
+  void _openProject(String id) {
+    if (widget.store.projectById(id) == null) return;
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ProjectPage(store: widget.store, projectId: id),
+      ),
+    );
+  }
+
+  SearchResponse _localResults(AppStrings s) {
+    final String q = _trimmed.toLowerCase();
+    final DateTime today = DateTime.now();
+    final DateTime start = DateTime(today.year, today.month, today.day);
+    final DateTime weekEnd = start.add(const Duration(days: 7));
+    bool matchesText(String text) =>
+        q.isNotEmpty && text.toLowerCase().contains(q);
+
+    bool matchesFilter(InboxTask task) => switch (_filter) {
+      null => true,
+      _QuickFilter.priorityOne => task.priority == InboxPriority.p1,
+      _QuickFilter.assigned => task.assigneeId != null,
+      _QuickFilter.dueWeek =>
+        task.scheduledOn != null &&
+            !task.scheduledOn!.isBefore(start) &&
+            task.scheduledOn!.isBefore(weekEnd),
+    };
+
+    bool matchesTask(InboxTask task) {
+      final String title = s.inboxTaskTitle(task.titleKey);
+      return matchesFilter(task) &&
+          (matchesText(title) || matchesText(task.titleKey));
+    }
+
+    final Map<String, InboxTask> merged = <String, InboxTask>{};
+    for (final InboxTask task in <InboxTask>[
+      ...widget.store.tasks,
+      ...widget.store.projectItems,
+    ]) {
+      merged[task.id] = task;
+    }
+
+    final bool projectOnly = _rawQuery.startsWith('#');
+    final List<SearchTaskHit> tasks = projectOnly
+        ? const <SearchTaskHit>[]
+        : <SearchTaskHit>[
+            for (final InboxTask task in merged.values)
+              if (matchesTask(task))
+                SearchTaskHit(
+                  id: task.id,
+                  title: s.inboxTaskTitle(task.titleKey),
+                  priority: task.priority.rank,
+                  projectId: task.projectId,
+                  projectName: task.projectId == null
+                      ? null
+                      : s.inboxProjectName(task.projectId!),
+                  done: task.done,
+                  scheduledOn: task.scheduledOn,
+                  assigneeId: task.assigneeId,
+                  assigneeName: task.assigneeName,
+                ),
+          ];
+    final List<SearchProjectHit> projects = <SearchProjectHit>[
+      for (final InboxProject project in widget.store.projects)
+        if (matchesText(s.inboxProjectName(project.name)) ||
+            matchesText(project.name))
+          SearchProjectHit(
+            id: project.id,
+            name: s.inboxProjectName(project.name),
+            icon: project.icon.name,
+            color: project.color.name,
+            taskCount: project.total,
+            doneCount: project.done,
+          ),
+    ];
+    return SearchResponse(tasks: tasks, projects: projects);
   }
 
   @override
@@ -128,8 +279,9 @@ class _SearchPageState extends State<SearchPage> {
 
     final double systemTop = MediaQuery.viewPaddingOf(context).top;
     final double top = systemTop > 0 ? systemTop + 6 : 62;
-    final SearchResults results = _results(s);
-    final bool searching = _trimmed.isNotEmpty;
+    final SearchResponse results = _hasRemote
+        ? _remote
+        : _localResults(s);
 
     return Scaffold(
       backgroundColor: c.bgCanvas,
@@ -166,7 +318,7 @@ class _SearchPageState extends State<SearchPage> {
                             style: AppTextStyles.bodyLargeRegular.copyWith(
                               color: c.textPrimary,
                             ),
-                            onChanged: (String v) => setState(() => _query = v),
+                            onChanged: _onQueryChanged,
                             onSubmitted: _submit,
                             decoration: InputDecoration(
                               isDense: true,
@@ -177,12 +329,21 @@ class _SearchPageState extends State<SearchPage> {
                             ),
                           ),
                         ),
-                        if (_query.isNotEmpty)
+                        if (_loading)
+                          SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: c.textTertiary,
+                            ),
+                          )
+                        else if (_query.isNotEmpty)
                           GestureDetector(
                             key: const Key('search_clear_field'),
                             onTap: () {
                               _controller.clear();
-                              setState(() => _query = '');
+                              _onQueryChanged('');
                             },
                             child: Icon(
                               Icons.cancel,
@@ -213,7 +374,7 @@ class _SearchPageState extends State<SearchPage> {
               ],
             ),
             const SizedBox(height: 18),
-            if (!searching)
+            if (!_searching)
               ..._browseState(s, c)
             else
               ..._resultsState(s, c, results),
@@ -225,81 +386,55 @@ class _SearchPageState extends State<SearchPage> {
 
   /// 输入框为空：快捷筛选 + 最近搜索 + 跳转到。
   List<Widget> _browseState(AppStrings s, AppSemanticColors c) => <Widget>[
-    SizedBox(
-      height: 34,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: <Widget>[
-          AnchorChip(
-            label: s.searchChipDueWeek,
-            icon: Icons.calendar_today_outlined,
-            onTap: () => _submit(s.searchChipDueWeek),
-          ),
-          const SizedBox(width: 8),
-          AnchorChip(
-            label: s.searchChipPriorityOne,
-            icon: Icons.flag_outlined,
-            onTap: () => _submit(s.searchChipPriorityOne),
-          ),
-          const SizedBox(width: 8),
-          AnchorChip(
-            label: s.searchChipAssigned,
-            icon: Icons.person_outline,
-            onTap: () => _submit(s.searchChipAssigned),
-          ),
-        ],
-      ),
-    ),
+    _quickFilters(s),
     const SizedBox(height: 18),
-    AnchorSectionLabel(
-      s.searchRecent,
-      trailing: _recent.isEmpty
-          ? null
-          : Semantics(
-              button: true,
-              label: s.searchClear,
-              child: GestureDetector(
-                key: const Key('search_clear_recent'),
-                onTap: () => setState(() => _recent = <SearchRecent>[]),
-                behavior: HitTestBehavior.opaque,
-                child: Text(
-                  s.searchClear,
-                  style: AppTextStyles.labelSmall.copyWith(
-                    color: c.textPrimary,
-                  ),
-                ),
-              ),
-            ),
-    ),
-    const SizedBox(height: 8),
-    for (final SearchRecent recent in _recent)
-      Semantics(
-        button: true,
-        label: recent.text,
-        child: GestureDetector(
-          onTap: () => _useRecent(recent),
-          behavior: HitTestBehavior.opaque,
-          child: SizedBox(
-            height: 44,
-            child: Row(
-              children: <Widget>[
-                Icon(Icons.history, size: 18, color: c.textTertiary),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    recent.text,
-                    style: AppTextStyles.bodyLargeRegular.copyWith(
-                      color: c.textPrimary,
-                    ),
-                  ),
-                ),
-                Icon(Icons.north_east, size: 18, color: c.textTertiary),
-              ],
+    if (_recent.isNotEmpty) ...<Widget>[
+      AnchorSectionLabel(
+        s.searchRecent,
+        trailing: Semantics(
+          button: true,
+          label: s.searchClear,
+          child: GestureDetector(
+            key: const Key('search_clear_recent'),
+            onTap: _clearRecent,
+            behavior: HitTestBehavior.opaque,
+            child: Text(
+              s.searchClear,
+              style: AppTextStyles.labelSmall.copyWith(color: c.textPrimary),
             ),
           ),
         ),
       ),
-    const SizedBox(height: 18),
+      const SizedBox(height: 8),
+      for (final String recent in _recent)
+        Semantics(
+          button: true,
+          label: recent,
+          child: GestureDetector(
+            onTap: () => _useRecent(recent),
+            behavior: HitTestBehavior.opaque,
+            child: SizedBox(
+              height: 44,
+              child: Row(
+                children: <Widget>[
+                  Icon(Icons.history, size: 18, color: c.textTertiary),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      recent,
+                      style: AppTextStyles.bodyLargeRegular.copyWith(
+                        color: c.textPrimary,
+                      ),
+                    ),
+                  ),
+                  Icon(Icons.north_east, size: 18, color: c.textTertiary),
+                ],
+              ),
+            ),
+          ),
+        ),
+      const SizedBox(height: 18),
+    ],
     Text(
       s.searchJumpTo,
       style: AppTextStyles.bodyMediumMedium.copyWith(color: c.textPrimary),
@@ -316,12 +451,7 @@ class _SearchPageState extends State<SearchPage> {
               child: _JumpCard(
                 project: project,
                 strings: s,
-                onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute<void>(
-                    builder: (_) =>
-                        ProjectPage(store: widget.store, projectId: project.id),
-                  ),
-                ),
+                onTap: () => _openProject(project.id),
               ),
             ),
         ],
@@ -329,11 +459,10 @@ class _SearchPageState extends State<SearchPage> {
     ),
   ];
 
-  /// 有关键词：分类 chips + 任务结果 + 评论结果。
   List<Widget> _resultsState(
     AppStrings s,
     AppSemanticColors c,
-    SearchResults results,
+    SearchResponse results,
   ) {
     final List<String> tabs = <String>[
       s.searchAll(results.total),
@@ -344,6 +473,8 @@ class _SearchPageState extends State<SearchPage> {
     final bool showProjects = _tabIndex != 1;
 
     return <Widget>[
+      _quickFilters(s),
+      const SizedBox(height: 12),
       SizedBox(
         height: 34,
         child: ListView(
@@ -362,7 +493,7 @@ class _SearchPageState extends State<SearchPage> {
         ),
       ),
       const SizedBox(height: 16),
-      if (results.isEmpty) ...<Widget>[
+      if (results.isEmpty && !_loading) ...<Widget>[
         const SizedBox(height: 40),
         Center(
           child: Text(
@@ -376,18 +507,12 @@ class _SearchPageState extends State<SearchPage> {
       if (showProjects && results.projects.isNotEmpty) ...<Widget>[
         AnchorSectionLabel(s.searchGroupProjects),
         const SizedBox(height: 8),
-        for (final String id in results.projects)
+        for (final SearchProjectHit hit in results.projects)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: _ProjectResultRow(
-              project: widget.store.projectById(id)!,
-              strings: s,
-              onTap: () => Navigator.of(context).push<void>(
-                MaterialPageRoute<void>(
-                  builder: (_) =>
-                      ProjectPage(store: widget.store, projectId: id),
-                ),
-              ),
+              hit: hit,
+              onTap: () => _openProject(hit.id),
             ),
           ),
         const SizedBox(height: 8),
@@ -407,10 +532,10 @@ class _SearchPageState extends State<SearchPage> {
               for (int i = 0; i < results.tasks.length; i++) ...<Widget>[
                 if (i > 0) Divider(height: 1, color: c.borderSubtle),
                 _TaskResultRow(
-                  task: _taskById(results.tasks[i])!,
-                  strings: s,
+                  hit: results.tasks[i],
                   query: _trimmed,
-                  onTap: () => widget.store.toggleAnyTaskDone(results.tasks[i]),
+                  onTap: () =>
+                      widget.store.toggleAnyTaskDone(results.tasks[i].id),
                 ),
               ],
             ],
@@ -421,14 +546,39 @@ class _SearchPageState extends State<SearchPage> {
     ];
   }
 
-  InboxTask? _taskById(String id) {
-    for (final InboxTask t in <InboxTask>[
-      ...widget.store.tasks,
-      ...widget.store.projectItems,
-    ]) {
-      if (t.id == id) return t;
-    }
-    return null;
+  Widget _quickFilters(AppStrings s) {
+    final double height = _searching ? 32 : 34;
+    return SizedBox(
+      height: 34,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: <Widget>[
+          AnchorChip(
+            label: s.searchChipDueWeek,
+            icon: Icons.calendar_today_outlined,
+            selected: _filter == _QuickFilter.dueWeek,
+            height: height,
+            onTap: () => _toggleFilter(_QuickFilter.dueWeek),
+          ),
+          const SizedBox(width: 8),
+          AnchorChip(
+            label: s.searchChipPriorityOne,
+            icon: Icons.flag_outlined,
+            selected: _filter == _QuickFilter.priorityOne,
+            height: height,
+            onTap: () => _toggleFilter(_QuickFilter.priorityOne),
+          ),
+          const SizedBox(width: 8),
+          AnchorChip(
+            label: s.searchChipAssigned,
+            icon: Icons.person_outline,
+            selected: _filter == _QuickFilter.assigned,
+            height: height,
+            onTap: () => _toggleFilter(_QuickFilter.assigned),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -496,39 +646,28 @@ class _JumpCard extends StatelessWidget {
 
 class _TaskResultRow extends StatelessWidget {
   const _TaskResultRow({
-    required this.task,
-    required this.strings,
+    required this.hit,
     required this.query,
     required this.onTap,
   });
 
-  final InboxTask task;
-  final AppStrings strings;
+  final SearchTaskHit hit;
   final String query;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final AppSemanticColors c = AppSemanticColors.of(context);
-    final String title = strings.inboxTaskTitle(task.titleKey);
-    final String projectName = task.projectId == null
-        ? ''
-        : strings.inboxProjectName(switch (task.projectId) {
-            'q4' => 'Q4 Launch',
-            'studio' => 'Studio',
-            'personal' => 'Personal',
-            'home' => 'Home',
-            'health' => 'Health',
-            _ => task.projectId!,
-          });
     final String meta = <String>[
-      if (projectName.isNotEmpty) projectName,
-      if (task.dueKey != null) strings.inboxDue(task.dueKey!),
+      if (hit.projectName != null && hit.projectName!.isNotEmpty)
+        hit.projectName!,
+      if (hit.assigneeName != null && hit.assigneeName!.isNotEmpty)
+        hit.assigneeName!,
     ].join(' · ');
 
     return Semantics(
       button: true,
-      label: title,
+      label: hit.title,
       child: GestureDetector(
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
@@ -541,8 +680,14 @@ class _TaskResultRow extends StatelessWidget {
                 height: 20,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(color: c.borderStrong),
+                  color: hit.done ? c.textPrimary : Colors.transparent,
+                  border: Border.all(
+                    color: hit.done ? c.textPrimary : c.borderStrong,
+                  ),
                 ),
+                child: hit.done
+                    ? Icon(Icons.check, size: 12, color: c.bgSurface)
+                    : null,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -551,10 +696,11 @@ class _TaskResultRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     _Highlighted(
-                      text: title,
+                      text: hit.title,
                       query: query,
                       style: AppTextStyles.bodyMediumMedium.copyWith(
-                        color: c.textPrimary,
+                        color: hit.done ? c.textSecondary : c.textPrimary,
+                        decoration: hit.done ? TextDecoration.lineThrough : null,
                       ),
                       highlight: c.highlightMarkerSoft,
                       highlightText: c.textPrimary,
@@ -582,22 +728,25 @@ class _TaskResultRow extends StatelessWidget {
 }
 
 class _ProjectResultRow extends StatelessWidget {
-  const _ProjectResultRow({
-    required this.project,
-    required this.strings,
-    required this.onTap,
-  });
+  const _ProjectResultRow({required this.hit, required this.onTap});
 
-  final InboxProject project;
-  final AppStrings strings;
+  final SearchProjectHit hit;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final AppSemanticColors c = AppSemanticColors.of(context);
+    final InboxProjectColor color = InboxProjectColor.values.firstWhere(
+      (InboxProjectColor value) => value.name == hit.color,
+      orElse: () => InboxProjectColor.blue,
+    );
+    final InboxProjectIcon icon = InboxProjectIcon.values.firstWhere(
+      (InboxProjectIcon value) => value.name == hit.icon,
+      orElse: () => InboxProjectIcon.hash,
+    );
     return Semantics(
       button: true,
-      label: strings.inboxProjectName(project.name),
+      label: hit.name,
       child: GestureDetector(
         onTap: onTap,
         child: Container(
@@ -610,18 +759,18 @@ class _ProjectResultRow extends StatelessWidget {
           ),
           child: Row(
             children: <Widget>[
-              Icon(Icons.tag, size: 18, color: project.color.colorOf(c)),
+              Icon(icon.data, size: 18, color: color.colorOf(c)),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  strings.inboxProjectName(project.name),
+                  hit.name,
                   style: AppTextStyles.bodyMediumMedium.copyWith(
                     color: c.textPrimary,
                   ),
                 ),
               ),
               Text(
-                '${project.done}/${project.total}',
+                '${hit.doneCount}/${hit.taskCount}',
                 style: AppTextStyles.numberXSmall.copyWith(
                   color: c.textSecondary,
                 ),
