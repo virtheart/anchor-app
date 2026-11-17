@@ -811,6 +811,13 @@ class AppStrings {
     'Ink' => _zh ? '墨黑' : 'Ink',
     'Paper' => _zh ? '纸白' : 'Paper',
     'Graphite' => _zh ? '石墨' : 'Graphite',
+    // 提醒音：'' / 'silent' / 内置铃声的规范值。
+    '' => _zh ? '系统默认' : 'System default',
+    'silent' => _zh ? '静音' : 'Silent',
+    'chime' => _zh ? '清脆铃音' : 'Chime',
+    'soft' => _zh ? '柔和提示' : 'Soft tone',
+    'bright' => _zh ? '明亮提醒' : 'Bright',
+    'deep' => _zh ? '低音钟声' : 'Deep bell',
     _ => key,
   };
 
@@ -1164,15 +1171,11 @@ class AppStrings {
   String get notifPermissionDenied => _zh
       ? '通知权限未开启，请到系统设置里允许 Anchor 待办发送通知'
       : 'Notifications are off. Allow them in system settings to get reminders.';
+  String get notifSound => _zh ? '提醒音' : 'Reminder sound';
+  String get notifSoundSub => _zh ? '到点时播放的声音' : 'Plays when a reminder fires';
+  String get notifSoundPickerTitle => _zh ? '选择提醒音' : 'Reminder sound';
 
   // ── Android 后台自启动合规引导 ─────────────────────────────────────────────
-  String get backgroundGuideTitle =>
-      _zh ? '让提醒准时到达' : 'Keep reminders on time';
-  String get backgroundGuideBody => _zh
-      ? 'Android 可能限制后台运行。你可以在系统设置里允许 Anchor 待办自启动并关闭电池优化，提醒会更准时。App 不会自动修改这些设置。'
-      : 'Android may limit apps in the background. Allow Anchor to autostart and turn off battery optimization in system settings so reminders arrive on time. The app never changes these settings for you.';
-  String get backgroundGuideAction => _zh ? '去设置' : 'Open settings';
-  String get backgroundGuideLater => _zh ? '暂不' : 'Not now';
   String get backgroundGuideSheetTitle =>
       _zh ? '后台提醒设置' : 'Background reminders';
   String get backgroundGuideSheetDesc => _zh
@@ -1198,6 +1201,54 @@ class AppStrings {
       _zh ? '后台运行设置' : 'Background settings';
   String get settingsBackgroundRowSub =>
       _zh ? '自启动与电池优化' : 'Autostart and battery optimization';
+  String get permissionNotifRow => _zh ? '通知权限' : 'Notification permission';
+  String get permissionNotifSub => _zh
+      ? '允许 Anchor 待办发送提醒'
+      : 'Allow Anchor to send reminders';
+  String get permissionGuideEntryTitle => _zh
+      ? '后台提醒权限未设置'
+      : 'Reminder permissions need attention';
+  String get permissionGuideEntrySub => _zh
+      ? '点按开启，到点才能全屏提醒你'
+      : 'Tap to allow full-screen reminders when due';
+
+  // ── Android 全屏提醒 ───────────────────────────────────────────────────────
+  String get settingsFullScreenRow => _zh ? '全屏提醒' : 'Full-screen reminders';
+  String get settingsFullScreenOnSub => _zh
+      ? '到点优先全屏，系统不允许时降级为通知'
+      : 'Full screen when due, falls back to a notification';
+  String get settingsFullScreenDeniedSub =>
+      _zh ? '需要在系统设置中允许' : 'Allow it in system settings';
+  String get settingsFullScreenAllowRow =>
+      _zh ? '允许全屏提醒' : 'Allow full-screen reminders';
+  String get settingsFullScreenAllowSub => _zh
+      ? 'Android 14 及更高版本需要单独授权'
+      : 'Required on Android 14 and later';
+  String get fullScreenGuideTitle => _zh ? '全屏提醒' : 'Full-screen reminders';
+  String get fullScreenGuideDesc => _zh
+      ? '允许后，任务到点会直接点亮屏幕并全屏展示，方便像接电话一样处理。这个权限由系统设置管理，需要你手动允许，App 不会自动修改。'
+      : 'When allowed, a due reminder wakes the screen and opens full screen, so you can act on it like a call. Android manages this permission, so you allow it yourself; the app never changes it.';
+  String get fullScreenGuideAllowed => _zh ? '已允许' : 'Allowed';
+  String get exactAlarmGuideRow =>
+      _zh ? '允许准时提醒' : 'Allow precise reminders';
+  String get exactAlarmGuideSub => _zh
+      ? '未允许时提醒可能延迟最多一小时'
+      : 'Without it reminders can be delayed by up to an hour';
+  String get miuiBackgroundGuideRow =>
+      _zh ? '省电策略与锁屏权限' : 'Battery policy and lock-screen access';
+  String get miuiBackgroundGuideSub => _zh
+      ? '在应用信息里把省电策略设为「无限制」，并允许「锁屏显示」「后台弹出界面」'
+      : 'In App info, set battery saver to Unrestricted and allow lock-screen and background pop-ups';
+  String get reminderAlarmLabel => _zh ? 'Anchor 待办 · 提醒' : 'ANCHOR · REMINDER';
+  String get reminderAlarmDue => _zh ? '现在到点了' : 'It’s time';
+  String get reminderAlarmDone => _zh ? '完成' : 'Done';
+  String get reminderAlarmSnooze => _zh ? '10 分钟后提醒' : 'Remind me in 10 min';
+  String get reminderAlarmClose => _zh ? '关闭' : 'Close';
+  String get reminderAlarmSnoozed =>
+      _zh ? '已设为 10 分钟后再次提醒' : 'Snoozed for 10 minutes';
+  String get reminderAlarmCompleted => _zh ? '已完成' : 'Completed';
+  String get reminderAlarmHabitBody =>
+      _zh ? '该打卡了，打开 App 完成今天的记录' : 'Time to check in for today';
 
   // ── L06 Anchor Pro paywall ─────────────────────────────────────────────────
   String get paywallPlanLess => _zh ? '少规划。' : 'Plan less.';

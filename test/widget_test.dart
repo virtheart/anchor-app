@@ -4334,6 +4334,12 @@ void main() {
     await tester.tap(find.byType(AnchorSwitch).at(3));
     await tester.pumpAndSettle();
     expect(settings.eveningReview, isTrue);
+
+    // 全屏提醒不再有开关，始终全屏优先；系统区只保留状态行。
+    expect(
+      find.byKey(const Key('settings_full_screen_row')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('L04 登录后开关读写服务端偏好', (tester) async {

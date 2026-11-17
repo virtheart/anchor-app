@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:anchor_app/core/local_notifications.dart';
+import 'package:anchor_app/core/reminder_sound.dart';
 import 'package:anchor_app/core/task_api.dart';
 
 TaskData _task(
@@ -152,7 +156,11 @@ void main() {
     expect(planned.first.when, DateTime(2026, 11, 17, 10));
     expect(planned.last.when, DateTime(2026, 11, 23, 10));
     expect(planned.first.habitId, 'h1');
-    expect(planned.first.payload, 'habit:h1');
+    final Map<String, dynamic> payload =
+        jsonDecode(planned.first.payload) as Map<String, dynamic>;
+    expect(payload['habit'], 'h1');
+    expect(payload['task'], isNull);
+    expect(payload['title'], 'Morning run');
     expect(planned.first.body, 'habit body');
   });
 
@@ -229,5 +237,74 @@ void main() {
       body: 'habit body',
     );
     expect(planned.first.when, DateTime(2026, 11, 18, 8));
+  });
+
+  test('稍后提醒使用独立通知 id，关闭当前提醒不会取消稍后排期', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final LocalNotificationService service = LocalNotificationService(
+      prefs: prefs,
+    );
+    final LocalReminder reminder = LocalReminder(
+      id: 42,
+      when: DateTime(2026, 11, 17, 23, 10),
+      title: 'T',
+      body: 'B',
+      taskId: 't1',
+    );
+
+    await service.snooze(reminder, delay: const Duration(minutes: 10));
+    List<String> raw =
+        prefs.getStringList('anchor.snoozes') ?? const <String>[];
+    expect(raw, hasLength(1));
+    final LocalReminder snoozed = LocalReminder.fromJson(raw.single)!;
+    expect(snoozed.id, isNot(42));
+    expect(snoozed.snoozeOf, 42);
+    expect(snoozed.taskId, 't1');
+
+    // 再次稍后仍指向同一个源提醒，只保留最新一条排期。
+    await service.snooze(snoozed, delay: const Duration(minutes: 10));
+    raw = prefs.getStringList('anchor.snoozes') ?? const <String>[];
+    expect(raw, hasLength(1));
+    final LocalReminder again = LocalReminder.fromJson(raw.single)!;
+    expect(again.id, isNot(snoozed.id));
+    expect(again.snoozeOf, 42);
+  });
+
+  test('通知通道按提醒音区分，默认音沿用旧通道', () {
+    expect(localReminderChannelId('task_alarms', ''), 'task_alarms');
+    expect(localReminderChannelId('task_reminders', ''), 'task_reminders');
+    expect(
+      localReminderChannelId('task_alarms', 'silent'),
+      'task_alarms-silent',
+    );
+    expect(
+      localReminderChannelId('task_alarms', 'chime'),
+      'task_alarms-chime',
+    );
+    expect(
+      localReminderChannelId('task_reminders', 'deep'),
+      'task_reminders-deep',
+    );
+    // 旧版本存的是系统铃声 URI，现在回落系统默认音，不再生成哈希通道。
+    expect(
+      localReminderChannelId(
+        'task_alarms',
+        'content://media/internal/audio/media/42',
+      ),
+      'task_alarms',
+    );
+  });
+
+  test('任意存储值都能归一成设置页的可选键', () {
+    expect(reminderSoundKey(''), '');
+    expect(reminderSoundKey('silent'), 'silent');
+    expect(reminderSoundKey('bright'), 'bright');
+    expect(reminderSoundKey('content://media/internal/audio/media/42'), '');
+    expect(ReminderTone.fromKey('soft')?.rawResource, 'anchor_tone_soft');
+    expect(ReminderTone.fromKey('nope'), isNull);
+    expect(reminderSoundKeys.first, '');
+    expect(reminderSoundKeys.last, reminderSoundSilent);
   });
 }

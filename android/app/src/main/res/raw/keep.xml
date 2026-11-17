@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 内置提醒音只通过 Dart 侧的 RawResourceAndroidNotificationSound 按名称引用，
+     R8 看不到静态引用会当成不可达资源删掉。 -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/anchor_tone_*" />

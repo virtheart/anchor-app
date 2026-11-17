@@ -8,6 +8,9 @@ import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/features/today/background_guide.dart';
 
 const MethodChannel _channel = MethodChannel('anchor_app/background');
+const MethodChannel _permissionChannel = MethodChannel(
+  'flutter.baseflow.com/permissions/methods',
+);
 
 Widget _app(AppSettings settings) => AppSettingsScope(
   settings: settings,
@@ -23,95 +26,192 @@ Widget _app(AppSettings settings) => AppSettingsScope(
   ),
 );
 
+void _guideTest(
+  String description,
+  Future<void> Function(WidgetTester tester) body,
+) {
+  testWidgets(
+    description,
+    body,
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late AppSettings settings;
   final List<String> opened = <String>[];
 
-  setUp(() {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
-    settings = AppSettings();
-    opened.clear();
+  void mockChannel({
+    bool batteryOptimized = true,
+    bool? fullScreenAllowed = false,
+    bool? exactAllowed = false,
+    String manufacturer = 'Xiaomi',
+  }) {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_channel, (MethodCall call) async {
           switch (call.method) {
             case 'status':
               return <String, Object>{
-                'manufacturer': 'Xiaomi',
-                'batteryOptimized': true,
+                'manufacturer': manufacturer,
+                'batteryOptimized': batteryOptimized,
                 'autostartKnown': true,
                 'sdkInt': 34,
               };
+            case 'fullScreenStatus':
+              return fullScreenAllowed;
+            case 'exactAlarmStatus':
+              return exactAllowed;
             case 'openAutostartSettings':
             case 'openBatterySettings':
+            case 'openAppSettings':
+            case 'openFullScreenIntentSettings':
+            case 'openExactAlarmSettings':
               opened.add(call.method);
               return true;
             default:
               return null;
           }
         });
+  }
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    settings = AppSettings();
+    opened.clear();
+    mockChannel();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_permissionChannel, (MethodCall call) async {
+          if (call.method == 'checkPermissionStatus') return 1;
+          if (call.method == 'requestPermissions') return <int, int>{17: 1};
+          return null;
+        });
   });
 
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_permissionChannel, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_channel, null);
   });
 
-  testWidgets('shows the guide when background limits may exist', (
-    WidgetTester tester,
-  ) async {
+  _guideTest('有待设置权限时显示橙色入口', (WidgetTester tester) async {
     await tester.pumpWidget(_app(settings));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('background_guide_card')), findsOneWidget);
-    expect(find.text('让提醒准时到达'), findsOneWidget);
+    expect(find.byKey(const Key('permission_guide_entry')), findsOneWidget);
+    expect(find.text('后台提醒权限未设置'), findsOneWidget);
+    expect(find.text('点按开启，到点才能全屏提醒你'), findsOneWidget);
   });
 
-  testWidgets('dismissing the card persists the choice', (
+  _guideTest('点击入口直接弹出底部面板，不再有折叠状态', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(_app(settings));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('background_guide_later')));
+    await tester.tap(find.byKey(const Key('permission_guide_entry')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('background_guide_card')), findsNothing);
-    expect(settings.backgroundGuideDismissed, isTrue);
+    expect(find.text('后台提醒设置'), findsOneWidget);
+    expect(find.byKey(const Key('background_guide_sheet_autostart')), findsOneWidget);
+    expect(find.byKey(const Key('background_guide_sheet_full_screen')), findsOneWidget);
+    expect(find.byKey(const Key('background_guide_sheet_exact_alarm')), findsOneWidget);
+    expect(find.byKey(const Key('background_guide_sheet_miui')), findsOneWidget);
+
+    // 只是打开面板，不跳系统页面。
+    expect(opened, isEmpty);
   });
 
-  testWidgets('sheet opens OEM autostart settings only after a tap', (
+  _guideTest('面板里点按才跳转，处理过的项不再提示', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(_app(settings));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('permission_guide_entry')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('background_guide_sheet_autostart')));
+    await tester.pumpAndSettle();
+    expect(opened, <String>['openAutostartSettings']);
+    expect(settings.autostartGuideOpened, isTrue);
+
+    await tester.tap(find.byKey(const Key('background_guide_sheet_miui')));
+    await tester.pumpAndSettle();
+    expect(opened.last, 'openAppSettings');
+    expect(settings.miuiGuideOpened, isTrue);
+
+    await tester.tap(find.byKey(const Key('background_guide_sheet_battery')));
+    await tester.pumpAndSettle();
+    expect(opened.last, 'openBatterySettings');
+
+    await tester.tap(find.byKey(const Key('background_guide_sheet_full_screen')));
+    await tester.pumpAndSettle();
+    expect(opened.last, 'openFullScreenIntentSettings');
+
+    await tester.tap(find.byKey(const Key('background_guide_sheet_exact_alarm')));
+    await tester.pumpAndSettle();
+    expect(opened.last, 'openExactAlarmSettings');
+  });
+
+  _guideTest('通知权限在面板内直接申请', (WidgetTester tester) async {
+    int permission = 0;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_permissionChannel, (MethodCall call) async {
+          if (call.method == 'checkPermissionStatus') return permission;
+          if (call.method == 'requestPermissions') {
+            permission = 1;
+            return <int, int>{17: 1};
+          }
+          return null;
+        });
+
+    await tester.pumpWidget(_app(settings));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('permission_guide_entry')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('background_guide_sheet_notifications')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.byKey(const Key('background_guide_sheet_notifications')),
+    );
     await tester.pumpAndSettle();
 
     expect(opened, isEmpty);
-    await tester.tap(find.byKey(const Key('background_guide_action')));
-    await tester.pumpAndSettle();
-    expect(find.text('允许自启动'), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('background_guide_autostart')));
-    await tester.pumpAndSettle();
-
-    expect(opened, <String>['openAutostartSettings']);
-    expect(settings.backgroundGuideDismissed, isFalse);
-
-    await tester.tap(find.text('完成'));
-    await tester.pumpAndSettle();
-    expect(settings.backgroundGuideDismissed, isTrue);
+    expect(
+      find.byKey(const Key('background_guide_sheet_notifications')),
+      findsNothing,
+    );
   });
 
-  testWidgets('stays hidden when the native channel is unavailable', (
-    WidgetTester tester,
-  ) async {
+  _guideTest('全部权限就绪后入口消失', (WidgetTester tester) async {
+    mockChannel(
+      batteryOptimized: false,
+      fullScreenAllowed: true,
+      exactAllowed: true,
+      manufacturer: 'Samsung',
+    );
+    settings.markAutostartGuideOpened();
+
+    await tester.pumpWidget(_app(settings));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('permission_guide_entry')), findsNothing);
+  });
+
+  _guideTest('原生通道不可用时隐藏', (WidgetTester tester) async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_channel, null);
 
     await tester.pumpWidget(_app(settings));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('background_guide_card')), findsNothing);
+    expect(find.byKey(const Key('permission_guide_entry')), findsNothing);
   });
 }

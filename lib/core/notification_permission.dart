@@ -9,6 +9,16 @@ import 'package:permission_handler/permission_handler.dart';
 class NotificationPermission {
   const NotificationPermission();
 
+  /// 只读状态：null = 原生通道不可用，无法判断（测试环境）。
+  Future<bool?> status() async {
+    try {
+      final PermissionStatus status = await Permission.notification.status;
+      return status.isGranted || status.isLimited;
+    } on Exception {
+      return null;
+    }
+  }
+
   Future<bool> request() async {
     try {
       final PermissionStatus status = await Permission.notification.request();

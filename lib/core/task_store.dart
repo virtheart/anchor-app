@@ -179,6 +179,9 @@ class TaskStore extends ChangeNotifier {
     _today = _dateOnly(_clock());
     _restoreCache(userId);
     notifyListeners();
+    // 有缓存时页面不会再触发 load；这里补一次后台刷新，避免提醒时刻等
+    // 服务端字段一直停留在上次冷启动的快照。
+    if (userId != null && _loaded) unawaited(load(force: true));
   }
 
   /// 冷启动先把上次的快照画出来，避免断网时首页空白。
@@ -254,7 +257,7 @@ class TaskStore extends ChangeNotifier {
       }
     } finally {
       _loading = false;
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
   }
 

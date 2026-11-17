@@ -35,6 +35,7 @@ import 'package:anchor_app/features/habits/habits_data.dart';
 import 'package:anchor_app/features/search/notifications_page.dart';
 import 'package:anchor_app/features/search/search_data.dart';
 import 'package:anchor_app/features/splash/splash_page.dart';
+import 'package:anchor_app/features/today/reminder_alarm_page.dart';
 
 class AnchorTodoApp extends StatefulWidget {
   const AnchorTodoApp({super.key, required this.auth, required this.settings});
@@ -63,9 +64,16 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
   late CalendarSyncService _calendarSync;
   Timer? _calendarSyncTimer;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
-  final LocalNotificationService _localNotifications =
-      LocalNotificationService();
+  late final LocalNotificationService _localNotifications =
+      LocalNotificationService(
+        prefs: widget.settings.prefs,
+        onReminderTap: _handleReminderTap,
+      );
   String? _notificationUserId;
+  ReminderAlarm? _pendingAlarm;
+  bool _alarmOpen = false;
+  int? _lastAlarmId;
+  DateTime? _lastAlarmAt;
 
   @override
   void initState() {
@@ -161,7 +169,7 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     _scheduleCalendarSync();
     if (userId == null) {
       _notifications.detach();
-      unawaited(_localNotifications.cancelAll());
+      unawaited(_localNotifications.reset());
     } else {
       _notifications.attach();
       // 服务端关闭了任务提醒时，本地也不要再排系统通知。
@@ -237,7 +245,55 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
       ],
       habitRemindersEnabled: habitsEnabled,
       habitBody: strings.notifLocalHabitBody,
+      soundUri: widget.settings.reminderSoundUri,
     );
+  }
+
+  /// 点按通知或全屏唤醒：把 payload 还原成提醒页数据并推到最上层。
+  void _handleReminderTap(String payload, int notificationId) {
+    final ReminderAlarm? alarm = ReminderAlarm.fromPayload(
+      payload,
+      notificationId,
+    );
+    if (alarm == null) return;
+    // 冷启动时插件可能同时通过 launch details 与点击回调上报同一条提醒。
+    final DateTime now = DateTime.now();
+    if (_lastAlarmId == alarm.notificationId &&
+        _lastAlarmAt != null &&
+        now.difference(_lastAlarmAt!) < const Duration(seconds: 5)) {
+      return;
+    }
+    _lastAlarmId = alarm.notificationId;
+    _lastAlarmAt = now;
+    _pendingAlarm = alarm;
+    unawaited(_openPendingAlarm());
+  }
+
+  Future<void> _openPendingAlarm() async {
+    // initState 阶段 Navigator 还没挂好；等第一帧，必要时短暂重试。
+    for (int attempt = 0; attempt < 50; attempt++) {
+      if (!mounted) return;
+      final NavigatorState? navigator = _navigatorKey.currentState;
+      if (navigator != null) {
+        final ReminderAlarm? alarm = _pendingAlarm;
+        if (alarm == null || _alarmOpen) return;
+        _pendingAlarm = null;
+        _alarmOpen = true;
+        await navigator.push(
+          MaterialPageRoute<void>(
+            fullscreenDialog: true,
+            builder: (BuildContext context) => ReminderAlarmPage(
+              reminder: alarm,
+              notifications: _localNotifications,
+            ),
+          ),
+        );
+        _alarmOpen = false;
+        if (_pendingAlarm != null) unawaited(_openPendingAlarm());
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+    }
   }
 
   /// 生命周期回调在 MaterialApp 之上，拿不到 Localizations，按设置里的语言

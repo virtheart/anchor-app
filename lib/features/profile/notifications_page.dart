@@ -6,6 +6,8 @@ import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
 import 'package:anchor_app/core/notification_permission.dart';
+import 'package:anchor_app/core/reminder_sound.dart';
+import 'package:anchor_app/features/profile/full_screen_setting.dart';
 import 'package:anchor_app/features/profile/widgets/settings_kit.dart';
 import 'package:anchor_app/features/today/background_guide.dart';
 
@@ -81,6 +83,24 @@ class NotificationsPage extends StatelessWidget {
       (AuthRepository auth) =>
           auth.setNotificationPreferences(taskRemindersEnabled: value),
     );
+  }
+
+  String _soundLabel(AppSettings settings, AppStrings s) =>
+      s.optionLabel(reminderSoundKey(settings.reminderSoundUri));
+
+  Future<void> _pickSound(
+    BuildContext context,
+    AppSettings settings,
+    AppStrings s,
+  ) async {
+    final String? key = await SettingsOptionSheet.show(
+      context,
+      title: s.notifSoundPickerTitle,
+      optionKeys: reminderSoundKeys,
+      selectedKey: reminderSoundKey(settings.reminderSoundUri),
+    );
+    if (key == null) return;
+    settings.setReminderSound(key);
   }
 
   @override
@@ -288,6 +308,18 @@ class NotificationsPage extends StatelessWidget {
                 showChevron: true,
                 onTap: () => showBackgroundGuideSheet(context),
               ),
+              if (reminderToneSupported)
+                SettingsRow(
+                  key: const Key('notif_sound_row'),
+                  icon: Icons.music_note_outlined,
+                  title: s.notifSound,
+                  subtitle: s.notifSoundSub,
+                  height: 62,
+                  value: _soundLabel(settings, s),
+                  showChevron: true,
+                  onTap: () => _pickSound(context, settings, s),
+                ),
+              const FullScreenReminderSetting(),
             ],
           ),
         ],

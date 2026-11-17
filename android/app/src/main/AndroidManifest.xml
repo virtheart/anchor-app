@@ -6,6 +6,8 @@
     <!-- 本地任务提醒：重启后恢复排期；精确闹钟拿不到时插件会退回不精确模式。 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- 到期提醒以全屏形式唤醒（类似来电）；Android 14 起由用户在系统设置里授予。 -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- 提醒类 App 的后台保活引导：仅在用户点按后申请忽略电池优化，不自动修改系统设置。 -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- 设备日历同步：把已排期任务写进手机日历。 -->
@@ -22,6 +24,8 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:taskAffinity=""
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"

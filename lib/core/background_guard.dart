@@ -67,6 +67,37 @@ class BackgroundGuard {
 
   Future<bool> openAppSettings() => _open('openAppSettings');
 
+  /// Android 14+ 是否允许使用全屏提醒；更早版本与无法判断时返回 null，
+  /// 调用方按「允许」处理。
+  Future<bool?> fullScreenAllowed() async {
+    if (!supported) return null;
+    try {
+      return await channel.invokeMethod<bool>('fullScreenStatus');
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  Future<bool> openFullScreenIntentSettings() =>
+      _open('openFullScreenIntentSettings');
+
+  /// Android 12+ 是否允许精确闹钟；更早版本与无法判断时返回 null，
+  /// 调用方按「允许」处理。
+  Future<bool?> exactAlarmAllowed() async {
+    if (!supported) return null;
+    try {
+      return await channel.invokeMethod<bool>('exactAlarmStatus');
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  Future<bool> openExactAlarmSettings() => _open('openExactAlarmSettings');
+
   Future<bool> _open(String method) async {
     if (!supported) return false;
     try {

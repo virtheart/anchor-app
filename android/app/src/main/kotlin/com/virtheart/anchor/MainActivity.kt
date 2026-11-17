@@ -1,6 +1,8 @@
 package com.virtheart.anchor
 
 import android.app.Activity
+import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -34,6 +36,14 @@ class MainActivity : FlutterActivity() {
                     "openBatterySettings" -> result.success(openBatterySettings())
                     "openAppSettings" -> result.success(
                         startFirstActivity(listOf(appDetailsIntent()))
+                    )
+                    "fullScreenStatus" -> result.success(canUseFullScreenIntent())
+                    "openFullScreenIntentSettings" -> result.success(
+                        openFullScreenIntentSettings()
+                    )
+                    "exactAlarmStatus" -> result.success(canScheduleExactAlarms())
+                    "openExactAlarmSettings" -> result.success(
+                        openExactAlarmSettings()
                     )
                     else -> result.notImplemented()
                 }
@@ -85,6 +95,46 @@ class MainActivity : FlutterActivity() {
         Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
         Uri.parse("package:$packageName")
     )
+
+    // ── 全屏提醒 ─────────────────────────────────────────────────────────────
+    //
+    // Android 14 起 USE_FULL_SCREEN_INTENT 默认不再直接授予，需要在系统设置里
+    // 由用户单独允许；更早的版本默认允许。
+
+    private fun canUseFullScreenIntent(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return true
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        return manager.canUseFullScreenIntent()
+    }
+
+    private fun openFullScreenIntentSettings(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
+        val direct = Intent(
+            Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+            Uri.parse("package:$packageName")
+        )
+        return startFirstActivity(listOf(direct, appDetailsIntent()))
+    }
+
+    // ── 准时提醒 ─────────────────────────────────────────────────────────────
+    //
+    // Android 12 起精确闹钟（SCHEDULE_EXACT_ALARM）默认关闭，未允许时系统会
+    // 把提醒推迟到一小时窗口内；全屏提醒要准点弹出，必须引导用户打开。
+
+    private fun canScheduleExactAlarms(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val manager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        return manager.canScheduleExactAlarms()
+    }
+
+    private fun openExactAlarmSettings(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        val direct = Intent(
+            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+            Uri.parse("package:$packageName")
+        )
+        return startFirstActivity(listOf(direct, appDetailsIntent()))
+    }
 
     /// 按厂商返回自启动管理页；未识别的 ROM 返回空列表，由调用方退到应用详情。
     private fun oemAutostartIntents(): List<Intent> {

@@ -6,14 +6,15 @@ import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/background_guard.dart';
+import 'package:anchor_app/core/notification_permission.dart';
 
 const BackgroundGuard backgroundGuard = BackgroundGuard();
+const NotificationPermission notificationPermission = NotificationPermission();
 
-/// 首页后台自启动引导卡。
+/// 首页权限引导入口。
 ///
-/// 只在 Android 且系统确实还有可调项时出现：用户可随时「暂不」收起，设置页
-/// 的通知设置里保留了常驻入口；所有系统页面都由用户点按后跳转，App 不读取、
-/// 也不自动修改任何权限状态。
+/// 只在 Android 且系统确实还有可调项时出现；点击直接弹出底部面板，所有
+/// 跳转都在面板里由用户点按触发，App 不读取、也不自动修改任何权限状态。
 class BackgroundGuideCard extends StatefulWidget {
   const BackgroundGuideCard({super.key});
 
@@ -24,6 +25,9 @@ class BackgroundGuideCard extends StatefulWidget {
 class _BackgroundGuideCardState extends State<BackgroundGuideCard>
     with WidgetsBindingObserver {
   BackgroundStatus? _status;
+  bool? _fullScreenAllowed;
+  bool? _exactAllowed;
+  bool? _notificationsAllowed;
   bool _loaded = false;
 
   @override
@@ -46,125 +50,115 @@ class _BackgroundGuideCardState extends State<BackgroundGuideCard>
 
   Future<void> _refresh() async {
     final BackgroundStatus? status = await backgroundGuard.status();
+    final bool? fullScreen = await backgroundGuard.fullScreenAllowed();
+    final bool? exact = await backgroundGuard.exactAlarmAllowed();
+    final bool? notifications = await notificationPermission.status();
     if (!mounted) return;
     setState(() {
       _status = status;
+      _fullScreenAllowed = fullScreen;
+      _exactAllowed = exact;
+      _notificationsAllowed = notifications;
       _loaded = true;
     });
+  }
+
+  bool _needsAttention(AppSettings settings) {
+    final BackgroundStatus? status = _status;
+    if (status == null) return false;
+    final String manufacturer = status.manufacturer.toLowerCase();
+    final bool miui =
+        manufacturer.contains('xiaomi') ||
+        manufacturer.contains('redmi') ||
+        manufacturer.contains('poco');
+    return _notificationsAllowed == false ||
+        status.batteryOptimized ||
+        (status.autostartKnown && !settings.autostartGuideOpened) ||
+        _fullScreenAllowed == false ||
+        _exactAllowed == false ||
+        (miui && !settings.miuiGuideOpened);
   }
 
   @override
   Widget build(BuildContext context) {
     if (!_loaded) return const SizedBox.shrink();
     final BackgroundStatus? status = _status;
+    if (status == null) return const SizedBox.shrink();
     final AppSettings settings = AppSettingsScope.of(context);
-    if (status == null ||
-        settings.backgroundGuideDismissed ||
-        (!status.batteryOptimized && !status.autostartKnown)) {
-      return const SizedBox.shrink();
-    }
+    if (!_needsAttention(settings)) return const SizedBox.shrink();
 
     final AppStrings s = AppStrings.of(context);
     final AppSemanticColors c = AppSemanticColors.of(context);
+
     return Padding(
       padding: const EdgeInsets.only(top: 16),
-      child: Container(
-        key: const Key('background_guide_card'),
-        padding: const EdgeInsets.fromLTRB(16, 14, 8, 12),
-        decoration: BoxDecoration(
-          color: c.bgSurface,
-          borderRadius: BorderRadius.circular(AppRadius.xl),
-          border: Border.all(color: c.borderSubtle),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: Material(
+        color: c.accentOrangeSubtle,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        child: InkWell(
+          key: const Key('permission_guide_entry'),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          onTap: () => showBackgroundGuideSheet(context, status: status),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              border: Border.all(
+                color: c.accentOrange.withValues(alpha: 0.5),
+              ),
+            ),
+            child: Row(
               children: <Widget>[
                 Container(
-                  width: 36,
-                  height: 36,
+                  width: 34,
+                  height: 34,
                   decoration: BoxDecoration(
-                    color: c.bgCanvas,
-                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    color: c.accentOrange,
+                    shape: BoxShape.circle,
                   ),
                   alignment: Alignment.center,
                   child: Icon(
-                    Icons.notifications_active_outlined,
-                    size: 20,
-                    color: c.textPrimary,
+                    Icons.notifications_active_rounded,
+                    size: 18,
+                    color: c.textOnPrimary,
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      s.backgroundGuideTitle,
-                      style: AppTextStyles.bodyMediumMedium.copyWith(
-                        color: c.textPrimary,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        s.permissionGuideEntryTitle,
+                        style: AppTextStyles.bodyMediumMedium.copyWith(
+                          color: c.textPrimary,
+                        ),
                       ),
-                    ),
+                      const SizedBox(height: 2),
+                      Text(
+                        s.permissionGuideEntrySub,
+                        style: AppTextStyles.captionRegular.copyWith(
+                          color: c.textSecondary,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                IconButton(
-                  key: const Key('background_guide_dismiss'),
-                  visualDensity: VisualDensity.compact,
-                  tooltip: s.backgroundGuideLater,
-                  icon: Icon(Icons.close, size: 18, color: c.textTertiary),
-                  onPressed: () => settings.setBackgroundGuideDismissed(true),
+                Icon(
+                  Icons.chevron_right,
+                  size: 20,
+                  color: c.accentOrange,
                 ),
               ],
             ),
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Text(
-                s.backgroundGuideBody,
-                style: AppTextStyles.bodySmallRegular.copyWith(
-                  color: c.textSecondary,
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: <Widget>[
-                TextButton(
-                  key: const Key('background_guide_later'),
-                  onPressed: () => settings.setBackgroundGuideDismissed(true),
-                  child: Text(
-                    s.backgroundGuideLater,
-                    style: AppTextStyles.bodySmallMedium.copyWith(
-                      color: c.textSecondary,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                TextButton(
-                  key: const Key('background_guide_action'),
-                  onPressed: () async {
-                    await showBackgroundGuideSheet(context, status: status);
-                    settings.setBackgroundGuideDismissed(true);
-                  },
-                  child: Text(
-                    s.backgroundGuideAction,
-                    style: AppTextStyles.bodySmallMedium.copyWith(
-                      color: c.textBrand,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// 后台提醒设置弹层；首页引导卡和 L04 通知设置共用。
+/// 后台提醒设置弹层；首页入口和 L04 通知设置共用。
 Future<void> showBackgroundGuideSheet(
   BuildContext context, {
   BackgroundStatus? status,
@@ -193,6 +187,9 @@ class _BackgroundGuideSheet extends StatefulWidget {
 class _BackgroundGuideSheetState extends State<_BackgroundGuideSheet>
     with WidgetsBindingObserver {
   BackgroundStatus? _status;
+  bool? _fullScreenAllowed;
+  bool? _exactAllowed;
+  bool? _notificationsAllowed;
   bool _busy = false;
 
   @override
@@ -216,11 +213,22 @@ class _BackgroundGuideSheetState extends State<_BackgroundGuideSheet>
 
   Future<void> _refresh() async {
     final BackgroundStatus? status = await backgroundGuard.status();
+    final bool? fullScreen = await backgroundGuard.fullScreenAllowed();
+    final bool? exact = await backgroundGuard.exactAlarmAllowed();
+    final bool? notifications = await notificationPermission.status();
     if (!mounted) return;
-    setState(() => _status = status);
+    setState(() {
+      _status = status;
+      _fullScreenAllowed = fullScreen;
+      _exactAllowed = exact;
+      _notificationsAllowed = notifications;
+    });
   }
 
-  Future<void> _open(Future<bool> Function() action) async {
+  Future<void> _open(
+    Future<bool> Function() action, {
+    VoidCallback? onOpened,
+  }) async {
     if (_busy) return;
     setState(() => _busy = true);
     final bool opened = await action();
@@ -233,6 +241,25 @@ class _BackgroundGuideSheetState extends State<_BackgroundGuideSheet>
           behavior: SnackBarBehavior.floating,
         ),
       );
+      return;
+    }
+    onOpened?.call();
+  }
+
+  Future<void> _requestNotifications() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final bool granted = await notificationPermission.request();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    await _refresh();
+    if (!granted && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppStrings.of(context).notifPermissionDenied),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
   }
 
@@ -240,13 +267,19 @@ class _BackgroundGuideSheetState extends State<_BackgroundGuideSheet>
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
     final AppSemanticColors c = AppSemanticColors.of(context);
+    final AppSettings settings = AppSettingsScope.of(context);
     final BackgroundStatus? status = _status;
     final bool batteryAllowed = status?.batteryOptimized == false;
     final bool autostartKnown = status?.autostartKnown ?? false;
+    final String manufacturer = (status?.manufacturer ?? '').toLowerCase();
+    final bool miui =
+        manufacturer.contains('xiaomi') ||
+        manufacturer.contains('redmi') ||
+        manufacturer.contains('poco');
 
     return SafeArea(
       top: false,
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -275,8 +308,18 @@ class _BackgroundGuideSheetState extends State<_BackgroundGuideSheet>
               ),
             ),
             const SizedBox(height: 16),
+            if (_notificationsAllowed == false) ...<Widget>[
+              _BackgroundOption(
+                key: const Key('background_guide_sheet_notifications'),
+                icon: Icons.notifications_outlined,
+                title: s.permissionNotifRow,
+                subtitle: s.permissionNotifSub,
+                onTap: _busy ? null : _requestNotifications,
+              ),
+              const SizedBox(height: 8),
+            ],
             _BackgroundOption(
-              key: const Key('background_guide_autostart'),
+              key: const Key('background_guide_sheet_autostart'),
               icon: Icons.power_settings_new,
               title: s.backgroundGuideAutostart,
               subtitle: autostartKnown
@@ -284,11 +327,14 @@ class _BackgroundGuideSheetState extends State<_BackgroundGuideSheet>
                   : s.backgroundGuideAutostartFallbackSub,
               onTap: _busy
                   ? null
-                  : () => _open(backgroundGuard.openAutostartSettings),
+                  : () => _open(
+                      backgroundGuard.openAutostartSettings,
+                      onOpened: settings.markAutostartGuideOpened,
+                    ),
             ),
             const SizedBox(height: 8),
             _BackgroundOption(
-              key: const Key('background_guide_battery'),
+              key: const Key('background_guide_sheet_battery'),
               icon: Icons.battery_saver_outlined,
               title: s.backgroundGuideBattery,
               subtitle: batteryAllowed
@@ -299,6 +345,47 @@ class _BackgroundGuideSheetState extends State<_BackgroundGuideSheet>
                   ? null
                   : () => _open(backgroundGuard.openBatterySettings),
             ),
+            if (_fullScreenAllowed == false) ...<Widget>[
+              const SizedBox(height: 8),
+              _BackgroundOption(
+                key: const Key('background_guide_sheet_full_screen'),
+                icon: Icons.fullscreen_rounded,
+                title: s.settingsFullScreenAllowRow,
+                subtitle: s.settingsFullScreenAllowSub,
+                onTap: _busy
+                    ? null
+                    : () => _open(
+                        backgroundGuard.openFullScreenIntentSettings,
+                      ),
+              ),
+            ],
+            if (_exactAllowed == false) ...<Widget>[
+              const SizedBox(height: 8),
+              _BackgroundOption(
+                key: const Key('background_guide_sheet_exact_alarm'),
+                icon: Icons.alarm_rounded,
+                title: s.exactAlarmGuideRow,
+                subtitle: s.exactAlarmGuideSub,
+                onTap: _busy
+                    ? null
+                    : () => _open(backgroundGuard.openExactAlarmSettings),
+              ),
+            ],
+            if (miui) ...<Widget>[
+              const SizedBox(height: 8),
+              _BackgroundOption(
+                key: const Key('background_guide_sheet_miui'),
+                icon: Icons.battery_alert_rounded,
+                title: s.miuiBackgroundGuideRow,
+                subtitle: s.miuiBackgroundGuideSub,
+                onTap: _busy
+                    ? null
+                    : () => _open(
+                        backgroundGuard.openAppSettings,
+                        onOpened: settings.markMiuiGuideOpened,
+                      ),
+              ),
+            ],
             const SizedBox(height: 18),
             SizedBox(
               width: double.infinity,

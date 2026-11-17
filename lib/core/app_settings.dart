@@ -153,8 +153,15 @@ class AppSettings extends ChangeNotifier {
   bool _calendarSync = false;
   DateTime? _calendarLastSync;
 
-  /// 首页后台自启动引导是否已被用户收起；设置页仍可随时重新打开。
-  bool _backgroundGuideDismissed = false;
+  // ── 提醒音（本地保存） ────────────────────────────────────────────────────
+  //
+  // 空串 = 系统默认通知音，'silent' = 静音，其余是系统铃声选择器返回的 URI。
+  String _reminderSoundUri = '';
+
+  /// 自启动 / 省电策略这两项系统无法回读状态：用户从引导里打开过一次
+  /// 系统页面就算处理过，不再在首页反复提示。
+  bool _autostartGuideOpened = false;
+  bool _miuiGuideOpened = false;
 
   // ── 搜索历史（K01 Recent，最近 5 条，最新在前） ───────────────────────────
   List<String> _recentSearches = const <String>[];
@@ -199,7 +206,10 @@ class AppSettings extends ChangeNotifier {
   bool get locationReminders => _locationReminders;
   bool get calendarSync => _calendarSync;
   DateTime? get calendarLastSync => _calendarLastSync;
-  bool get backgroundGuideDismissed => _backgroundGuideDismissed;
+  String get reminderSoundUri => _reminderSoundUri;
+  bool get autostartGuideOpened => _autostartGuideOpened;
+  bool get miuiGuideOpened => _miuiGuideOpened;
+
   List<String> get recentSearches =>
       List<String>.unmodifiable(_recentSearches);
   List<AssistantRecentEntry> get assistantRecents =>
@@ -249,8 +259,12 @@ class AppSettings extends ChangeNotifier {
   void setCalendarSync(bool value) => _update(() => _calendarSync = value);
   void setCalendarLastSync(DateTime? value) =>
       _update(() => _calendarLastSync = value);
-  void setBackgroundGuideDismissed(bool value) =>
-      _update(() => _backgroundGuideDismissed = value);
+  void setReminderSound(String uri) =>
+      _update(() => _reminderSoundUri = uri);
+  void markAutostartGuideOpened() =>
+      _update(() => _autostartGuideOpened = true);
+
+  void markMiuiGuideOpened() => _update(() => _miuiGuideOpened = true);
 
   /// 记录一次搜索；相同的旧词会被提到最前，只保留最近 5 条。
   void addRecentSearch(String text) {
@@ -329,8 +343,10 @@ class AppSettings extends ChangeNotifier {
     _calendarSync = p.getBool('${_prefix}calendar_sync') ?? false;
     final String? lastSync = p.getString('${_prefix}calendar_last_sync');
     _calendarLastSync = lastSync == null ? null : DateTime.tryParse(lastSync);
-    _backgroundGuideDismissed =
-        p.getBool('${_prefix}background_guide_dismissed') ?? false;
+    _reminderSoundUri = p.getString('${_prefix}reminder_sound_uri') ?? '';
+    _autostartGuideOpened =
+        p.getBool('${_prefix}autostart_guide_opened') ?? false;
+    _miuiGuideOpened = p.getBool('${_prefix}miui_guide_opened') ?? false;
 
     _recentSearches =
         p.getStringList('${_prefix}recent_searches') ?? const <String>[];
@@ -386,11 +402,8 @@ class AppSettings extends ChangeNotifier {
     await p.setBool('${_prefix}usage_analytics', _usageAnalytics);
     await p.setBool('${_prefix}location_reminders', _locationReminders);
     await p.setBool('${_prefix}calendar_sync', _calendarSync);
-    await p.setBool(
-      '${_prefix}background_guide_dismissed',
-      _backgroundGuideDismissed,
-    );
-    final DateTime? lastSync = _calendarLastSync;    if (lastSync == null) {
+    final DateTime? lastSync = _calendarLastSync;
+    if (lastSync == null) {
       await p.remove('${_prefix}calendar_last_sync');
     } else {
       await p.setString(
@@ -398,6 +411,12 @@ class AppSettings extends ChangeNotifier {
         lastSync.toIso8601String(),
       );
     }
+    await p.setString('${_prefix}reminder_sound_uri', _reminderSoundUri);
+    await p.setBool(
+      '${_prefix}autostart_guide_opened',
+      _autostartGuideOpened,
+    );
+    await p.setBool('${_prefix}miui_guide_opened', _miuiGuideOpened);
     await p.setStringList('${_prefix}recent_searches', _recentSearches);
     await p.setStringList('${_prefix}assistant_recents', <String>[
       for (final AssistantRecentEntry entry in _assistantRecents)
