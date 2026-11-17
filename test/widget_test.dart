@@ -29,6 +29,7 @@ import 'package:anchor_app/features/assistant/assistant_chat_page.dart';
 import 'package:anchor_app/features/assistant/assistant_home_page.dart';
 import 'package:anchor_app/features/assistant/assistant_plan_flow_page.dart';
 import 'package:anchor_app/features/assistant/assistant_rebalance_page.dart';
+import 'package:anchor_app/features/auth/bind_account_page.dart';
 import 'package:anchor_app/features/auth/email_auth_page.dart';
 import 'package:anchor_app/features/auth/password_login_page.dart';
 import 'package:anchor_app/features/auth/reset_password_page.dart';
@@ -218,6 +219,9 @@ Future<void> _pumpDesign(
   );
   await tester.pumpAndSettle();
 }
+
+/// 支付宝未关联时服务端下发的一次性票据（长度与真实 43 字符一致即可）。
+const String _ticket = 'ticket-0123456789abcdefghijklmnopqrstuv';
 
 /// 共享白药丸的当前位置，用来量动画中间态。
 Rect _pillRect(WidgetTester tester) =>
@@ -451,9 +455,42 @@ class _FakeAuthApi implements AuthApi {
   @override
   Future<String> alipayAuthInfo() async => 'apiname=com.alipay.account.auth';
 
+  /// 非空时支付宝登录返回未关联票据，等用户选择绑定 / 注册。
+  String? alipayTicket;
+  int registerCalls = 0;
+  int bindCalls = 0;
+  String? lastTicket;
+  String? lastBindTarget;
+
   @override
-  Future<AuthTokens> loginWithAlipay({required String authCode}) async =>
-      _tokens;
+  Future<AlipayLoginResult> loginWithAlipay({required String authCode}) async {
+    final String? ticket = alipayTicket;
+    if (ticket != null) return AlipayLoginResult(ticket: ticket);
+    return AlipayLoginResult(tokens: _tokens);
+  }
+
+  @override
+  Future<AuthTokens> registerWithAlipay({required String ticket}) async {
+    registerCalls++;
+    lastTicket = ticket;
+    return _tokens;
+  }
+
+  @override
+  Future<AuthTokens> bindAlipay({
+    required String ticket,
+    required LoginChannel channel,
+    required String target,
+    required String code,
+  }) async {
+    bindCalls++;
+    lastTicket = ticket;
+    lastBindTarget = target;
+    if (code != expectedCode) {
+      throw const ApiException(statusCode: 400, detail: 'Invalid code');
+    }
+    return _tokens;
+  }
 
   @override
   Future<void> logout(String accessToken) async => logoutCalls++;
@@ -464,6 +501,11 @@ class _FakeAlipay implements AlipayAuthorizer {
   Future<String> authorize(String authInfo) async {
     throw const AlipayAuthException(AlipayAuthFailure.notInstalled);
   }
+}
+
+class _FakeAlipayOk implements AlipayAuthorizer {
+  @override
+  Future<String> authorize(String authInfo) async => 'auth-code-123456';
 }
 
 /// 测试用账号 API：会话列表可控，换绑验证码固定 999999。
@@ -1068,8 +1110,10 @@ void main() {
   // ── 第三方登录入口（按机型切换） ───────────────────────────────────────────
 
   test('登录入口按机型挑：苹果 / 小米 / 其他', () {
+    // 三个入口同时展示：微信与支付宝固定，首个按机型换成 Apple / 小米。
     expect(LoginProviders.pick(isApple: true, vendor: ''), <LoginProvider>[
       LoginProvider.apple,
+      LoginProvider.wechat,
       LoginProvider.alipay,
     ]);
     // 小米系的 Redmi / POCO 在 manufacturer 里也报 Xiaomi，brand 才是 Redmi / POCO。
@@ -1080,7 +1124,11 @@ void main() {
     ]) {
       expect(
         LoginProviders.pick(isApple: false, vendor: vendor),
-        <LoginProvider>[LoginProvider.xiaomi, LoginProvider.alipay],
+        <LoginProvider>[
+          LoginProvider.xiaomi,
+          LoginProvider.wechat,
+          LoginProvider.alipay,
+        ],
         reason: '"$vendor" 应该走小米入口',
       );
     }
@@ -1126,6 +1174,127 @@ void main() {
     expect(find.text('微信登录'), findsOneWidget);
     expect(find.text('支付宝登录'), findsOneWidget);
     expect(find.text('小米登录'), findsNothing);
+
+    // 三个入口并排时用短品牌名，保证文案放得下。
+    await show(const <LoginProvider>[
+      LoginProvider.apple,
+      LoginProvider.wechat,
+      LoginProvider.alipay,
+    ]);
+    expect(find.text('Apple'), findsOneWidget);
+    expect(find.text('微信'), findsOneWidget);
+    expect(find.text('支付宝'), findsOneWidget);
+  });
+
+  testWidgets('Welcome 三个登录入口等宽并排', (WidgetTester tester) async {
+    await _pumpDesign(
+      tester,
+      WelcomePage(
+        auth: await _auth(),
+        logins: LoginProviders.pick(isApple: false, vendor: 'Xiaomi'),
+      ),
+      locale: const Locale('zh'),
+    );
+
+    final Rect xiaomi = tester.getRect(
+      find.byKey(LoginButton.keyOf(LoginProvider.xiaomi)),
+    );
+    final Rect wechat = tester.getRect(
+      find.byKey(LoginButton.keyOf(LoginProvider.wechat)),
+    );
+    final Rect alipay = tester.getRect(
+      find.byKey(LoginButton.keyOf(LoginProvider.alipay)),
+    );
+    // 内容宽 362、两个 12 间距 → 每个约 112.7，同一行 y=708 高 56。
+    expect(xiaomi.left, closeTo(20, 0.5));
+    expect(xiaomi.width, closeTo(112.67, 0.5));
+    expect(wechat.left, closeTo(144.67, 0.5));
+    expect(wechat.width, closeTo(112.67, 0.5));
+    expect(alipay.left, closeTo(269.33, 0.5));
+    expect(alipay.width, closeTo(112.67, 0.5));
+    for (final Rect rect in <Rect>[xiaomi, wechat, alipay]) {
+      expect(rect.top, closeTo(708, 0.5));
+      expect(rect.height, closeTo(56, 0.5));
+    }
+  });
+
+  testWidgets('支付宝未关联时弹出绑定 / 注册选择', (WidgetTester tester) async {
+    final _FakeAuthApi api = _FakeAuthApi()..alipayTicket = _ticket;
+    await _pumpDesign(
+      tester,
+      WelcomePage(
+        auth: await _auth(api: api),
+        logins: LoginProviders.fallback,
+        alipay: _FakeAlipayOk(),
+      ),
+      locale: const Locale('zh'),
+    );
+
+    await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.alipay)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('该支付宝账号还未关联 Anchor'), findsOneWidget);
+    expect(find.text('绑定现有账号'), findsOneWidget);
+    expect(find.text('注册新账号'), findsOneWidget);
+    expect(find.byType(WelcomePage), findsOneWidget);
+  });
+
+  testWidgets('选择注册新账号后走新账号流程', (WidgetTester tester) async {
+    final _FakeAuthApi api = _FakeAuthApi()..alipayTicket = _ticket;
+    await _pumpDesign(
+      tester,
+      WelcomePage(
+        auth: await _auth(api: api),
+        logins: LoginProviders.fallback,
+        alipay: _FakeAlipayOk(),
+      ),
+      locale: const Locale('zh'),
+    );
+
+    await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.alipay)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('alipay_choice_register')));
+    await tester.pumpAndSettle();
+
+    expect(api.registerCalls, 1);
+    expect(api.lastTicket, _ticket);
+    expect(find.byType(HomePage), findsOneWidget);
+  });
+
+  testWidgets('选择绑定现有账号后验证并进入主页面', (WidgetTester tester) async {
+    final _FakeAuthApi api = _FakeAuthApi()..alipayTicket = _ticket;
+    await _pumpDesign(
+      tester,
+      WelcomePage(
+        auth: await _auth(api: api),
+        logins: LoginProviders.fallback,
+        alipay: _FakeAlipayOk(),
+      ),
+      locale: const Locale('zh'),
+    );
+
+    await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.alipay)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('alipay_choice_bind')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(BindAccountPage), findsOneWidget);
+    expect(find.text('绑定\n现有账号'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(EmailStep.inputKey),
+      'e2e.anchor@virtheart.com',
+    );
+    await tester.tap(find.byKey(EmailStep.submitKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(VerifyStep), findsOneWidget);
+
+    await tester.enterText(find.byKey(VerifyStep.inputKey), '999999');
+    await tester.pumpAndSettle();
+
+    expect(api.bindCalls, 1);
+    expect(api.lastBindTarget, 'e2e.anchor@virtheart.com');
+    expect(find.byType(HomePage), findsOneWidget);
   });
 
   testWidgets('Welcome 两个登录按钮左右并排，第三方登录暂不进入主页面', (WidgetTester tester) async {

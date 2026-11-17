@@ -15,7 +15,7 @@ class EmailStep extends StatefulWidget {
     super.key,
     required this.strings,
     required this.onSubmit,
-    required this.onUsePassword,
+    this.onUsePassword,
   });
 
   static const Key boxKey = Key('auth_account_box');
@@ -30,7 +30,8 @@ class EmailStep extends StatefulWidget {
   final Future<String?> Function(String identifier) onSubmit;
 
   /// 点了「改用密码登录」：把当前输入框里的内容带过去预填。
-  final ValueChanged<String> onUsePassword;
+  /// 绑定现有账号页不需要密码入口，传 null 即隐藏该链接。
+  final ValueChanged<String>? onUsePassword;
 
   @override
   State<EmailStep> createState() => _EmailStepState();
@@ -167,24 +168,26 @@ class _EmailStepState extends State<EmailStep> {
               ),
             ),
           ),
-        const SizedBox(height: 8),
-        Semantics(
-          button: true,
-          child: GestureDetector(
-            key: EmailStep.usePasswordKey,
-            behavior: HitTestBehavior.opaque,
-            onTap: () => widget.onUsePassword(_controller.text.trim()),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                widget.strings.usePasswordInstead,
-                style: AppTextStyles.bodyMediumMedium.copyWith(
-                  color: c.textPrimary,
+        if (widget.onUsePassword != null) ...<Widget>[
+          const SizedBox(height: 8),
+          Semantics(
+            button: true,
+            child: GestureDetector(
+              key: EmailStep.usePasswordKey,
+              behavior: HitTestBehavior.opaque,
+              onTap: () => widget.onUsePassword!(_controller.text.trim()),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  widget.strings.usePasswordInstead,
+                  style: AppTextStyles.bodyMediumMedium.copyWith(
+                    color: c.textPrimary,
+                  ),
                 ),
               ),
             ),
           ),
-        ),
+        ],
       ],
     );
   }

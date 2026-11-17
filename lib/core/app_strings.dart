@@ -90,6 +90,33 @@ class AppStrings {
     LoginProvider.alipay => _zh ? '支付宝登录' : 'Alipay',
   };
 
+  /// 三个入口并排时每个只有约 113 宽，只保留品牌名。
+  String shortLoginLabel(LoginProvider provider) => switch (provider) {
+    LoginProvider.apple => 'Apple',
+    LoginProvider.wechat => _zh ? '微信' : 'WeChat',
+    LoginProvider.xiaomi => _zh ? '小米' : 'Xiaomi',
+    LoginProvider.alipay => _zh ? '支付宝' : 'Alipay',
+  };
+
+  // ── 支付宝未关联账号：底部选择 + 绑定现有账号 ──────────────────────────────
+
+  String get alipayAccountRequiredTitle =>
+      _zh ? '该支付宝账号还未关联 Anchor' : 'This Alipay account is new to Anchor';
+
+  String get alipayAccountRequiredBody => _zh
+      ? '绑定已有账号，或直接注册一个新账号。'
+      : 'Link it to an existing account, or create a new one.';
+
+  String get alipayBindExisting => _zh ? '绑定现有账号' : 'Link existing account';
+
+  String get alipayRegisterNew => _zh ? '注册新账号' : 'Create new account';
+
+  String get alipayBindTitle => _zh ? '绑定\n现有账号' : 'Link your\nexisting account';
+
+  String get alipayBindDescription => _zh
+      ? '输入 Anchor 账号的邮箱或手机号，验证后即可绑定支付宝。'
+      : 'Enter the email or phone of your Anchor account, then verify it to link Alipay.';
+
   String get brandLabel => _zh ? 'Anchor 待办 品牌标志' : 'Anchor 待办 logo';
 
   String get loginPlaceholder => _zh ? '登录页占位' : 'Login page placeholder';

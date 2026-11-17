@@ -302,6 +302,25 @@ class OAuthProviderAvailability {
       );
 }
 
+/// 支付宝登录结果：已关联直接给 tokens；未关联只给一次性 ticket，等用户选择。
+class AlipayLoginResult {
+  const AlipayLoginResult({this.tokens, this.ticket});
+
+  final AuthTokens? tokens;
+  final String? ticket;
+
+  bool get accountRequired => ticket != null;
+
+  factory AlipayLoginResult.fromJson(Map<String, dynamic> json) {
+    final Map<String, dynamic>? tokens =
+        json['tokens'] as Map<String, dynamic>?;
+    return AlipayLoginResult(
+      tokens: tokens == null ? null : AuthTokens.fromJson(tokens),
+      ticket: json['ticket'] as String?,
+    );
+  }
+}
+
 class OnboardingPayload {
   const OnboardingPayload({
     required this.nickname,
@@ -446,7 +465,16 @@ abstract interface class AuthApi {
 
   Future<String> alipayAuthInfo();
 
-  Future<AuthTokens> loginWithAlipay({required String authCode});
+  Future<AlipayLoginResult> loginWithAlipay({required String authCode});
+
+  Future<AuthTokens> registerWithAlipay({required String ticket});
+
+  Future<AuthTokens> bindAlipay({
+    required String ticket,
+    required LoginChannel channel,
+    required String target,
+    required String code,
+  });
 
   Future<void> logout(String accessToken);
 }
@@ -764,11 +792,43 @@ class DioAuthApi implements AuthApi {
   }
 
   @override
-  Future<AuthTokens> loginWithAlipay({required String authCode}) async {
+  Future<AlipayLoginResult> loginWithAlipay({required String authCode}) async {
     final Response<dynamic> response = await _guard(
       _dio.post<dynamic>(
         '/auth/oauth/alipay/login',
         data: await _loginBody(<String, dynamic>{'auth_code': authCode}),
+      ),
+    );
+    return AlipayLoginResult.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<AuthTokens> registerWithAlipay({required String ticket}) async {
+    final Response<dynamic> response = await _guard(
+      _dio.post<dynamic>(
+        '/auth/oauth/alipay/register',
+        data: await _loginBody(<String, dynamic>{'ticket': ticket}),
+      ),
+    );
+    return AuthTokens.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<AuthTokens> bindAlipay({
+    required String ticket,
+    required LoginChannel channel,
+    required String target,
+    required String code,
+  }) async {
+    final Response<dynamic> response = await _guard(
+      _dio.post<dynamic>(
+        '/auth/oauth/alipay/bind',
+        data: await _loginBody(<String, dynamic>{
+          'ticket': ticket,
+          'channel': channel.wire,
+          'target': channel.normalize(target),
+          'code': code,
+        }),
       ),
     );
     return AuthTokens.fromJson(response.data as Map<String, dynamic>);

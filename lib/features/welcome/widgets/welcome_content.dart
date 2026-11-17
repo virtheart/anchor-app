@@ -26,7 +26,7 @@ class WelcomeContent extends StatelessWidget {
   final int index;
   final AppStrings strings;
 
-  /// 按机型挑出来的两个第三方登录入口，左右顺序即列表顺序。
+  /// 按机型挑出来的第三方登录入口，左右顺序即列表顺序。
   final List<LoginProvider> logins;
 
   final Animation<double> fade;
@@ -91,7 +91,7 @@ class WelcomeContent extends StatelessWidget {
                 ),
               ),
             ),
-            // 第三方登录：左右并排各占一半，左侧深底为主、右侧描边为次。
+            // 第三方登录：等宽并排，左侧深底为主、其余描边为次。
             Positioned(
               left: x(20),
               top: y(708),
@@ -109,6 +109,7 @@ class WelcomeContent extends StatelessWidget {
                         provider: logins[i],
                         strings: strings,
                         primary: i == 0,
+                        compact: logins.length > 2,
                         onTap: () => onLogin(logins[i]),
                       ),
                     ),

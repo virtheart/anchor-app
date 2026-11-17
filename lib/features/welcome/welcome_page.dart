@@ -10,7 +10,9 @@ import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/login_provider.dart';
 import 'package:anchor_app/features/auth/auth_flow.dart';
+import 'package:anchor_app/features/auth/bind_account_page.dart';
 import 'package:anchor_app/features/auth/email_auth_page.dart';
+import 'package:anchor_app/features/welcome/widgets/alipay_account_sheet.dart';
 import 'package:anchor_app/features/welcome/widgets/welcome_background.dart';
 import 'package:anchor_app/features/welcome/widgets/welcome_content.dart';
 import 'package:anchor_app/features/welcome/widgets/word_stack.dart';
@@ -107,8 +109,14 @@ class _WelcomePageState extends State<WelcomePage>
     try {
       final String authInfo = await widget.auth.alipayAuthInfo();
       final String authCode = await _alipay.authorize(authInfo);
-      await widget.auth.loginWithAlipay(authCode: authCode);
+      final AlipayLoginResult result = await widget.auth.loginWithAlipay(
+        authCode: authCode,
+      );
       if (!mounted) return;
+      if (result.ticket != null) {
+        await _chooseAlipayAccount(result.ticket!);
+        return;
+      }
       await AuthFlow.openAfterAuth(context, widget.auth);
     } on AlipayAuthException catch (error) {
       if (!mounted) return;
@@ -125,6 +133,31 @@ class _WelcomePageState extends State<WelcomePage>
       _toast(s.alipayFailed);
     } finally {
       if (mounted) setState(() => _alipayBusy = false);
+    }
+  }
+
+  /// 支付宝授权成功但系统里没有该身份：绑定已有账号或注册新账号。
+  Future<void> _chooseAlipayAccount(String ticket) async {
+    final AlipayAccountChoice? choice = await showAlipayAccountSheet(context);
+    if (!mounted || choice == null) return;
+
+    if (choice == AlipayAccountChoice.bind) {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => BindAccountPage(auth: widget.auth, ticket: ticket),
+        ),
+      );
+      return;
+    }
+
+    final AppStrings s = AppStrings.of(context);
+    try {
+      await widget.auth.registerWithAlipay(ticket: ticket);
+      if (!mounted) return;
+      await AuthFlow.openAfterAuth(context, widget.auth);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      _toast(error.detail ?? s.alipayFailed);
     }
   }
 

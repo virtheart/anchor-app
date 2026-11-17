@@ -126,8 +126,33 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
 
   Future<String> alipayAuthInfo() => _api.alipayAuthInfo();
 
-  Future<AuthSessionState> loginWithAlipay({required String authCode}) async {
-    final AuthTokens tokens = await _api.loginWithAlipay(authCode: authCode);
+  /// 已关联支付宝的账号直接建立会话；未关联时只带回一次性 ticket，不建号。
+  Future<AlipayLoginResult> loginWithAlipay({required String authCode}) async {
+    final AlipayLoginResult result = await _api.loginWithAlipay(
+      authCode: authCode,
+    );
+    final AuthTokens? tokens = result.tokens;
+    if (tokens != null) await _completeLogin(tokens);
+    return result;
+  }
+
+  Future<AuthSessionState> registerWithAlipay({required String ticket}) async {
+    final AuthTokens tokens = await _api.registerWithAlipay(ticket: ticket);
+    return _completeLogin(tokens);
+  }
+
+  Future<AuthSessionState> bindAlipay({
+    required String ticket,
+    required LoginChannel channel,
+    required String target,
+    required String code,
+  }) async {
+    final AuthTokens tokens = await _api.bindAlipay(
+      ticket: ticket,
+      channel: channel,
+      target: target,
+      code: code,
+    );
     return _completeLogin(tokens);
   }
 

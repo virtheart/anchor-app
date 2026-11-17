@@ -19,6 +19,7 @@ class LoginButton extends StatelessWidget {
     required this.strings,
     required this.onTap,
     this.primary = false,
+    this.compact = false,
   });
 
   static Key keyOf(LoginProvider provider) => Key('login_${provider.name}');
@@ -30,6 +31,9 @@ class LoginButton extends StatelessWidget {
   final AppStrings strings;
   final Future<void> Function() onTap;
   final bool primary;
+
+  /// 三个入口并排时按钮只有约 113 宽，收窄图标 / 内边距并改用短品牌名。
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -50,26 +54,31 @@ class LoginButton extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppRadius.full),
                   border: Border.all(color: c.borderDefault),
                 ),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 12),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
               // 素材是黑色单色 + 透明底，srcIn 按前景色着色。
               Image.asset(
                 'assets/brands/${provider.name}.png',
-                width: markSize,
-                height: markSize,
+                width: compact ? 18 : markSize,
+                height: compact ? 18 : markSize,
                 color: foreground,
                 colorBlendMode: BlendMode.srcIn,
               ),
-              const SizedBox(width: AppSpacing.s8),
+              SizedBox(width: compact ? 6 : AppSpacing.s8),
               // 文案较长时收窄而不是溢出（测试用的 Ahem 字体每字 1em）。
               Flexible(
                 child: Text(
-                  strings.loginLabel(provider),
+                  compact
+                      ? strings.shortLoginLabel(provider)
+                      : strings.loginLabel(provider),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.labelLarge.copyWith(color: foreground),
+                  style: (compact
+                          ? AppTextStyles.labelMedium
+                          : AppTextStyles.labelLarge)
+                      .copyWith(color: foreground),
                 ),
               ),
             ],

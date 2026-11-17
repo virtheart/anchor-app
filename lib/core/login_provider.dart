@@ -2,9 +2,10 @@ import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
 
-/// Welcome 上的第三方登录入口。按机型决定显示哪两个，顺序即左右顺序。
+/// Welcome 上的第三方登录入口。按机型决定首个入口，其余固定补齐。
 ///
-/// 第二个入口固定给支付宝：它已经接入 Tobias，其余通道在 SDK 接入前只做占位。
+/// 三个入口同时展示：首个按机型（Apple / 小米）动态，微信与支付宝始终保留。
+/// 只有微信、支付宝接入了真实 SDK；小米在 SDK 接入前只做占位。
 enum LoginProvider { apple, wechat, xiaomi, alipay }
 
 abstract final class LoginProviders {
@@ -14,25 +15,33 @@ abstract final class LoginProviders {
     LoginProvider.alipay,
   ];
 
-  /// 纯函数：按「是不是苹果」和「厂商 / 品牌字符串」挑两个入口。
+  /// 纯函数：按「是不是苹果」和「厂商 / 品牌字符串」挑三个入口。
   /// 抽出来是为了能直接写单测，不用真的换设备。
   static List<LoginProvider> pick({
     required bool isApple,
     required String vendor,
   }) {
     if (isApple) {
-      return const <LoginProvider>[LoginProvider.apple, LoginProvider.alipay];
+      return const <LoginProvider>[
+        LoginProvider.apple,
+        LoginProvider.wechat,
+        LoginProvider.alipay,
+      ];
     }
     final String v = vendor.toLowerCase();
     // 小米系的 Redmi / POCO 在 manufacturer 里也报 Xiaomi，brand 才是 Redmi / POCO，
     // 所以两个字段拼起来一起判断。
     if (v.contains('xiaomi') || v.contains('redmi') || v.contains('poco')) {
-      return const <LoginProvider>[LoginProvider.xiaomi, LoginProvider.alipay];
+      return const <LoginProvider>[
+        LoginProvider.xiaomi,
+        LoginProvider.wechat,
+        LoginProvider.alipay,
+      ];
     }
     return fallback;
   }
 
-  /// 读真实机型：苹果手机 → Apple + 支付宝；小米手机 → 小米 + 支付宝；其余 → 微信 + 支付宝。
+  /// 读真实机型：苹果 → Apple + 微信 + 支付宝；小米 → 小米 + 微信 + 支付宝。
   static Future<List<LoginProvider>> resolve() async {
     if (Platform.isIOS) return pick(isApple: true, vendor: '');
 
