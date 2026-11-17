@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
+import 'package:anchor_app/core/task_api.dart';
 import 'package:anchor_app/features/profile/about_page.dart';
 import 'package:anchor_app/features/profile/appearance_page.dart';
 import 'package:anchor_app/features/profile/legal_page.dart';
@@ -72,26 +74,88 @@ class SettingsPage extends StatelessWidget {
   }
 
   /// 工作时间是「开始 → 结束」两次滚轮；中途取消则不改原值。
+  ///
+  /// 档案存在服务端：引导里填的 9:00–18:00 会显示在这里，改完也写回同一份，
+  /// 不再只落在本机 AppSettings。没有档案（预览 / 单页测试）时仍写本地。
   Future<void> _pickWorkHours(
     BuildContext context,
-    AppSettings settings,
-  ) async {
+    AppSettings settings, {
+    required TimeOfDay start,
+    required TimeOfDay end,
+  }) async {
     final AppStrings s = AppStrings.of(context);
-    final TimeOfDay? start = await TimePickerSheet.show(
+    final AuthRepository? auth = AuthScope.maybeOf(context);
+    final TimeOfDay? pickedStart = await TimePickerSheet.show(
       context,
       title: s.workHoursStartTitle,
-      value: settings.workStart,
+      value: start,
       strings: s,
     );
-    if (start == null || !context.mounted) return;
-    final TimeOfDay? end = await TimePickerSheet.show(
+    if (pickedStart == null || !context.mounted) return;
+    final TimeOfDay? pickedEnd = await TimePickerSheet.show(
       context,
       title: s.workHoursEndTitle,
-      value: settings.workEnd,
+      value: end,
       strings: s,
     );
-    if (end == null || !context.mounted) return;
-    settings.setWorkHours(start, end);
+    if (pickedEnd == null || !context.mounted) return;
+
+    final String startClock = formatApiTime(pickedStart);
+    final String endClock = formatApiTime(pickedEnd);
+    if (endClock.compareTo(startClock) <= 0) {
+      _notice(context, s.settingWorkHoursInvalid);
+      return;
+    }
+
+    if (auth?.profile == null) {
+      settings.setWorkHours(pickedStart, pickedEnd);
+      return;
+    }
+    try {
+      await auth!.updateProfilePreferences(
+        ProfilePreferencesUpdate(workStart: startClock, workEnd: endClock),
+      );
+    } on ApiException catch (error) {
+      if (!context.mounted) return;
+      _notice(context, error.detail ?? s.networkErrorTitle);
+    }
+  }
+
+  Future<void> _pickTimeZone(
+    BuildContext context,
+    AppSettings settings,
+    String selectedKey,
+  ) async {
+    final AppStrings s = AppStrings.of(context);
+    final AuthRepository? auth = AuthScope.maybeOf(context);
+    final String? picked = await SettingsOptionSheet.show(
+      context,
+      title: s.settingTimeZone,
+      optionKeys: s.timeZoneKeys,
+      selectedKey: selectedKey,
+    );
+    if (picked == null || !context.mounted) return;
+
+    if (auth?.profile == null) {
+      settings.setTimeZone(picked);
+      return;
+    }
+    final String? iana = appTimeZoneIana[picked];
+    if (iana == null) return;
+    try {
+      await auth!.updateProfilePreferences(
+        ProfilePreferencesUpdate(timezone: iana),
+      );
+    } on ApiException catch (error) {
+      if (!context.mounted) return;
+      _notice(context, error.detail ?? s.networkErrorTitle);
+    }
+  }
+
+  void _notice(BuildContext context, String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+    );
   }
 
   Future<void> _open(BuildContext context, Widget page) =>
@@ -125,8 +189,17 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
     final AppSettings settings = AppSettingsScope.of(context);
+    final AuthRepository? auth = AuthScope.maybeOf(context);
+    final AppProfile? profile = auth?.profile;
+
+    // 引导里填过就以后端档案为准；没有档案时才用本地默认值。
+    final TimeOfDay workStart = _clockOf(profile?.workStart, settings.workStart);
+    final TimeOfDay workEnd = _clockOf(profile?.workEnd, settings.workEnd);
     final String workHours =
-        '${s.timeShort(settings.workStart)} - ${s.timeShort(settings.workEnd)}';
+        '${s.timeShort(workStart)} - ${s.timeShort(workEnd)}';
+    final String timeZoneKey = profile == null
+        ? settings.timeZone
+        : timeZoneKeyForIana(profile.timezone) ?? profile.timezone;
 
     return SettingsPageScaffold(
       title: s.settingsTitle,
@@ -163,15 +236,9 @@ class SettingsPage extends StatelessWidget {
             SettingsRow(
               icon: Icons.public,
               title: s.settingTimeZone,
-              value: s.optionLabel(settings.timeZone),
+              value: s.optionLabel(timeZoneKey),
               showChevron: true,
-              onTap: () => _pick(
-                context,
-                title: s.settingTimeZone,
-                optionKeys: s.timeZoneKeys,
-                selectedKey: settings.timeZone,
-                onPicked: settings.setTimeZone,
-              ),
+              onTap: () => _pickTimeZone(context, settings, timeZoneKey),
             ),
           ],
         ),
@@ -210,7 +277,12 @@ class SettingsPage extends StatelessWidget {
                 title: s.settingWorkHours,
                 value: workHours,
                 showChevron: true,
-                onTap: () => _pickWorkHours(context, settings),
+                onTap: () => _pickWorkHours(
+                  context,
+                  settings,
+                  start: workStart,
+                  end: workEnd,
+                ),
               ),
             ],
           ),
@@ -364,3 +436,7 @@ class _ScrollToSectionState extends State<_ScrollToSection> {
   @override
   Widget build(BuildContext context) => widget.child;
 }
+
+/// 档案里的 `09:30` → TimeOfDay；没有或格式不对时用本地默认值。
+TimeOfDay _clockOf(String? value, TimeOfDay fallback) =>
+    parseClockTime(value) ?? fallback;

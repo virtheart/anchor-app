@@ -7,6 +7,8 @@ import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
+import 'package:anchor_app/core/focus_api.dart';
+import 'package:anchor_app/core/focus_store.dart';
 import 'package:anchor_app/core/notification_scope.dart';
 import 'package:anchor_app/core/task_api.dart';
 import 'package:anchor_app/core/task_scope.dart';
@@ -23,6 +25,7 @@ import 'package:anchor_app/features/search/notifications_page.dart';
 import 'package:anchor_app/features/today/today_data.dart';
 import 'package:anchor_app/features/today/today_task.dart';
 import 'package:anchor_app/features/today/widgets/day_ribbon.dart';
+import 'package:anchor_app/features/today/widgets/day_ribbon_data.dart';
 import 'package:anchor_app/features/today/widgets/swipeable_task_card.dart';
 import 'package:anchor_app/features/today/widgets/today_empty_state.dart';
 import 'package:anchor_app/features/today/widgets/today_header.dart';
@@ -79,6 +82,7 @@ class _TodayPageState extends State<TodayPage> {
   final TaskDetailStore _details = TaskDetailStore();
 
   TaskStore? _store;
+  FocusStore? _focus;
   Future<void> _persistQueue = Future<void>.value();
 
   @override
@@ -92,6 +96,8 @@ class _TodayPageState extends State<TodayPage> {
     super.didChangeDependencies();
     _store = TaskStoreScope.maybeOf(context);
     if (_store != null && !_store!.loaded) unawaited(_store!.load());
+    _focus = FocusStoreScope.maybeOf(context);
+    unawaited(_focus?.ensureLoaded());
   }
 
   Future<void> _openDetail(TodayTask task) async {
@@ -399,6 +405,17 @@ class _TodayPageState extends State<TodayPage> {
         ? s.greetingByHour(now.hour)
         : s.todayGreetingFor(auth.displayName, now.hour);
 
+    // 「你的一天」跟随引导里填的工作时间；真实任务 + 今日专注会话驱动色块。
+    final DayRibbonData ribbon = buildDayRibbon(
+      now: now,
+      tasks: store?.tasks ?? const <TaskData>[],
+      focusSessions: _focus?.todaySessions ?? const <FocusSessionData>[],
+      workStart: parseClockTime(auth?.profile?.workStart) ??
+          const TimeOfDay(hour: 9, minute: 0),
+      workEnd: parseClockTime(auth?.profile?.workEnd) ??
+          const TimeOfDay(hour: 18, minute: 0),
+    );
+
     // 设计稿状态栏 62；真机用真实安全区，测试 / 无安全区环境按设计稿留 70。
     final double systemTop = MediaQuery.viewPaddingOf(context).top;
     final double top = systemTop > 0 ? systemTop + 8 : 70;
@@ -472,7 +489,7 @@ class _TodayPageState extends State<TodayPage> {
             const SizedBox(height: 16),
             TodayTitleRow(strings: s, done: done, total: tasks.length),
             const SizedBox(height: 16),
-            DayRibbon(strings: s),
+            DayRibbon(strings: s, data: ribbon),
             const SizedBox(height: 16),
             TopThreeHeader(strings: s),
             const SizedBox(height: 16),

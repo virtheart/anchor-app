@@ -20,6 +20,31 @@ const Map<String, List<double>> appTimeZoneOffsets = <String, List<double>>{
   'Australian Eastern Time': <double>[10, 11],
 };
 
+/// 设置页展示用的时区 key → 后端档案里的 IANA 时区。
+///
+/// 引导提交的是 IANA 名字（`Asia/Shanghai`），L02 的抽屉用的是设计稿的
+/// 展示名；两边通过这张表对齐，设置页改时区才会真正写回档案。
+const Map<String, String> appTimeZoneIana = <String, String>{
+  'Pacific Time': 'America/Los_Angeles',
+  'Mountain Time': 'America/Denver',
+  'Central Time': 'America/Chicago',
+  'Eastern Time': 'America/New_York',
+  'GMT': 'Europe/London',
+  'Central European Time': 'Europe/Berlin',
+  'India Standard Time': 'Asia/Kolkata',
+  'China Standard Time': 'Asia/Shanghai',
+  'Japan Standard Time': 'Asia/Tokyo',
+  'Australian Eastern Time': 'Australia/Sydney',
+};
+
+/// IANA → 展示 key；档案里存了表外的时区时返回 null，调用方直接显示原名。
+String? timeZoneKeyForIana(String iana) {
+  for (final MapEntry<String, String> entry in appTimeZoneIana.entries) {
+    if (entry.value == iana) return entry.key;
+  }
+  return null;
+}
+
 /// L · Profile, Settings & Pro 的共享设置状态。
 ///
 /// 设计稿 L02/L03/L04 里的每一颗开关、每一个「当前值」都要跨页面一致：

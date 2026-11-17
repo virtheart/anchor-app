@@ -258,6 +258,37 @@ class OnboardingPayload {
   };
 }
 
+/// 引导里采集的偏好可在设置页继续修改；只发送真正变化的字段。
+class ProfilePreferencesUpdate {
+  const ProfilePreferencesUpdate({
+    this.workStart,
+    this.workEnd,
+    this.energyPeak,
+    this.timezone,
+    this.focusAreas,
+    this.age,
+    this.gender,
+  });
+
+  final String? workStart;
+  final String? workEnd;
+  final String? energyPeak;
+  final String? timezone;
+  final List<String>? focusAreas;
+  final int? age;
+  final String? gender;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'work_start': ?workStart,
+    'work_end': ?workEnd,
+    'energy_peak': ?energyPeak,
+    'timezone': ?timezone,
+    'focus_areas': ?focusAreas,
+    'age': ?age,
+    'gender': ?gender,
+  };
+}
+
 abstract interface class AuthApi {
   Future<CodeDelivery> sendLoginCode({
     required String identifier,
@@ -290,6 +321,11 @@ abstract interface class AuthApi {
     bool? habitRemindersEnabled,
     bool? projectActivityEnabled,
   });
+
+  Future<MeData> updateProfile(
+    String accessToken,
+    ProfilePreferencesUpdate update,
+  );
 
   Future<CodeDelivery> sendResetCode({
     required String identifier,
@@ -488,6 +524,21 @@ class DioAuthApi implements AuthApi {
           'habit_reminders_enabled': ?habitRemindersEnabled,
           'project_activity_enabled': ?projectActivityEnabled,
         },
+        options: _auth(accessToken),
+      ),
+    );
+    return MeData.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<MeData> updateProfile(
+    String accessToken,
+    ProfilePreferencesUpdate update,
+  ) async {
+    final Response<dynamic> response = await _guard(
+      _dio.patch<dynamic>(
+        '/app/profile',
+        data: update.toJson(),
         options: _auth(accessToken),
       ),
     );

@@ -2,25 +2,24 @@ import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/features/today/widgets/day_ribbon_data.dart';
 
 /// B01 的 Day Ribbon（node 2009:205）：362×136、圆角 20。
 ///
-/// 时间感不靠 B02 的 Morning / Afternoon 分组：一根 8→20 点的轨道 + 会议 /
-/// 专注 / 任务色块 + now line 就够了。色块位置按设计稿相对轨道宽度的比例，
-/// 所以宽屏窄屏都能自适应；颜色全部走语义色，Light / Dark 自动取值。
+/// 轨道范围来自用户引导里填写的工作时间，色块来自真实任务与今日已完成的
+/// 专注会话；「空档」= 现在到下班之间还没被占用的时间。没有任务 / 专注时
+/// 只剩轨道和 now line，不再画设计稿里的示例块。
 class DayRibbon extends StatelessWidget {
-  const DayRibbon({super.key, required this.strings});
+  const DayRibbon({super.key, required this.strings, required this.data});
 
   final AppStrings strings;
+  final DayRibbonData data;
 
-  // 设计稿轨道 330 宽，四个色块与 now line 的相对位置。
-  static const List<_Block> _blocks = <_Block>[
-    _Block(0.0864, 0.0773, _BlockKind.event),
-    _Block(0.2114, 0.1189, _BlockKind.focus),
-    _Block(0.4197, 0.0773, _BlockKind.task),
-    _Block(0.6280, 0.0773, _BlockKind.event),
-  ];
-  static const double _nowFraction = 0.2678;
+  Color _colorOf(DayRibbonKind kind, AppSemanticColors c) => switch (kind) {
+    DayRibbonKind.meeting => c.bgMuted,
+    DayRibbonKind.focus => c.highlightMarker,
+    DayRibbonKind.task => c.bgContrast,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -35,11 +34,9 @@ class DayRibbon extends StatelessWidget {
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
           final double width = constraints.maxWidth;
-          final List<Color> legendColors = <Color>[
-            c.bgMuted,
-            c.highlightMarker,
-            c.bgContrast,
-          ];
+          final int spanHours = data.windowEnd
+              .difference(data.windowStart)
+              .inHours;
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -54,7 +51,7 @@ class DayRibbon extends StatelessWidget {
                   ),
                   const Spacer(),
                   Text(
-                    strings.freeTimeValue,
+                    strings.dayRibbonFree(data.freeMinutes),
                     style: AppTextStyles.labelSmallSemiBold.copyWith(
                       color: c.textPrimary,
                     ),
@@ -82,44 +79,49 @@ class DayRibbon extends StatelessWidget {
                         ),
                       ),
                     ),
-                    for (final _Block b in _blocks)
+                    for (final DayRibbonBlock block in data.blocks)
                       Positioned(
-                        left: width * b.start,
+                        left: width * data.fractionOf(block.start),
                         top: 0,
-                        width: width * b.width,
+                        width:
+                            (width *
+                                    (data.fractionOf(block.end) -
+                                        data.fractionOf(block.start)))
+                                .clamp(3.0, width),
                         height: 32,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: b.colorOf(c),
+                            color: _colorOf(block.kind, c),
                             borderRadius: BorderRadius.circular(8),
                           ),
                         ),
                       ),
-                    // now line：上下各超出轨道 6，顶端再叠一个 8×8 圆点。
-                    Positioned(
-                      left: width * _nowFraction - 1,
-                      top: -6,
-                      width: 2,
-                      height: 44,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: c.textPrimary,
-                          borderRadius: BorderRadius.circular(1),
+                    if (data.nowFraction != null) ...<Widget>[
+                      Positioned(
+                        left: width * data.nowFraction! - 1,
+                        top: -6,
+                        width: 2,
+                        height: 44,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: c.textPrimary,
+                            borderRadius: BorderRadius.circular(1),
+                          ),
                         ),
                       ),
-                    ),
-                    Positioned(
-                      left: width * _nowFraction - 4,
-                      top: -10,
-                      width: 8,
-                      height: 8,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: c.textPrimary,
-                          shape: BoxShape.circle,
+                      Positioned(
+                        left: width * data.nowFraction! - 4,
+                        top: -10,
+                        width: 8,
+                        height: 8,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: c.textPrimary,
+                            shape: BoxShape.circle,
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -127,17 +129,9 @@ class DayRibbon extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: <Widget>[
-                  for (final String hour in const <String>[
-                    '8',
-                    '10',
-                    '12',
-                    '2',
-                    '4',
-                    '6',
-                    '8',
-                  ])
+                  for (int i = 0; i <= spanHours; i += 2)
                     Text(
-                      hour,
+                      strings.dayRibbonHour(data.windowStart.hour + i),
                       style: AppTextStyles.captionRegular.copyWith(
                         color: c.textTertiary,
                       ),
@@ -145,27 +139,7 @@ class DayRibbon extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              // 中文 / 测试字体下三项可能比轨道宽，整体等比缩小而不裁字。
-              SizedBox(
-                width: double.infinity,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      for (int i = 0; i < 3; i++) ...<Widget>[
-                        if (i > 0) const SizedBox(width: 16),
-                        _LegendItem(
-                          color: legendColors[i],
-                          label: strings.dayLegend[i],
-                          textColor: c.textSecondary,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
+              _Legend(strings: strings, data: data, colors: c),
             ],
           );
         },
@@ -174,20 +148,51 @@ class DayRibbon extends StatelessWidget {
   }
 }
 
-enum _BlockKind { event, focus, task }
+class _Legend extends StatelessWidget {
+  const _Legend({
+    required this.strings,
+    required this.data,
+    required this.colors,
+  });
 
-class _Block {
-  const _Block(this.start, this.width, this.kind);
+  final AppStrings strings;
+  final DayRibbonData data;
+  final AppSemanticColors colors;
 
-  final double start;
-  final double width;
-  final _BlockKind kind;
+  @override
+  Widget build(BuildContext context) {
+    final List<(Color, String)> items = <(Color, String)>[
+      if (data.meetingCount > 0)
+        (colors.bgMuted, strings.dayRibbonMeeting(data.meetingCount)),
+      if (data.focusMinutes > 0)
+        (colors.highlightMarker, strings.dayRibbonFocus(data.focusMinutes)),
+      if (data.taskCount > 0)
+        (colors.bgContrast, strings.dayRibbonTasks(data.taskCount)),
+    ];
+    if (items.isEmpty) return const SizedBox.shrink();
 
-  Color colorOf(AppSemanticColors c) => switch (kind) {
-    _BlockKind.event => c.bgMuted,
-    _BlockKind.focus => c.highlightMarker,
-    _BlockKind.task => c.bgContrast,
-  };
+    // 中文 / 测试字体下三项可能比轨道宽，整体等比缩小而不裁字。
+    return SizedBox(
+      width: double.infinity,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (int i = 0; i < items.length; i++) ...<Widget>[
+              if (i > 0) const SizedBox(width: 16),
+              _LegendItem(
+                color: items[i].$1,
+                label: items[i].$2,
+                textColor: colors.textSecondary,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _LegendItem extends StatelessWidget {

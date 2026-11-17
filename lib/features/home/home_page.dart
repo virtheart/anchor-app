@@ -5,6 +5,9 @@ import 'package:flutter/services.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/auth_api.dart';
+import 'package:anchor_app/core/auth_scope.dart';
+import 'package:anchor_app/core/task_api.dart';
 import 'package:anchor_app/core/task_scope.dart';
 import 'package:anchor_app/core/task_store.dart';
 import 'package:anchor_app/features/capture/capture_page.dart';
@@ -51,6 +54,14 @@ class _HomePageState extends State<HomePage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // 时间轴跟着档案工作时间走：引导 / 设置里改完，日历立刻收窄或放宽。
+    final AppProfile? profile = AuthScope.maybeOf(context)?.profile;
+    if (profile != null) {
+      _calendar.setHourRange(
+        parseClockTime(profile.workStart)?.hour ?? 9,
+        parseClockTime(profile.workEnd)?.hour ?? 18,
+      );
+    }
     final TaskStore? tasks = TaskStoreScope.maybeOf(context);
     if (tasks == null) return;
     _inbox.attach(tasks);

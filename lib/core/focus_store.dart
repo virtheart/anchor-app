@@ -14,6 +14,8 @@ class FocusStore extends ChangeNotifier {
   bool _recording = false;
 
   FocusSummaryData? get summary => _summary;
+  List<FocusSessionData> get todaySessions =>
+      _summary?.todaySessions ?? const <FocusSessionData>[];
   bool get loaded => _summary != null;
   bool get loading => _loading;
   bool get failed => _failed;

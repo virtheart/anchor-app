@@ -181,6 +181,14 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
     _applyMe(me);
   }
 
+  /// L02 工作时间 / 时区等：引导里采集的档案由服务端保存，设置页直接改同一份。
+  Future<void> updateProfilePreferences(ProfilePreferencesUpdate update) async {
+    final MeData me = await _withAuth(
+      (String token) => _api.updateProfile(token, update),
+    );
+    _applyMe(me);
+  }
+
   Future<List<AccountSession>> sessions() =>
       _withAuth(_account.sessions);
 

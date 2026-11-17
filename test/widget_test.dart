@@ -330,6 +330,12 @@ class _FakeAuthApi implements AuthApi {
   }) async => meData;
 
   @override
+  Future<MeData> updateProfile(
+    String accessToken,
+    ProfilePreferencesUpdate update,
+  ) async => meData;
+
+  @override
   Future<CodeDelivery> sendResetCode({
     required String identifier,
     required ResetChannel channel,
@@ -2128,7 +2134,7 @@ void main() {
       '3/9',
       'done',
       'Your day',
-      '3h 20m',
+      'free',
       'Top 3',
       'that move the day',
       'Edit',

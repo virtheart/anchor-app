@@ -353,6 +353,24 @@ String formatApiTime(TimeOfDay value) {
   return '$hour:$minute';
 }
 
+/// 档案里的 `09:30` → TimeOfDay；没有或格式不对时为 null。
+TimeOfDay? parseClockTime(String? value) {
+  if (value == null) return null;
+  final List<String> parts = value.split(':');
+  if (parts.length < 2) return null;
+  final int? hour = int.tryParse(parts[0]);
+  final int? minute = int.tryParse(parts[1]);
+  if (hour == null ||
+      minute == null ||
+      hour < 0 ||
+      hour > 23 ||
+      minute < 0 ||
+      minute > 59) {
+    return null;
+  }
+  return TimeOfDay(hour: hour, minute: minute);
+}
+
 /// 任务接口需要 access token；AuthRepository 负责在 401 时刷新并重放请求。
 abstract interface class TaskApi {
   Future<List<ProjectData>> listProjects();

@@ -3,6 +3,31 @@ import 'package:dio/dio.dart';
 import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/task_api.dart';
 
+/// 一次已完成的专注会话。今日的会话用于 Today 的「你的一天」时间条。
+class FocusSessionData {
+  const FocusSessionData({
+    required this.id,
+    required this.minutes,
+    required this.completedAt,
+    this.taskId,
+  });
+
+  final String id;
+  final String? taskId;
+  final int minutes;
+  final DateTime completedAt;
+
+  factory FocusSessionData.fromJson(Map<String, dynamic> json) =>
+      FocusSessionData(
+        id: json['id'] as String,
+        taskId: json['task_id'] as String?,
+        minutes: (json['minutes'] as num?)?.toInt() ?? 0,
+        completedAt:
+            DateTime.tryParse(json['completed_at'] as String? ?? '')?.toLocal() ??
+            DateTime.now(),
+      );
+}
+
 /// L01 三项统计 + F 分区「今天」目标进度共用的实时汇总。
 class FocusSummaryData {
   const FocusSummaryData({
@@ -12,6 +37,7 @@ class FocusSummaryData {
     required this.focusMinutesToday,
     required this.focusMinutesTotal,
     required this.focusSessionsTotal,
+    this.todaySessions = const <FocusSessionData>[],
   });
 
   final String timezone;
@@ -20,6 +46,7 @@ class FocusSummaryData {
   final int focusMinutesToday;
   final int focusMinutesTotal;
   final int focusSessionsTotal;
+  final List<FocusSessionData> todaySessions;
 
   factory FocusSummaryData.fromJson(Map<String, dynamic> json) =>
       FocusSummaryData(
@@ -30,6 +57,12 @@ class FocusSummaryData {
         focusMinutesTotal: (json['focus_minutes_total'] as num?)?.toInt() ?? 0,
         focusSessionsTotal:
             (json['focus_sessions_total'] as num?)?.toInt() ?? 0,
+        todaySessions: <FocusSessionData>[
+          for (final dynamic item
+              in json['today_sessions'] as List<dynamic>? ??
+                  const <dynamic>[])
+            FocusSessionData.fromJson(item as Map<String, dynamic>),
+        ],
       );
 }
 

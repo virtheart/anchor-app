@@ -469,11 +469,49 @@ class AppStrings {
   String get addTaskLabel => _zh ? '添加任务' : 'Add task';
 
   String get yourDay => _zh ? '你的一天' : 'Your day';
-  String get freeTimeValue => _zh ? '3 小时 20 分' : '3h 20m';
   String get freeTimeSuffix => _zh ? '空档' : 'free';
-  List<String> get dayLegend => _zh
-      ? const <String>['2 个会议', '1 小时 30 分专注', '3 项任务']
-      : const <String>['2 meetings', '1h 30m focus', '3 tasks'];
+
+  /// 「你的一天」的空档时长：`3 小时 20 分` / `3h 20m`。
+  String dayRibbonFree(int minutes) {
+    if (_zh) {
+      final int h = minutes ~/ 60;
+      final int m = minutes % 60;
+      if (h == 0) return '$m 分钟';
+      return m == 0 ? '$h 小时' : '$h 小时 $m 分';
+    }
+    final int h = minutes ~/ 60;
+    final int m = minutes % 60;
+    if (h == 0) return '${m}m';
+    return m == 0 ? '${h}h' : '${h}h ${m}m';
+  }
+
+  String dayRibbonMeeting(int count) => _zh
+      ? '$count 个会议'
+      : (count == 1 ? '1 meeting' : '$count meetings');
+
+  String dayRibbonFocus(int minutes) {
+    if (_zh) {
+      final int h = minutes ~/ 60;
+      final int m = minutes % 60;
+      if (h == 0) return '$m 分钟专注';
+      return m == 0 ? '$h 小时专注' : '$h 小时 $m 分专注';
+    }
+    final int h = minutes ~/ 60;
+    final int m = minutes % 60;
+    if (h == 0) return '${m}m focus';
+    return m == 0 ? '${h}h focus' : '${h}h ${m}m focus';
+  }
+
+  String dayRibbonTasks(int count) => _zh
+      ? '$count 项任务'
+      : (count == 1 ? '1 task' : '$count tasks');
+
+  /// 时间条刻度：中文用 24 小时制，英文保留设计稿的 8 / 10 / 12 / 2。
+  String dayRibbonHour(int hour) {
+    if (_zh) return hour.toString().padLeft(2, '0');
+    final int value = hour % 12 == 0 ? 12 : hour % 12;
+    return '$value';
+  }
 
   String get topThreeLabel => 'Top 3';
   String get topThreeHint => _zh ? '决定今天走向的三件事' : 'that move the day';
@@ -772,6 +810,8 @@ class AppStrings {
   String get settingMorningBrief => _zh ? '早间简报' : 'Morning brief';
   String get settingEveningReview => _zh ? '晚间回顾' : 'Evening review';
   String get settingWorkHours => _zh ? '工作时间' : 'Work hours';
+  String get settingWorkHoursInvalid =>
+      _zh ? '下班时间需晚于上班时间' : 'End time must be after start time';
   String get settingAppearance => _zh ? '外观' : 'Appearance';
   String get settingNotifications => notificationsLabel;
 
@@ -2305,7 +2345,8 @@ class AppStrings {
   String captureCreateLabel(String name) =>
       _zh ? '新建 “$name”' : 'Create “$name”';
   String get captureSaveLabel => _zh ? '保存' : 'Save';
-  List<String> get captureDefaultLabels => const <String>[
+  List<String> get captureDefaultLabels => <String>[
+    if (_zh) '会议' else 'meeting',
     'deep-work',
     'writing',
     'calls',

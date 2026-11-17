@@ -186,11 +186,7 @@ class WeekPlan {
 }
 
 class CalendarStore extends ChangeNotifier {
-  CalendarStore({
-    DateTime Function()? clock,
-    this.firstHour = 8,
-    this.lastHour = 21,
-  }) : _clock = clock ?? DateTime.now {
+  CalendarStore({DateTime Function()? clock}) : _clock = clock ?? DateTime.now {
     final DateTime now = _clock();
     _focus = dayOnly(now);
     _lastMinute = _minuteIndex(now);
@@ -212,9 +208,23 @@ class CalendarStore extends ChangeNotifier {
   static int _minuteIndex(DateTime d) =>
       d.millisecondsSinceEpoch ~/ Duration.millisecondsPerMinute;
 
-  /// 时间轴显示范围（含首不含尾的小时）。默认 8:00–21:00，与设计稿 E01 对齐。
-  final int firstHour;
-  final int lastHour;
+  /// 时间轴显示范围（含首不含尾的小时）。默认 8:00–21:00，
+  /// 登录后由档案的工作时间收窄，见 [setHourRange]。
+  int _firstHour = 8;
+  int _lastHour = 21;
+
+  int get firstHour => _firstHour;
+  int get lastHour => _lastHour;
+
+  /// 档案工作时间 → 时间轴范围；两端各留 1 小时，至少显示 8 小时。
+  void setHourRange(int startHour, int endHour) {
+    final int start = (startHour - 1).clamp(0, 22);
+    final int end = (endHour + 1).clamp(start + 8, 24);
+    if (start == _firstHour && end == _lastHour) return;
+    _firstHour = start;
+    _lastHour = end;
+    if (!_disposed) notifyListeners();
+  }
 
   late DateTime _focus;
   CalendarView _view = CalendarView.day;
