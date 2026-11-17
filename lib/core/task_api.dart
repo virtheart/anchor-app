@@ -35,6 +35,9 @@ class ProjectData {
     required this.taskCount,
     required this.doneCount,
     required this.sections,
+    this.myRole = 'owner',
+    this.shared = false,
+    this.pendingInviteCount = 0,
   });
 
   final String id;
@@ -48,6 +51,13 @@ class ProjectData {
   final int taskCount;
   final int doneCount;
   final List<ProjectSectionData> sections;
+
+  /// 当前账号在该项目里的角色：owner / editor / viewer。
+  final String myRole;
+
+  /// 服务端口径：多人、或被邀请（含仍待接受的邀请）。
+  final bool shared;
+  final int pendingInviteCount;
 
   int get openCount => taskCount - doneCount;
 
@@ -66,6 +76,9 @@ class ProjectData {
         .whereType<Map<String, dynamic>>()
         .map(ProjectSectionData.fromJson)
         .toList(growable: false),
+    myRole: json['my_role'] as String? ?? 'owner',
+    shared: json['shared'] as bool? ?? false,
+    pendingInviteCount: json['pending_invite_count'] as int? ?? 0,
   );
 }
 
@@ -132,6 +145,8 @@ class TaskData {
     required this.labels,
     required this.position,
     required this.subtasks,
+    this.assigneeId,
+    this.assigneeName,
     this.createdAt,
     this.updatedAt,
   });
@@ -172,6 +187,10 @@ class TaskData {
   final List<String> labels;
   final int position;
   final List<SubtaskData> subtasks;
+
+  /// 共享项目任务的负责人；个人任务通常为空（等于创建者）。
+  final String? assigneeId;
+  final String? assigneeName;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
@@ -220,6 +239,9 @@ class TaskData {
     int? repeatCount,
     List<String>? labels,
     List<SubtaskData>? subtasks,
+    String? assigneeId,
+    String? assigneeName,
+    bool clearAssignee = false,
   }) => TaskData(
     id: id,
     title: title ?? this.title,
@@ -257,6 +279,8 @@ class TaskData {
     labels: labels ?? this.labels,
     position: position,
     subtasks: subtasks ?? this.subtasks,
+    assigneeId: clearAssignee ? null : (assigneeId ?? this.assigneeId),
+    assigneeName: clearAssignee ? null : (assigneeName ?? this.assigneeName),
     createdAt: createdAt,
     updatedAt: updatedAt,
   );
@@ -303,6 +327,8 @@ class TaskData {
         .whereType<Map<String, dynamic>>()
         .map(SubtaskData.fromJson)
         .toList(growable: false),
+    assigneeId: json['assignee_id'] as String?,
+    assigneeName: json['assignee_name'] as String?,
     createdAt: DateTime.tryParse(json['created_at'] as String? ?? ''),
     updatedAt: DateTime.tryParse(json['updated_at'] as String? ?? ''),
   );
@@ -347,6 +373,9 @@ abstract interface class TaskApi {
   Future<void> deleteProject(String projectId);
 
   Future<List<TaskData>> listTasks();
+
+  /// 项目内任务（所有成员创建的都返回）；个人页仍用 [listTasks]。
+  Future<List<TaskData>> listProjectTasks(String projectId);
 
   Future<TaskData> createTask(Map<String, dynamic> payload);
 
@@ -480,7 +509,25 @@ class DioTaskApi implements TaskApi {
         options: _auth(token),
       ),
     );
-    final dynamic data = response.data;
+    return _taskList(response.data);
+  }
+
+  @override
+  Future<List<TaskData>> listProjectTasks(String projectId) async {
+    final Response<dynamic> response = await _authorized(
+      (String token) => _dio.get<dynamic>(
+        '/app/tasks',
+        queryParameters: <String, dynamic>{
+          'project_id': projectId,
+          'limit': 500,
+        },
+        options: _auth(token),
+      ),
+    );
+    return _taskList(response.data);
+  }
+
+  static List<TaskData> _taskList(dynamic data) {
     final List<dynamic> items = data is Map<String, dynamic>
         ? (data['items'] as List<dynamic>? ?? const <dynamic>[])
         : data as List<dynamic>? ?? const <dynamic>[];

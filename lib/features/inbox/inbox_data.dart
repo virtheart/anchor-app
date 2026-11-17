@@ -108,6 +108,9 @@ class InboxProject {
     this.members = 3,
     this.defaultView = InboxProjectView.list,
     this.shareWith,
+    this.shared = false,
+    this.myRole = 'owner',
+    this.pendingInvites = 0,
   });
 
   final String id;
@@ -125,11 +128,20 @@ class InboxProject {
   /// `Just me` / `Team` 之类的分享范围，D06 里可选。
   final String? shareWith;
 
+  /// 服务端返回的共享标记（多人、或有待接受的邀请）。
+  final bool shared;
+
+  /// owner / editor / viewer；多人项目里决定能否编辑任务与邀请成员。
+  final String myRole;
+  final int pendingInvites;
+
+  bool get canEdit => myRole != 'viewer';
+
   double get progress => total == 0 ? 0 : done / total;
 
   /// 共享项目 = 通过邀请加入、有多名成员的项目；只有自己的项目 members 为 1。
   /// 新建时选了「共享给 Team」的项目也先按共享算，成员还没真正加入。
-  bool get isShared => members > 1 || shareWith != null;
+  bool get isShared => shared || members > 1 || shareWith != null;
 
   InboxProject copyWith({
     int? done,
@@ -147,6 +159,9 @@ class InboxProject {
     members: members,
     defaultView: defaultView ?? this.defaultView,
     shareWith: shareWith ?? this.shareWith,
+    shared: shared,
+    myRole: myRole,
+    pendingInvites: pendingInvites,
   );
 }
 
@@ -168,6 +183,8 @@ class InboxTask {
     this.section,
     this.subtaskProgress,
     this.assigneeKey,
+    this.assigneeId,
+    this.assigneeName,
     this.done = false,
     this.highlighted = false,
     this.triaged = false,
@@ -201,6 +218,10 @@ class InboxTask {
   final InboxSection? section;
   final String? subtaskProgress;
   final String? assigneeKey;
+
+  /// 真实负责人（共享项目任务）。
+  final String? assigneeId;
+  final String? assigneeName;
   final bool done;
 
   /// D04 第一条任务的黄色高亮标记。
@@ -225,6 +246,9 @@ class InboxTask {
     String? projectColor,
     String? dueKey,
     String? assigneeKey,
+    String? assigneeId,
+    String? assigneeName,
+    bool clearAssignee = false,
 
     /// true 时把 [dueKey] 直接写进去（含写成 null），用于「排期后清掉相对时间」。
     bool replaceDue = false,
@@ -244,7 +268,9 @@ class InboxTask {
     noteKey: noteKey,
     section: section,
     subtaskProgress: subtaskProgress,
-    assigneeKey: assigneeKey ?? this.assigneeKey,
+    assigneeKey: clearAssignee ? null : (assigneeKey ?? this.assigneeKey),
+    assigneeId: clearAssignee ? null : (assigneeId ?? this.assigneeId),
+    assigneeName: clearAssignee ? null : (assigneeName ?? this.assigneeName),
     done: done ?? this.done,
     highlighted: highlighted,
     triaged: triaged ?? this.triaged,
@@ -330,11 +356,18 @@ class InboxStore extends ChangeNotifier {
   List<InboxTask> get projectItems {
     final TaskStore? remote = _remote;
     if (remote == null) return List<InboxTask>.unmodifiable(_projectItems);
-    return List<InboxTask>.unmodifiable(
-      remote.tasks
-          .where((TaskData task) => task.projectId != null)
-          .map(_fromTask),
-    );
+    final Map<String, InboxTask> merged = <String, InboxTask>{};
+    for (final TaskData task in remote.tasks) {
+      if (task.projectId != null) {
+        merged[task.id] = _fromTask(task);
+      }
+    }
+    for (final ProjectData project in remote.projects) {
+      for (final TaskData task in remote.projectTasks(project.id)) {
+        merged[task.id] = _fromTask(task);
+      }
+    }
+    return List<InboxTask>.unmodifiable(merged.values);
   }
 
   List<InboxProject> get projects {
@@ -343,22 +376,44 @@ class InboxStore extends ChangeNotifier {
     return List<InboxProject>.unmodifiable(remote.projects.map(_fromProject));
   }
 
-  /// L01 的 Shared projects：只保留多人项目，个人项目不出现。
-  /// M1 还没有项目成员表，真实项目一律是个人项目。
+  /// L01 的 Shared projects：多人项目或仍有待接受邀请的项目。
   List<InboxProject> get sharedProjects {
-    if (_remote != null) return const <InboxProject>[];
+    if (_remote != null) {
+      return List<InboxProject>.unmodifiable(
+        projects.where((InboxProject p) => p.isShared),
+      );
+    }
     return List<InboxProject>.unmodifiable(
       _projects.where((InboxProject p) => p.isShared),
     );
   }
 
+  /// 拉取项目内全部成员的任务（M8 起项目页对成员可见）。
+  Future<void> loadProjectTasks(String projectId, {bool force = false}) async {
+    await _remote?.loadProjectTasks(projectId, force: force);
+  }
+
+  /// 接受邀请后重新对齐项目与任务；未接后端时只刷新本地视图。
+  Future<void> refresh() async {
+    final TaskStore? remote = _remote;
+    if (remote != null) {
+      await remote.refreshAll();
+      return;
+    }
+    notifyListeners();
+  }
+
   /// D07 优先级矩阵看「所有还开着的任务」，Inbox 与项目一起算。
   List<InboxTask> get allOpenTasks {
     if (_remote != null) {
-      return <InboxTask>[
-        for (final InboxTask t in _sourceTasks)
-          if (!t.done) t,
-      ];
+      final Map<String, InboxTask> merged = <String, InboxTask>{};
+      for (final InboxTask t in _sourceTasks) {
+        if (!t.done) merged[t.id] = t;
+      }
+      for (final InboxTask t in projectItems) {
+        if (!t.done) merged[t.id] = t;
+      }
+      return List<InboxTask>.unmodifiable(merged.values);
     }
     return <InboxTask>[
       for (final InboxTask t in <InboxTask>[..._tasks, ..._projectItems])
@@ -393,10 +448,24 @@ class InboxStore extends ChangeNotifier {
     return queue;
   }
 
-  List<InboxTask> projectTasks(String projectId) => <InboxTask>[
-    for (final InboxTask t in projectItems)
-      if (t.projectId == projectId) t,
-  ];
+  List<InboxTask> projectTasks(String projectId) {
+    final TaskStore? remote = _remote;
+    if (remote != null) {
+      final Map<String, InboxTask> merged = <String, InboxTask>{};
+      for (final TaskData task in remote.projectTasks(projectId)) {
+        merged[task.id] = _fromTask(task);
+      }
+      // 项目页还没拉到全员任务时，至少把当前用户已归到该项目的任务显示出来。
+      for (final TaskData task in remote.tasks) {
+        if (task.projectId == projectId) merged[task.id] = _fromTask(task);
+      }
+      return List<InboxTask>.unmodifiable(merged.values);
+    }
+    return <InboxTask>[
+      for (final InboxTask t in projectItems)
+        if (t.projectId == projectId) t,
+    ];
+  }
 
   /// 项目内按 section 分组（D04 的折叠分组 / D05 的看板列）。
   Map<InboxSection, List<InboxTask>> tasksBySection(String projectId) {
@@ -660,17 +729,28 @@ class InboxStore extends ChangeNotifier {
     return null;
   }
 
-  /// J03 Assign：把任务负责人改成指定成员。两处列表都改，因为 D07 的
-  /// 优先级矩阵会把项目任务混进来显示。
-  Future<void> assignTask(String taskId, String memberKey) async {
-    if (_remote != null) return;
+  /// J03 Assign：把任务负责人改成指定成员。
+  Future<void> assignTask(String taskId, String? memberId) async {
+    final TaskStore? remote = _remote;
+    if (remote != null) {
+      await remote.updateTask(taskId, <String, dynamic>{
+        'assignee_user_id': memberId,
+      });
+      return;
+    }
     _projectItems = <InboxTask>[
       for (final InboxTask t in _projectItems)
-        if (t.id == taskId) t.copyWith(assigneeKey: memberKey) else t,
+        if (t.id == taskId)
+          t.copyWith(assigneeKey: memberId, clearAssignee: memberId == null)
+        else
+          t,
     ];
     _tasks = <InboxTask>[
       for (final InboxTask t in _tasks)
-        if (t.id == taskId) t.copyWith(assigneeKey: memberKey) else t,
+        if (t.id == taskId)
+          t.copyWith(assigneeKey: memberId, clearAssignee: memberId == null)
+        else
+          t,
     ];
     notifyListeners();
   }
@@ -768,6 +848,8 @@ class InboxStore extends ChangeNotifier {
     subtaskProgress: task.subtasks.isEmpty
         ? null
         : '${task.subtaskDoneCount}/${task.subtasks.length}',
+    assigneeId: task.assigneeId,
+    assigneeName: task.assigneeName,
     done: task.done,
     highlighted: task.isHighlighted,
     triaged: task.triaged,
@@ -781,8 +863,11 @@ class InboxStore extends ChangeNotifier {
     done: project.doneCount,
     total: project.taskCount,
     dueKey: _projectDueKey(project.dueOn),
-    members: 1,
+    members: project.memberCount,
     defaultView: _projectView(project.defaultView),
+    shared: project.shared,
+    myRole: project.myRole,
+    pendingInvites: project.pendingInviteCount,
   );
 
   static InboxSection? _sectionFor(String? name) {

@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/sharing_api.dart';
+import 'package:anchor_app/core/sharing_scope.dart';
+import 'package:anchor_app/core/sharing_store.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/features/inbox/widgets/inbox_task_tile.dart';
 import 'package:anchor_app/features/sharing/assign_task_sheet.dart';
@@ -39,6 +44,22 @@ class _ProjectPageState extends State<ProjectPage> {
       InboxProjectView.list;
 
   final Set<InboxSection> _collapsed = <InboxSection>{};
+  SharingStore? _sharing;
+  bool _requested = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sharing = SharingScope.maybeOf(context);
+    if (_requested) return;
+    _requested = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(widget.store.loadProjectTasks(widget.projectId));
+      final SharingStore? sharing = _sharing;
+      if (sharing != null) unawaited(sharing.loadProject(widget.projectId));
+    });
+  }
 
   Future<void> _openMembers() => MembersPage.show(
     context,
@@ -48,6 +69,16 @@ class _ProjectPageState extends State<ProjectPage> {
 
   Future<void> _openAssign(InboxProject project, InboxTask task) async {
     final AppStrings s = AppStrings.of(context);
+    if (!project.canEdit) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(s.sharingViewerReadOnly),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
     final String? name = await AssignTaskSheet.show(
       context,
       store: widget.store,
@@ -64,13 +95,27 @@ class _ProjectPageState extends State<ProjectPage> {
     );
   }
 
+  void _toggleTask(InboxProject project, InboxTask task) {
+    if (!project.canEdit) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppStrings.of(context).sharingViewerReadOnly),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    widget.store.toggleProjectTaskDone(task.id);
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
     final AppSemanticColors c = AppSemanticColors.of(context);
 
     return AnimatedBuilder(
-      animation: widget.store,
+      animation: Listenable.merge(<Listenable?>[widget.store, _sharing]),
       builder: (BuildContext context, Widget? _) {
         final InboxProject? project = widget.store.projectById(
           widget.projectId,
@@ -111,7 +156,7 @@ class _ProjectPageState extends State<ProjectPage> {
                 child: _Header(
                   project: project,
                   strings: s,
-                  store: widget.store,
+                  members: _sharing?.membershipFor(widget.projectId)?.members,
                   onMembersTap: _openMembers,
                 ),
               ),
@@ -132,6 +177,8 @@ class _ProjectPageState extends State<ProjectPage> {
                     strings: s,
                     collapsed: _collapsed,
                     onTaskTap: (InboxTask task) => _openAssign(project, task),
+                    onToggleTask: (InboxTask task) =>
+                        _toggleTask(project, task),
                     onToggleSection: (InboxSection section) => setState(() {
                       if (!_collapsed.remove(section)) _collapsed.add(section);
                     }),
@@ -165,13 +212,13 @@ class _Header extends StatelessWidget {
   const _Header({
     required this.project,
     required this.strings,
-    required this.store,
     required this.onMembersTap,
+    this.members,
   });
 
   final InboxProject project;
   final AppStrings strings;
-  final InboxStore store;
+  final List<SharingMemberData>? members;
   final VoidCallback onMembersTap;
 
   @override
@@ -227,7 +274,11 @@ class _Header extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            _AvatarStack(members: project.members, onTap: onMembersTap),
+            _AvatarStack(
+              members: members,
+              fallbackCount: project.members,
+              onTap: onMembersTap,
+            ),
           ],
         ),
         const SizedBox(height: 16),
@@ -251,11 +302,16 @@ class _Header extends StatelessWidget {
 }
 
 /// 成员头像：设计稿是照片，仓库里没有这些人的头像资源，用首字母圆代替，
-/// 颜色取 accent 语义色，深色下自动提亮。
+/// 颜色取 accent 语义色，深色下自动提亮。有真实成员时按真实名单画。
 class _AvatarStack extends StatelessWidget {
-  const _AvatarStack({required this.members, required this.onTap});
+  const _AvatarStack({
+    required this.members,
+    required this.fallbackCount,
+    required this.onTap,
+  });
 
-  final int members;
+  final List<SharingMemberData>? members;
+  final int fallbackCount;
   final VoidCallback onTap;
 
   static const List<String> _initials = <String>['J', 'M', 'R'];
@@ -268,6 +324,14 @@ class _AvatarStack extends StatelessWidget {
       c.accentOrange,
       c.accentSky,
     ];
+    final List<String> labels = members == null
+        ? _initials.take(fallbackCount.clamp(0, 3)).toList()
+        : <String>[
+            for (final SharingMemberData member in members!.take(3))
+              member.displayName.isEmpty
+                  ? '?'
+                  : member.displayName.characters.first.toUpperCase(),
+          ];
     return GestureDetector(
       key: const Key('project_avatars'),
       onTap: onTap,
@@ -275,7 +339,7 @@ class _AvatarStack extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          for (int i = 0; i < members.clamp(0, 3); i++)
+          for (int i = 0; i < labels.length; i++)
             Transform.translate(
               offset: Offset(i == 0 ? 0 : -10.0 * i, 0),
               child: Container(
@@ -293,7 +357,7 @@ class _AvatarStack extends StatelessWidget {
                   ),
                   alignment: Alignment.center,
                   child: Text(
-                    _initials[i % _initials.length],
+                    labels[i],
                     style: AppTextStyles.labelSmall.copyWith(
                       color: colors[i % colors.length],
                     ),
@@ -395,6 +459,7 @@ class _ListView extends StatelessWidget {
     required this.strings,
     required this.collapsed,
     required this.onTaskTap,
+    required this.onToggleTask,
     required this.onToggleSection,
   });
 
@@ -403,6 +468,7 @@ class _ListView extends StatelessWidget {
   final AppStrings strings;
   final Set<InboxSection> collapsed;
   final ValueChanged<InboxTask> onTaskTap;
+  final ValueChanged<InboxTask> onToggleTask;
   final ValueChanged<InboxSection> onToggleSection;
 
   @override
@@ -458,7 +524,7 @@ class _ListView extends StatelessWidget {
                   task: task,
                   strings: strings,
                   onTap: () => onTaskTap(task),
-                  onToggle: () => store.toggleProjectTaskDone(task.id),
+                  onToggle: () => onToggleTask(task),
                 ),
               ),
           const SizedBox(height: 14),
@@ -598,6 +664,13 @@ class _BoardCard extends StatelessWidget {
   final AppStrings strings;
   final VoidCallback onTap;
 
+  String? _assigneeLabel() {
+    final String? name = task.assigneeName;
+    if (name != null && name.isNotEmpty) return name;
+    final String? key = task.assigneeKey;
+    return key == null ? null : strings.memberName(key);
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppSemanticColors c = AppSemanticColors.of(context);
@@ -653,7 +726,7 @@ class _BoardCard extends StatelessWidget {
                   ),
                 ),
                 const Spacer(),
-                if (task.assigneeKey != null)
+                if (_assigneeLabel() != null)
                   Container(
                     width: 24,
                     height: 24,
@@ -663,7 +736,7 @@ class _BoardCard extends StatelessWidget {
                     ),
                     alignment: Alignment.center,
                     child: Text(
-                      strings.memberName(task.assigneeKey!).characters.first,
+                      _assigneeLabel()!.characters.first.toUpperCase(),
                       style: AppTextStyles.captionMicro.copyWith(
                         color: c.accentPurple,
                       ),

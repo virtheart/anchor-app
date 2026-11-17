@@ -4055,7 +4055,7 @@ void main() {
   });
 
   group('J · Sharing', () {
-    testWidgets('J01 成员页：角色抽屉、重发邀请、链接权限', (WidgetTester tester) async {
+    testWidgets('J01 成员页：角色抽屉与重发邀请', (WidgetTester tester) async {
       final InboxStore store = InboxStore();
       await _pumpDesign(tester, MembersPage(store: store, projectId: 'q4'));
 
@@ -4063,8 +4063,6 @@ void main() {
       expect(find.text('Riley Carter (you)'), findsOneWidget);
       expect(find.text('sam.ortiz@gmail.com'), findsOneWidget);
       expect(find.text('Invited 2 days ago · Viewer'), findsOneWidget);
-      expect(find.text('Anyone with the link'), findsOneWidget);
-      expect(find.text('Can view'), findsOneWidget);
 
       // 编辑者角色用抽屉改，选中项打勾后行内胶囊跟着变。
       await tester.tap(
@@ -4090,17 +4088,9 @@ void main() {
       await tester.tap(find.text('Resend'));
       await tester.pumpAndSettle();
       expect(find.text('Invite resent'), findsOneWidget);
-
-      // 链接权限改到 Can edit。
-      await tester.tap(find.byKey(MembersPage.inviteLinkKey));
-      await tester.pumpAndSettle();
-      expect(find.text('Link access'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('sharing_option_1')));
-      await tester.pumpAndSettle();
-      expect(find.text('Can edit'), findsOneWidget);
     });
 
-    testWidgets('J02 邀请页：预填邀请语、推荐联系人、复制链接', (WidgetTester tester) async {
+    testWidgets('J02 邀请页：预填邀请语、邮箱标签与角色', (WidgetTester tester) async {
       await _pumpDesign(
         tester,
         const InvitePage(projectName: 'Q4 Launch', projectId: 'q4'),
@@ -4108,21 +4098,7 @@ void main() {
 
       expect(find.text('Invite to Q4 Launch'), findsOneWidget);
       expect(
-        find.text('Hey Diego, adding you to Q4 Launch so you can grab tasks.'),
-        findsOneWidget,
-      );
-      expect(find.text('diego@ruiz.design'), findsOneWidget);
-      expect(find.text('docket.app/j/q4-launch'), findsOneWidget);
-
-      // 推荐联系人一键加入收件人标签。
-      await tester.tap(find.byKey(const Key('sharing_suggest_ava')));
-      await tester.pumpAndSettle();
-      expect(find.text('ava@northwind.co'), findsNWidgets(2));
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('sharing_suggest_ava')),
-          matching: find.byIcon(Icons.check),
-        ),
+        find.text('Adding you to Q4 Launch so you can grab tasks.'),
         findsOneWidget,
       );
 
@@ -4147,11 +4123,6 @@ void main() {
         ),
         findsOneWidget,
       );
-
-      // 复制链接回执。
-      await tester.tap(find.byKey(InvitePage.copyLinkKey));
-      await tester.pumpAndSettle();
-      expect(find.text('Invite link copied'), findsOneWidget);
     });
 
     testWidgets('J01 → J02：邀请发送后落成 Pending 行', (WidgetTester tester) async {
@@ -4162,15 +4133,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(InvitePage), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('sharing_suggest_ava')));
+      await tester.enterText(
+        find.byKey(InvitePage.inputKey),
+        'ava@northwind.co',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(InvitePage.sendKey));
       await tester.pumpAndSettle();
 
       expect(find.byType(MembersPage), findsOneWidget);
-      expect(find.text('Sent 2 invites'), findsOneWidget);
-      // Diego（邀请页初始）+ Ava（推荐加入）都变成 Pending 行。
-      expect(find.text('diego@ruiz.design'), findsOneWidget);
+      expect(find.text('Sent 1 invite'), findsOneWidget);
       expect(find.text('ava@northwind.co'), findsOneWidget);
     });
 
@@ -4183,16 +4156,11 @@ void main() {
 
       expect(find.text('Assign task'), findsOneWidget);
       expect(find.text('Riley Carter'), findsOneWidget);
-      expect(find.text('9 tasks today'), findsOneWidget);
       expect(find.text('Assign to Riley Carter'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('sharing_assign_member_maya')));
       await tester.pumpAndSettle();
       expect(find.text('Assign to Maya Lin'), findsOneWidget);
-
-      // Slack 开关可点，不影响分配结果。
-      await tester.tap(find.byKey(AssignTaskSheet.slackToggleKey));
-      await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(AssignTaskSheet.assignKey));
       await tester.pumpAndSettle();

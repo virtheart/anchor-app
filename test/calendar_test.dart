@@ -263,6 +263,10 @@ class _FakeTaskApi implements TaskApi {
   Future<List<TaskData>> listTasks() async => List<TaskData>.of(tasks);
 
   @override
+  Future<List<TaskData>> listProjectTasks(String projectId) async =>
+      List<TaskData>.of(tasks.where((TaskData t) => t.projectId == projectId));
+
+  @override
   Future<TaskData> createTask(Map<String, dynamic> payload) async =>
       throw UnimplementedError();
 

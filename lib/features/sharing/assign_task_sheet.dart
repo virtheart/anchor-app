@@ -1,18 +1,24 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/auth_api.dart';
+import 'package:anchor_app/core/sharing_api.dart';
+import 'package:anchor_app/core/sharing_scope.dart';
+import 'package:anchor_app/core/sharing_store.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/features/sharing/sharing_data.dart';
 import 'package:anchor_app/features/sharing/widgets/member_avatar.dart';
-import 'package:anchor_app/features/sharing/widgets/sharing_bits.dart';
 import 'package:anchor_app/widgets/anchor_actions.dart';
 import 'package:anchor_app/widgets/anchor_sheet.dart';
 
 /// J03 Assign sheet：把项目任务分配给成员（node 2029:6609）。
 ///
-/// 从项目页的任务行打开；选中成员后写回 `InboxStore`，项目列表的负责人
-/// 立刻更新。返回被分配人的名字，调用方用它弹回执。
+/// 从项目页的任务行打开；接上 SharingScope 后列出项目真实成员，选中即写回
+/// `assignee_user_id`，返回被分配人的名字，调用方用它弹回执。没有 Scope 时
+/// 退回示例团队。
 class AssignTaskSheet extends StatefulWidget {
   const AssignTaskSheet({
     super.key,
@@ -26,7 +32,6 @@ class AssignTaskSheet extends StatefulWidget {
   final InboxProject project;
 
   static const Key assignKey = Key('sharing_assign_confirm');
-  static const Key slackToggleKey = Key('sharing_slack_toggle');
 
   static Future<String?> show(
     BuildContext context, {
@@ -43,25 +48,82 @@ class AssignTaskSheet extends StatefulWidget {
   State<AssignTaskSheet> createState() => _AssignTaskSheetState();
 }
 
+typedef _Choice = ({String id, String name, MemberRole role});
+
 class _AssignTaskSheetState extends State<AssignTaskSheet> {
-  late final List<SharingMember> _members = membersForProject(
-    widget.project.members,
-  );
-  late String _selectedKey = widget.task.assigneeKey ?? _members.first.key;
-  bool _notifySlack = true;
+  SharingStore? _sharing;
+  bool _requested = false;
+  String? _selectedId;
+  bool _saving = false;
 
-  SharingMember get _selected =>
-      _members.firstWhere((SharingMember m) => m.key == _selectedKey);
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sharing = SharingScope.maybeOf(context);
+    if (_requested) return;
+    _requested = true;
+    final SharingStore? sharing = _sharing;
+    if (sharing == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(sharing.loadProject(widget.project.id));
+    });
+  }
 
-  void _assign() {
-    widget.store.assignTask(widget.task.id, _selectedKey);
-    Navigator.of(context).pop(_selected.name);
+  List<_Choice> _choices() {
+    final ProjectMembership? membership = _sharing?.membershipFor(
+      widget.project.id,
+    );
+    if (membership != null) {
+      return <_Choice>[
+        for (final SharingMemberData member in membership.members)
+          (id: member.userId, name: member.displayName, role: member.role),
+      ];
+    }
+    return <_Choice>[
+      for (final SharingMember member in membersForProject(
+        widget.project.members,
+      ))
+        (id: member.key, name: member.name, role: member.role),
+    ];
+  }
+
+  Future<void> _assign(_Choice choice) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      await widget.store.assignTask(widget.task.id, choice.id);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error.detail ?? AppStrings.of(context).sharingActionFailed,
+          ),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    if (mounted) Navigator.of(context).pop(choice.name);
   }
 
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
     final AppSemanticColors c = AppSemanticColors.of(context);
+    final List<_Choice> choices = _choices();
+    if (choices.isEmpty) return const SizedBox.shrink();
+    final String selectedId =
+        _selectedId ??
+        widget.task.assigneeId ??
+        widget.task.assigneeKey ??
+        choices.first.id;
+    final _Choice selected = choices.firstWhere(
+      (_Choice choice) => choice.id == selectedId,
+      orElse: () => choices.first,
+    );
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 40),
@@ -82,29 +144,39 @@ class _AssignTaskSheetState extends State<AssignTaskSheet> {
             ),
           ),
           const SizedBox(height: 14),
-          for (int i = 0; i < _members.length; i++) ...<Widget>[
-            if (i > 0) const SizedBox(height: 8),
-            _memberRow(c, s, _members[i]),
-          ],
-          const SizedBox(height: 14),
-          _slackRow(c, s),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                children: <Widget>[
+                  for (int i = 0; i < choices.length; i++) ...<Widget>[
+                    if (i > 0) const SizedBox(height: 8),
+                    _memberRow(c, s, choices[i], choices[i].id == selected.id),
+                  ],
+                ],
+              ),
+            ),
+          ),
           const SizedBox(height: 14),
           AnchorActionButton(
             key: AssignTaskSheet.assignKey,
-            label: s.sharingAssignTo(_selected.name),
+            label: s.sharingAssignTo(selected.name),
             icon: Icons.person_outline,
-            onTap: _assign,
+            onTap: () => _assign(selected),
           ),
         ],
       ),
     );
   }
 
-  Widget _memberRow(AppSemanticColors c, AppStrings s, SharingMember member) {
-    final bool selected = member.key == _selectedKey;
+  Widget _memberRow(
+    AppSemanticColors c,
+    AppStrings s,
+    _Choice choice,
+    bool selected,
+  ) {
     return GestureDetector(
-      key: Key('sharing_assign_member_${member.key}'),
-      onTap: () => setState(() => _selectedKey = member.key),
+      key: Key('sharing_assign_member_${choice.id}'),
+      onTap: () => setState(() => _selectedId = choice.id),
       behavior: HitTestBehavior.opaque,
       child: Container(
         height: 58,
@@ -116,7 +188,7 @@ class _AssignTaskSheetState extends State<AssignTaskSheet> {
         ),
         child: Row(
           children: <Widget>[
-            MemberAvatar(name: member.name, avatarKey: member.key, size: 36),
+            MemberAvatar(name: choice.name, avatarKey: choice.id, size: 36),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -124,7 +196,7 @@ class _AssignTaskSheetState extends State<AssignTaskSheet> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
-                    member.name,
+                    choice.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.bodyMediumMedium.copyWith(
@@ -133,7 +205,7 @@ class _AssignTaskSheetState extends State<AssignTaskSheet> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    s.sharingTasksToday(member.todayTasks),
+                    s.sharingRoleLabel(choice.role.name),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.bodySmallRegular.copyWith(
@@ -168,103 +240,6 @@ class _AssignTaskSheetState extends State<AssignTaskSheet> {
                   : null,
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _slackRow(AppSemanticColors c, AppStrings s) => SizedBox(
-    height: 54,
-    child: Row(
-      children: <Widget>[
-        Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: c.bgSurface,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: c.borderSubtle),
-          ),
-          alignment: Alignment.center,
-          child: const SlackMark(size: 18),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                s.sharingNotifySlack,
-                style: AppTextStyles.bodyMediumMedium.copyWith(
-                  color: c.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                s.sharingSlackChannel,
-                style: AppTextStyles.bodyMediumRegular.copyWith(
-                  color: c.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        _Toggle(
-          key: AssignTaskSheet.slackToggleKey,
-          value: _notifySlack,
-          label: s.sharingNotifySlack,
-          onChanged: (bool v) => setState(() => _notifySlack = v),
-        ),
-      ],
-    ),
-  );
-}
-
-class _Toggle extends StatelessWidget {
-  const _Toggle({
-    super.key,
-    required this.value,
-    required this.label,
-    required this.onChanged,
-  });
-
-  final bool value;
-  final String label;
-  final ValueChanged<bool> onChanged;
-
-  static const double width = 51;
-  static const double height = 31;
-  static const double knob = 27;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppSemanticColors c = AppSemanticColors.of(context);
-    return Semantics(
-      toggled: value,
-      label: label,
-      child: GestureDetector(
-        onTap: () => onChanged(!value),
-        child: Container(
-          width: width,
-          height: height,
-          padding: const EdgeInsets.all(2),
-          decoration: BoxDecoration(
-            color: value ? c.bgPrimary : c.bgMuted,
-            borderRadius: BorderRadius.circular(AppRadius.full),
-          ),
-          child: Align(
-            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-            child: Container(
-              width: knob,
-              height: knob,
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
         ),
       ),
     );

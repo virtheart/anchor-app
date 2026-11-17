@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- App 全程依赖后端 API / WebSocket；release 包也必须联网。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Android 13 (API 33) 起通知属于运行时权限，A11 会用 permission_handler 主动申请。 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- 本地任务提醒：重启后恢复排期；精确闹钟拿不到时插件会退回不精确模式。 -->
@@ -8,7 +10,8 @@
     <application
         android:label="@string/app_name"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:networkSecurityConfig="@xml/network_security_config">
         <activity
             android:name=".MainActivity"
             android:exported="true"

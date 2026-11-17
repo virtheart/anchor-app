@@ -1209,38 +1209,38 @@ class AppStrings {
   String sharingPendingMeta(int days, String role) => _zh
       ? (days == 0 ? '刚刚邀请 · $role' : '$days 天前邀请 · $role')
       : (days == 0 ? 'Just invited · $role' : 'Invited $days days ago · $role');
+  String sharingJoined(String date) => _zh ? '加入于 $date' : 'Joined $date';
   String get sharingResend => _zh ? '重发' : 'Resend';
   String get sharingInviteResent => _zh ? '已重新发送邀请' : 'Invite resent';
-  String get sharingAnyoneLink => _zh ? '获得链接的任何人' : 'Anyone with the link';
-  String get sharingLinkCanView => _zh ? '可查看' : 'Can view';
-  String get sharingLinkCanEdit => _zh ? '可编辑' : 'Can edit';
-  String get sharingLinkAccessTitle => _zh ? '链接权限' : 'Link access';
-  String get sharingCopied => _zh ? '已复制邀请链接' : 'Invite link copied';
 
   String sharingInviteTitle(String project) =>
       _zh ? '邀请加入 $project' : 'Invite to $project';
-  String get sharingEmailHint => _zh ? '添加邮箱或姓名' : 'Add email or name';
+  String get sharingEmailHint => _zh ? '添加邮箱' : 'Add email';
   String get sharingRole => _zh ? '角色' : 'Role';
   String get sharingRoleTitle => _zh ? '选择角色' : 'Change role';
-  String sharingInviteMessage(String name, String project) => _zh
-      ? '嗨 $name，邀请你加入 $project，方便你直接接手任务。'
-      : 'Hey $name, adding you to $project so you can grab tasks.';
-  String get sharingSuggested => _zh ? '推荐' : 'Suggested';
-  String get sharingInviteLink => _zh ? '邀请链接' : 'Invite link';
-  String get sharingCopy => _zh ? '复制' : 'Copy';
+  String sharingInviteMessage(String project) => _zh
+      ? '邀请你加入 $project，方便你直接接手任务。'
+      : 'Adding you to $project so you can grab tasks.';
   String get sharingSendInvite => _zh ? '发送邀请' : 'Send invite';
   String sharingInviteSent(int n) =>
       _zh ? '已发送 $n 份邀请' : 'Sent $n invite${n == 1 ? '' : 's'}';
   String get sharingAddOneFirst =>
       _zh ? '先添加一位成员' : 'Add at least one person first';
+  String get sharingInviteInvalid => _zh ? '请输入有效邮箱' : 'Enter a valid email';
+
+  String get sharingInvitations => _zh ? '邀请' : 'Invitations';
+  String sharingInvitationFrom(String inviter, String role) =>
+      _zh ? '$inviter 邀请你以$role身份加入' : '$inviter invited you as $role';
+  String get sharingAccept => _zh ? '接受' : 'Accept';
+  String get sharingDecline => _zh ? '拒绝' : 'Decline';
 
   String get sharingAssignTitle => _zh ? '分配任务' : 'Assign task';
-  String sharingTasksToday(int n) => _zh ? '今天 $n 项任务' : '$n tasks today';
-  String get sharingNotifySlack => _zh ? '在 Slack 中通知' : 'Notify in Slack';
-  String get sharingSlackChannel => _zh ? '#launch 频道' : '#launch channel';
   String sharingAssignTo(String name) => _zh ? '分配给 $name' : 'Assign to $name';
   String sharingAssignedTo(String name) =>
       _zh ? '已分配给 $name' : 'Assigned to $name';
+  String get sharingViewerReadOnly =>
+      _zh ? '查看者只能查看项目任务' : 'Viewers can only view project tasks';
+  String get sharingActionFailed => _zh ? '操作失败，请稍后重试' : 'Something went wrong';
 
   // ── I · Insights ────────────────────────────────────────────────────────────
 

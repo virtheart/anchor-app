@@ -1,10 +1,9 @@
-/// J · Sharing 的示例数据。
+/// J · Sharing 在没有后端（设计稿预览 / 组件测试）时的回退数据。
 ///
-/// 项目成员名单目前是本地的固定团队（与设计稿 J01 / J03 一致），
-/// 邀请与分配只改内存状态；接后端时替换成成员查询即可。
+/// 接上 [SharingStore] 后页面走真实成员与邀请，这里只负责演示态。
 library;
 
-enum MemberRole { owner, editor, viewer }
+import 'package:anchor_app/core/sharing_api.dart';
 
 class SharingMember {
   const SharingMember({
@@ -12,7 +11,6 @@ class SharingMember {
     required this.name,
     required this.email,
     required this.role,
-    this.todayTasks = 0,
     this.pending = false,
     this.pendingDays = 0,
   });
@@ -21,9 +19,6 @@ class SharingMember {
   final String name;
   final String email;
   final MemberRole role;
-
-  /// J03 分配抽屉里的「今天 N 项任务」。
-  final int todayTasks;
   final bool pending;
   final int pendingDays;
 
@@ -32,7 +27,6 @@ class SharingMember {
     name: name,
     email: email,
     role: role ?? this.role,
-    todayTasks: todayTasks,
     pending: pending,
     pendingDays: pendingDays,
   );
@@ -45,21 +39,18 @@ const List<SharingMember> sharingRoster = <SharingMember>[
     name: 'Riley Carter',
     email: 'riley.carter@gmail.com',
     role: MemberRole.owner,
-    todayTasks: 9,
   ),
   SharingMember(
     key: 'jonah',
     name: 'Jonah Price',
     email: 'jonah@northwind.co',
     role: MemberRole.editor,
-    todayTasks: 3,
   ),
   SharingMember(
     key: 'maya',
     name: 'Maya Lin',
     email: 'maya@lin.studio',
     role: MemberRole.editor,
-    todayTasks: 5,
   ),
 ];
 
@@ -73,22 +64,6 @@ const SharingMember sharingPendingSam = SharingMember(
   pendingDays: 2,
 );
 
-/// J02 的推荐联系人。
-const List<SharingMember> sharingSuggestions = <SharingMember>[
-  SharingMember(
-    key: 'ava',
-    name: 'Ava Thompson',
-    email: 'ava@northwind.co',
-    role: MemberRole.editor,
-  ),
-  SharingMember(
-    key: 'ben',
-    name: 'Ben Carter',
-    email: 'ben.carter@gmail.com',
-    role: MemberRole.editor,
-  ),
-];
-
 /// 项目 `members` 是人数而不是名单，按顺序截取固定团队。
 List<SharingMember> membersForProject(int count) =>
     sharingRoster.take(count.clamp(1, sharingRoster.length)).toList();
@@ -100,7 +75,6 @@ class InviteResult {
   final String recipient;
   final MemberRole role;
 
-  /// 邀请页里输入的可能是邮箱，也可能是姓名；Pending 行直接展示原文。
   SharingMember toPending() => SharingMember(
     key: recipient,
     name: recipient,

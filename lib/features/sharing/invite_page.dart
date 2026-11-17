@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/auth_api.dart';
+import 'package:anchor_app/core/sharing_api.dart';
+import 'package:anchor_app/core/sharing_scope.dart';
+import 'package:anchor_app/core/sharing_store.dart';
 import 'package:anchor_app/features/sharing/sharing_data.dart';
 import 'package:anchor_app/features/sharing/widgets/member_avatar.dart';
 import 'package:anchor_app/features/sharing/widgets/sharing_bits.dart';
@@ -11,8 +14,9 @@ import 'package:anchor_app/widgets/anchor_controls.dart';
 
 /// J02 Invite：邀请成员（node 2029:6544）。
 ///
-/// 顶部是已添加的收件人标签 + 输入框，下面依次是角色、邀请语、推荐联系人与
-/// 邀请链接；底部「Send invite」把标签列表回传给 J01，由 J01 落成 Pending。
+/// 顶部是收件人标签 + 邮箱输入框，下面依次是角色与邀请语。接上 SharingScope
+/// 后逐个调用邀请接口（后端一封邮件只对应一个邮箱）；没有 Scope 时按演示态
+/// 把标签列表回传给 J01。
 class InvitePage extends StatefulWidget {
   const InvitePage({
     super.key,
@@ -24,7 +28,6 @@ class InvitePage extends StatefulWidget {
   final String projectId;
 
   static const Key sendKey = Key('sharing_send_invite');
-  static const Key copyLinkKey = Key('sharing_copy_link');
   static const Key inputKey = Key('sharing_invite_input');
   static const Key roleKey = Key('sharing_invite_role');
 
@@ -46,21 +49,17 @@ class InvitePage extends StatefulWidget {
 class _InvitePageState extends State<InvitePage> {
   final TextEditingController _input = TextEditingController();
   final TextEditingController _message = TextEditingController();
-
-  /// 设计稿展示的是已经加了一位成员的状态，初始就带 Diego。
-  final List<InviteResult> _recipients = <InviteResult>[
-    const InviteResult(recipient: 'diego@ruiz.design', role: MemberRole.editor),
-  ];
-  final Set<String> _suggestedAdded = <String>{};
+  final List<String> _recipients = <String>[];
   MemberRole _role = MemberRole.editor;
   bool _prefilledMessage = false;
+  bool _sending = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_prefilledMessage) return;
-    final AppStrings s = AppStrings.of(context);
-    _message.text = s.sharingInviteMessage('Diego', widget.projectName);
+    _message.text = AppStrings.of(context)
+        .sharingInviteMessage(widget.projectName);
     _prefilledMessage = true;
   }
 
@@ -71,34 +70,34 @@ class _InvitePageState extends State<InvitePage> {
     super.dispose();
   }
 
-  String get _linkSlug =>
-      widget.projectId == 'q4' ? 'q4-launch' : widget.projectId;
-  String get _link => 'docket.app/j/$_linkSlug';
+  void _toast(String message) => ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(message),
+      duration: const Duration(seconds: 2),
+      behavior: SnackBarBehavior.floating,
+    ),
+  );
 
   void _addRecipient(String raw) {
-    final String value = raw.trim();
+    final String value = raw.trim().toLowerCase();
     if (value.isEmpty) return;
-    if (_recipients.any((InviteResult r) => r.recipient == value)) {
+    if (!value.contains('@') || value.endsWith('@') || value.startsWith('@')) {
+      _input.clear();
+      _toast(AppStrings.of(context).sharingInviteInvalid);
+      return;
+    }
+    if (_recipients.contains(value)) {
       _input.clear();
       return;
     }
     setState(() {
-      _recipients.add(InviteResult(recipient: value, role: _role));
+      _recipients.add(value);
       _input.clear();
     });
   }
 
   void _removeRecipient(int index) =>
       setState(() => _recipients.removeAt(index));
-
-  void _addSuggested(SharingMember member) {
-    setState(() {
-      _suggestedAdded.add(member.key);
-      if (!_recipients.any((InviteResult r) => r.recipient == member.email)) {
-        _recipients.add(InviteResult(recipient: member.email, role: _role));
-      }
-    });
-  }
 
   Future<void> _pickRole(AppStrings s) async {
     final MemberRole? role = await SharingOptionSheet.show<MemberRole>(
@@ -119,32 +118,44 @@ class _InvitePageState extends State<InvitePage> {
     if (role != null && mounted) setState(() => _role = role);
   }
 
-  void _copyLink(AppStrings s) {
-    Clipboard.setData(ClipboardData(text: _link));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(s.sharingCopied),
-        duration: const Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
-
-  void _send(AppStrings s) {
+  Future<void> _send(AppStrings s) async {
     if (_recipients.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(s.sharingAddOneFirst),
-          duration: const Duration(seconds: 2),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      _toast(s.sharingAddOneFirst);
       return;
     }
-    Navigator.of(context).pop(<InviteResult>[
-      for (final InviteResult r in _recipients)
-        InviteResult(recipient: r.recipient, role: _role),
-    ]);
+    if (_sending) return;
+    final SharingStore? sharing = SharingScope.maybeOf(context);
+    if (sharing == null) {
+      Navigator.of(context).pop(<InviteResult>[
+        for (final String email in _recipients)
+          InviteResult(recipient: email, role: _role),
+      ]);
+      return;
+    }
+
+    setState(() => _sending = true);
+    final List<InviteResult> sent = <InviteResult>[];
+    String? failure;
+    for (final String email in _recipients) {
+      try {
+        await sharing.invite(
+          widget.projectId,
+          email: email,
+          role: _role,
+          message: _message.text.trim(),
+        );
+        sent.add(InviteResult(recipient: email, role: _role));
+      } on ApiException catch (error) {
+        failure ??= error.detail;
+      }
+    }
+    if (!mounted) return;
+    setState(() => _sending = false);
+    if (sent.isEmpty) {
+      _toast(failure ?? s.sharingActionFailed);
+      return;
+    }
+    Navigator.of(context).pop(sent);
   }
 
   @override
@@ -213,18 +224,6 @@ class _InvitePageState extends State<InvitePage> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 16),
-                Text(
-                  s.sharingSuggested,
-                  style: AppTextStyles.labelSmall.copyWith(
-                    color: c.textTertiary,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                for (final SharingMember member in sharingSuggestions)
-                  _suggestedRow(c, s, member),
-                const SizedBox(height: 16),
-                _copyLinkCard(c, s),
               ],
             ),
           ),
@@ -262,7 +261,7 @@ class _InvitePageState extends State<InvitePage> {
       children: <Widget>[
         for (int i = 0; i < _recipients.length; i++)
           _RecipientChip(
-            recipient: _recipients[i].recipient,
+            recipient: _recipients[i],
             onRemove: () => _removeRecipient(i),
           ),
         SizedBox(
@@ -271,6 +270,7 @@ class _InvitePageState extends State<InvitePage> {
           child: TextField(
             key: InvitePage.inputKey,
             controller: _input,
+            keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.done,
             onSubmitted: _addRecipient,
             style: AppTextStyles.bodyMediumRegular.copyWith(
@@ -285,128 +285,6 @@ class _InvitePageState extends State<InvitePage> {
                 color: c.textTertiary,
               ),
             ),
-          ),
-        ),
-      ],
-    ),
-  );
-
-  Widget _suggestedRow(
-    AppSemanticColors c,
-    AppStrings s,
-    SharingMember member,
-  ) {
-    final bool added = _suggestedAdded.contains(member.key);
-    return SizedBox(
-      height: 58,
-      child: Row(
-        children: <Widget>[
-          MemberAvatar(name: member.name, avatarKey: member.key, size: 36),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  member.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.bodyMediumMedium.copyWith(
-                    color: c.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  member.email,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.bodySmallRegular.copyWith(
-                    color: c.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          GestureDetector(
-            key: Key('sharing_suggest_${member.key}'),
-            onTap: added ? null : () => _addSuggested(member),
-            behavior: HitTestBehavior.opaque,
-            child: Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: c.bgSurface,
-                shape: BoxShape.circle,
-                border: Border.all(color: c.borderDefault),
-              ),
-              alignment: Alignment.center,
-              child: Icon(
-                added ? Icons.check : Icons.add,
-                size: 16,
-                color: c.textPrimary,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _copyLinkCard(AppSemanticColors c, AppStrings s) => Container(
-    height: 72,
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-    decoration: BoxDecoration(
-      color: c.bgSurface,
-      borderRadius: BorderRadius.circular(AppRadius.xl),
-      border: Border.all(color: c.borderSubtle),
-    ),
-    child: Row(
-      children: <Widget>[
-        Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: c.bgSurface,
-            borderRadius: BorderRadius.circular(11),
-            border: Border.all(color: c.borderDefault),
-          ),
-          alignment: Alignment.center,
-          child: Icon(Icons.link, size: 18, color: c.textPrimary),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                s.sharingInviteLink,
-                style: AppTextStyles.bodyMediumMedium.copyWith(
-                  color: c.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                _link,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.bodySmallMedium.copyWith(
-                  color: c.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        GestureDetector(
-          key: InvitePage.copyLinkKey,
-          onTap: () => _copyLink(s),
-          behavior: HitTestBehavior.opaque,
-          child: Text(
-            s.sharingCopy,
-            style: AppTextStyles.labelSmall.copyWith(color: c.textPrimary),
           ),
         ),
       ],

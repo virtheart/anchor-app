@@ -18,6 +18,11 @@ class TaskStore extends ChangeNotifier {
 
   List<TaskData> _tasks = const <TaskData>[];
   List<ProjectData> _projects = const <ProjectData>[];
+
+  /// 共享项目的任务按项目缓存：项目页展示所有成员的任务，个人页仍然只看
+  /// 自己创建的。写操作会把两份缓存一起更新，避免切页后数字不一致。
+  final Map<String, List<TaskData>> _projectTasks = <String, List<TaskData>>{};
+  final Map<String, Future<void>?> _projectLoads = <String, Future<void>>{};
   DateTime _today = _dateOnly(DateTime.now());
   bool _loading = false;
   bool _loaded = false;
@@ -86,7 +91,51 @@ class TaskStore extends ChangeNotifier {
     for (final TaskData task in _tasks) {
       if (task.id == taskId) return task;
     }
+    for (final List<TaskData> list in _projectTasks.values) {
+      for (final TaskData task in list) {
+        if (task.id == taskId) return task;
+      }
+    }
     return null;
+  }
+
+  List<TaskData> projectTasks(String projectId) => List<TaskData>.unmodifiable(
+    _projectTasks[projectId] ?? const <TaskData>[],
+  );
+
+  bool projectTasksLoaded(String projectId) =>
+      _projectTasks.containsKey(projectId);
+
+  bool projectTasksLoading(String projectId) =>
+      _projectLoads[projectId] != null;
+
+  Future<void> loadProjectTasks(String projectId, {bool force = false}) {
+    final Future<void>? running = _projectLoads[projectId];
+    if (running != null) return running;
+    if (_projectTasks.containsKey(projectId) && !force) {
+      return Future<void>.value();
+    }
+    final Future<void> operation = _performProjectLoad(projectId);
+    _projectLoads[projectId] = operation;
+    return operation.whenComplete(() {
+      if (identical(_projectLoads[projectId], operation)) {
+        _projectLoads.remove(projectId);
+      }
+    });
+  }
+
+  Future<void> _performProjectLoad(String projectId) async {
+    notifyListeners();
+    try {
+      final List<TaskData> tasks = await _api.listProjectTasks(projectId);
+      if (_disposed) return;
+      _projectTasks[projectId] = tasks;
+      _projectLoads.remove(projectId);
+    } on ApiException catch (error) {
+      debugPrint('TaskStore.loadProjectTasks failed: $error');
+    } finally {
+      if (!_disposed) notifyListeners();
+    }
   }
 
   void bindUser(String? userId) {
@@ -94,6 +143,8 @@ class TaskStore extends ChangeNotifier {
     _userId = userId;
     _tasks = const <TaskData>[];
     _projects = const <ProjectData>[];
+    _projectTasks.clear();
+    _projectLoads.clear();
     _loaded = false;
     _loading = false;
     _error = null;
@@ -171,6 +222,7 @@ class TaskStore extends ChangeNotifier {
     int? repeatCount,
     List<String> labels = const <String>[],
     String? clientRequestId,
+    String? assigneeUserId,
   }) async {
     final String? scheduledDate = scheduledOn == null
         ? null
@@ -199,8 +251,15 @@ class TaskStore extends ChangeNotifier {
       'repeat_count': ?repeatCount,
       'labels': labels,
       'client_request_id': clientRequestId ?? _newRequestId(),
+      'assignee_user_id': ?assigneeUserId,
     });
     _tasks = <TaskData>[task, ..._tasks];
+    if (task.projectId != null) {
+      final List<TaskData>? cached = _projectTasks[task.projectId];
+      if (cached != null) {
+        _projectTasks[task.projectId!] = <TaskData>[task, ...cached];
+      }
+    }
     notifyListeners();
     _reloadProjectsQuietly();
     return task;
@@ -212,7 +271,7 @@ class TaskStore extends ChangeNotifier {
     if (patch['is_highlighted'] == true) {
       final DateTime? day = updated.scheduledOn;
       if (day != null) {
-        _tasks = _tasks
+        List<TaskData> cleared(List<TaskData> list) => list
             .map((TaskData task) {
               if (task.id == updated.id) return updated;
               if (task.isHighlighted && task.isScheduledOn(day)) {
@@ -221,6 +280,11 @@ class TaskStore extends ChangeNotifier {
               return task;
             })
             .toList(growable: false);
+        _tasks = cleared(_tasks);
+        for (final MapEntry<String, List<TaskData>> entry
+            in _projectTasks.entries) {
+          _projectTasks[entry.key] = cleared(entry.value);
+        }
       } else {
         _replaceTask(updated);
       }
@@ -250,6 +314,12 @@ class TaskStore extends ChangeNotifier {
     _tasks = _tasks
         .where((TaskData task) => task.id != taskId)
         .toList(growable: false);
+    for (final MapEntry<String, List<TaskData>> entry
+        in _projectTasks.entries) {
+      _projectTasks[entry.key] = entry.value
+          .where((TaskData task) => task.id != taskId)
+          .toList(growable: false);
+    }
     notifyListeners();
     if (removed?.seriesId != null || scope == 'future') {
       await _reloadTasksQuietly();
@@ -344,9 +414,22 @@ class TaskStore extends ChangeNotifier {
       final List<TaskData> tasks = await _api.listTasks();
       if (_disposed) return;
       _tasks = tasks;
+      final List<String> projectIds = List<String>.of(_projectTasks.keys);
+      for (final String projectId in projectIds) {
+        await loadProjectTasks(projectId, force: true);
+      }
       notifyListeners();
     } on ApiException {
       // 写入已成功；下一次加载会补齐新生成的 occurrence。
+    }
+  }
+
+  /// 接受邀请、切换账号等需要重新对齐全部项目与任务的场景。
+  Future<void> refreshAll() async {
+    _projectTasks.clear();
+    await load(force: true);
+    for (final ProjectData project in _projects) {
+      await loadProjectTasks(project.id, force: true);
     }
   }
 
@@ -354,6 +437,12 @@ class TaskStore extends ChangeNotifier {
     _tasks = _tasks
         .map((TaskData task) => task.id == updated.id ? updated : task)
         .toList(growable: false);
+    for (final MapEntry<String, List<TaskData>> entry
+        in _projectTasks.entries) {
+      _projectTasks[entry.key] = entry.value
+          .map((TaskData task) => task.id == updated.id ? updated : task)
+          .toList(growable: false);
+    }
   }
 
   void _reloadProjectsQuietly() {

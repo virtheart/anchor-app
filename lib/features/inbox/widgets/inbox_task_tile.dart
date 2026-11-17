@@ -83,7 +83,7 @@ class InboxTaskTile extends StatelessWidget {
     task.projectId,
     task.sourceKey,
     task.subtaskProgress,
-    task.assigneeKey,
+    task.assigneeKey ?? task.assigneeName,
   ].where((Object? v) => v != null).length;
 }
 
@@ -259,11 +259,14 @@ class _Meta extends StatelessWidget {
           const SizedBox(width: 4),
           Text(task.subtaskProgress!, style: style),
         ],
-        if (task.assigneeKey != null) ...<Widget>[
+        if (task.assigneeKey != null || task.assigneeName != null) ...<Widget>[
           const SizedBox(width: 8),
           Icon(Icons.person_outline, size: 14, color: colors.textTertiary),
           const SizedBox(width: 4),
-          Text(strings.memberName(task.assigneeKey!), style: style),
+          Text(
+            task.assigneeName ?? strings.memberName(task.assigneeKey!),
+            style: style,
+          ),
         ],
       ],
     );

@@ -1,7 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/auth_api.dart';
+import 'package:anchor_app/core/sharing_api.dart';
+import 'package:anchor_app/core/sharing_scope.dart';
+import 'package:anchor_app/core/sharing_store.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/features/sharing/invite_page.dart';
 import 'package:anchor_app/features/sharing/sharing_data.dart';
@@ -12,8 +18,9 @@ import 'package:anchor_app/widgets/anchor_controls.dart';
 
 /// J01 Members：项目成员列表（node 2029:6473）。
 ///
-/// 成员卡（Owner / Editor 角色）、Pending 邀请、链接权限三块；顶部
-/// 「Invite people」进 J02，返回后把新的邀请落成 Pending 行。
+/// 成员卡（Owner / Editor 角色）与 Pending 邀请。接上 SharingScope 后读真实
+/// 成员与待接受邀请；没有 Scope（设计稿预览 / 组件测试）时回退到示例团队。
+/// 只有 Owner 能改角色、邀请与重发；Editor / Viewer 看到只读名单。
 class MembersPage extends StatefulWidget {
   const MembersPage({super.key, required this.store, required this.projectId});
 
@@ -21,7 +28,6 @@ class MembersPage extends StatefulWidget {
   final String projectId;
 
   static const Key inviteKey = Key('sharing_invite_people');
-  static const Key inviteLinkKey = Key('sharing_invite_link');
 
   static Future<void> show(
     BuildContext context, {
@@ -39,22 +45,40 @@ class MembersPage extends StatefulWidget {
 }
 
 class _MembersPageState extends State<MembersPage> {
-  late List<SharingMember> _members;
-  final List<SharingMember> _pending = <SharingMember>[sharingPendingSam];
-  bool _linkCanEdit = false;
+  SharingStore? _sharing;
+  bool _requested = false;
+  final List<SharingMember> _demoPending = <SharingMember>[sharingPendingSam];
 
   @override
-  void initState() {
-    super.initState();
-    final InboxProject? project = widget.store.projectById(widget.projectId);
-    _members = membersForProject(project?.members ?? 1);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sharing = SharingScope.maybeOf(context);
+    if (_requested) return;
+    _requested = true;
+    final SharingStore? sharing = _sharing;
+    if (sharing == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(sharing.loadProject(widget.projectId));
+    });
   }
 
-  Future<void> _changeRole(AppStrings s, int index) async {
+  void _toast(String message) => ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(message),
+      duration: const Duration(seconds: 2),
+      behavior: SnackBarBehavior.floating,
+    ),
+  );
+
+  Future<void> _changeRole(
+    AppStrings s,
+    MemberRole current,
+    Future<void> Function(MemberRole role) save,
+  ) async {
     final MemberRole? role = await SharingOptionSheet.show<MemberRole>(
       context,
       title: s.sharingRoleTitle,
-      value: _members[index].role,
+      value: current,
       options: <SharingOption<MemberRole>>[
         SharingOption<MemberRole>(
           value: MemberRole.editor,
@@ -66,28 +90,12 @@ class _MembersPageState extends State<MembersPage> {
         ),
       ],
     );
-    if (role == null || !mounted) return;
-    setState(() => _members[index] = _members[index].copyWith(role: role));
-  }
-
-  Future<void> _changeLinkAccess(AppStrings s) async {
-    final MemberRole? role = await SharingOptionSheet.show<MemberRole>(
-      context,
-      title: s.sharingLinkAccessTitle,
-      value: _linkCanEdit ? MemberRole.editor : MemberRole.viewer,
-      options: <SharingOption<MemberRole>>[
-        SharingOption<MemberRole>(
-          value: MemberRole.viewer,
-          label: s.sharingLinkCanView,
-        ),
-        SharingOption<MemberRole>(
-          value: MemberRole.editor,
-          label: s.sharingLinkCanEdit,
-        ),
-      ],
-    );
-    if (role == null || !mounted) return;
-    setState(() => _linkCanEdit = role == MemberRole.editor);
+    if (role == null || role == current || !mounted) return;
+    try {
+      await save(role);
+    } on ApiException catch (error) {
+      if (mounted) _toast(error.detail ?? s.sharingActionFailed);
+    }
   }
 
   Future<void> _openInvite(AppStrings s, String projectName) async {
@@ -97,100 +105,230 @@ class _MembersPageState extends State<MembersPage> {
       projectId: widget.projectId,
     );
     if (results == null || results.isEmpty || !mounted) return;
-    setState(() {
-      _pending.addAll(results.map((InviteResult r) => r.toPending()));
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(s.sharingInviteSent(results.length)),
-        duration: const Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    final SharingStore? sharing = _sharing;
+    if (sharing != null) {
+      await sharing.loadProject(widget.projectId, force: true);
+    } else {
+      setState(() {
+        _demoPending.addAll(
+          results.map((InviteResult result) => result.toPending()),
+        );
+      });
+    }
+    if (!mounted) return;
+    _toast(s.sharingInviteSent(results.length));
   }
 
-  void _resend(AppStrings s) => ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text(s.sharingInviteResent),
-      duration: const Duration(seconds: 2),
-      behavior: SnackBarBehavior.floating,
-    ),
-  );
+  Future<void> _resend(
+    AppStrings s,
+    SharingStore sharing,
+    ProjectInvitationData invitation,
+  ) async {
+    try {
+      await sharing.resend(widget.projectId, invitation.id);
+      if (mounted) _toast(s.sharingInviteResent);
+    } on ApiException catch (error) {
+      if (mounted) _toast(error.detail ?? s.sharingActionFailed);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
     final AppSemanticColors c = AppSemanticColors.of(context);
-    final InboxProject? project = widget.store.projectById(widget.projectId);
-    if (project == null) return ColoredBox(color: c.bgCanvas);
-
-    final String projectName = s.inboxProjectName(project.name);
     final double top = MediaQuery.viewPaddingOf(context).top;
 
-    return Scaffold(
-      backgroundColor: c.bgCanvas,
-      body: Column(
+    return AnimatedBuilder(
+      animation: Listenable.merge(<Listenable?>[widget.store, _sharing]),
+      builder: (BuildContext context, Widget? _) {
+        final InboxProject? project = widget.store.projectById(
+          widget.projectId,
+        );
+        if (project == null) return ColoredBox(color: c.bgCanvas);
+        final ProjectMembership? membership = _sharing?.membershipFor(
+          widget.projectId,
+        );
+        final bool owner =
+            membership == null || membership.myRole == MemberRole.owner;
+        final String projectName = s.inboxProjectName(project.name);
+
+        return Scaffold(
+          backgroundColor: c.bgCanvas,
+          body: Column(
+            children: <Widget>[
+              Padding(
+                padding: EdgeInsets.fromLTRB(20, top > 0 ? top : 62, 20, 0),
+                child: AnchorPageTopBar(
+                  title: s.sharingMembersTitle(projectName),
+                  trailing: const <Widget>[SizedBox(width: 40)],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                  children: <Widget>[
+                    if (owner) ...<Widget>[
+                      AnchorActionButton(
+                        key: MembersPage.inviteKey,
+                        label: s.sharingInvitePeople,
+                        icon: Icons.person_add_alt_1_outlined,
+                        onTap: () => _openInvite(s, projectName),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    _membersCard(c, s, project, membership),
+                    if (owner) ...<Widget>[
+                      const SizedBox(height: 16),
+                      Text(
+                        s.sharingPending,
+                        style: AppTextStyles.labelSmall.copyWith(
+                          color: c.textTertiary,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      if (membership == null)
+                        for (final (int i, SharingMember member)
+                            in _demoPending.indexed) ...<Widget>[
+                          if (i > 0) const SizedBox(height: 10),
+                          _demoPendingCard(c, s, member),
+                        ]
+                      else if (_sharing != null)
+                        for (final (int i, ProjectInvitationData invitation)
+                            in _sharing!
+                                .invitationsFor(widget.projectId)
+                                .indexed) ...<Widget>[
+                          if (i > 0) const SizedBox(height: 10),
+                          _pendingCard(c, s, invitation),
+                        ],
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _membersCard(
+    AppSemanticColors c,
+    AppStrings s,
+    InboxProject project,
+    ProjectMembership? membership,
+  ) {
+    final List<Widget> rows = <Widget>[
+      if (membership != null)
+        for (final (int i, SharingMemberData member)
+            in membership.members.indexed)
+          _remoteMemberRow(c, s, member, membership, i)
+      else
+        for (final (int i, SharingMember member) in membersForProject(
+          project.members,
+        ).indexed)
+          _demoMemberRow(c, s, member, i),
+    ];
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      decoration: BoxDecoration(
+        color: c.bgSurface,
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        border: Border.all(color: c.borderSubtle),
+      ),
+      child: Column(
         children: <Widget>[
-          Padding(
-            padding: EdgeInsets.fromLTRB(20, top > 0 ? top : 62, 20, 0),
-            child: AnchorPageTopBar(
-              title: s.sharingMembersTitle(projectName),
-              trailing: const <Widget>[SizedBox(width: 40)],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-              children: <Widget>[
-                AnchorActionButton(
-                  key: MembersPage.inviteKey,
-                  label: s.sharingInvitePeople,
-                  icon: Icons.person_add_alt_1_outlined,
-                  onTap: () => _openInvite(s, projectName),
-                ),
-                const SizedBox(height: 16),
-                _membersCard(c, s),
-                const SizedBox(height: 16),
-                Text(
-                  s.sharingPending,
-                  style: AppTextStyles.labelSmall.copyWith(
-                    color: c.textTertiary,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                for (int i = 0; i < _pending.length; i++) ...<Widget>[
-                  if (i > 0) const SizedBox(height: 10),
-                  _pendingCard(c, s, _pending[i]),
-                ],
-                const SizedBox(height: 16),
-                _linkCard(c, s),
-              ],
-            ),
-          ),
+          for (int i = 0; i < rows.length; i++) ...<Widget>[
+            if (i > 0) Divider(height: 1, thickness: 1, color: c.borderSubtle),
+            rows[i],
+          ],
         ],
       ),
     );
   }
 
-  Widget _membersCard(AppSemanticColors c, AppStrings s) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-    decoration: BoxDecoration(
-      color: c.bgSurface,
-      borderRadius: BorderRadius.circular(AppRadius.xl),
-      border: Border.all(color: c.borderSubtle),
-    ),
-    child: Column(
-      children: <Widget>[
-        for (int i = 0; i < _members.length; i++) ...<Widget>[
-          if (i > 0) Divider(height: 1, thickness: 1, color: c.borderSubtle),
-          _memberRow(c, s, _members[i], i),
-        ],
-      ],
-    ),
-  );
+  Widget _remoteMemberRow(
+    AppSemanticColors c,
+    AppStrings s,
+    SharingMemberData member,
+    ProjectMembership membership,
+    int index,
+  ) {
+    final bool owner = member.role == MemberRole.owner;
+    final bool canChange = membership.myRole == MemberRole.owner && !owner;
+    final DateTime? joinedAt = member.joinedAt;
+    final String subtitle = joinedAt == null
+        ? s.sharingRoleLabel(member.role.name)
+        : s.sharingJoined(
+            MaterialLocalizations.of(context).formatMediumDate(joinedAt),
+          );
 
-  Widget _memberRow(
+    return SizedBox(
+      key: Key('sharing_member_${member.userId}'),
+      height: 64,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          children: <Widget>[
+            MemberAvatar(
+              name: member.displayName,
+              avatarKey: member.userId,
+              size: 40,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    member.isMe
+                        ? s.sharingYou(member.displayName)
+                        : member.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.bodyMediumMedium.copyWith(
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.bodySmallRegular.copyWith(
+                      color: c.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            if (canChange)
+              SharingRolePill(
+                label: s.sharingRoleLabel(member.role.name),
+                onTap: () => _changeRole(
+                  s,
+                  member.role,
+                  (MemberRole role) => _sharing!.updateRole(
+                    widget.projectId,
+                    member.userId,
+                    role,
+                  ),
+                ),
+              )
+            else
+              Text(
+                s.sharingRoleLabel(member.role.name),
+                style: AppTextStyles.labelSmall.copyWith(color: c.textTertiary),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _demoMemberRow(
     AppSemanticColors c,
     AppStrings s,
     SharingMember member,
@@ -239,8 +377,14 @@ class _MembersPageState extends State<MembersPage> {
               )
             else
               SharingRolePill(
-                label: s.sharingRoleLabel(member.role.name),
-                onTap: () => _changeRole(s, index),
+                label: s.sharingRoleLabel(_demoRole(member)),
+                onTap: () => _changeRole(
+                  s,
+                  _demoRoles[member.key] ?? member.role,
+                  (MemberRole role) async => setState(() {
+                    _demoRoles[member.key] = role;
+                  }),
+                ),
               ),
           ],
         ),
@@ -248,7 +392,12 @@ class _MembersPageState extends State<MembersPage> {
     );
   }
 
-  Widget _pendingCard(
+  final Map<String, MemberRole> _demoRoles = <String, MemberRole>{};
+
+  String _demoRole(SharingMember member) =>
+      (_demoRoles[member.key] ?? member.role).name;
+
+  Widget _demoPendingCard(
     AppSemanticColors c,
     AppStrings s,
     SharingMember member,
@@ -290,7 +439,7 @@ class _MembersPageState extends State<MembersPage> {
               Text(
                 s.sharingPendingMeta(
                   member.pendingDays,
-                  s.sharingRoleLabel(member.role.name),
+                  s.sharingRoleLabel(_demoRole(member)),
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -303,7 +452,7 @@ class _MembersPageState extends State<MembersPage> {
         ),
         const SizedBox(width: 8),
         GestureDetector(
-          onTap: () => _resend(s),
+          onTap: () => _toast(s.sharingInviteResent),
           behavior: HitTestBehavior.opaque,
           child: Text(
             s.sharingResend,
@@ -314,13 +463,19 @@ class _MembersPageState extends State<MembersPage> {
     ),
   );
 
-  Widget _linkCard(AppSemanticColors c, AppStrings s) => GestureDetector(
-    key: MembersPage.inviteLinkKey,
-    onTap: () => _changeLinkAccess(s),
-    behavior: HitTestBehavior.opaque,
-    child: Container(
-      height: 70,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+  Widget _pendingCard(
+    AppSemanticColors c,
+    AppStrings s,
+    ProjectInvitationData invitation,
+  ) {
+    final DateTime? createdAt = invitation.createdAt;
+    final int days = createdAt == null
+        ? 0
+        : DateTime.now().difference(createdAt).inDays;
+    return Container(
+      key: Key('sharing_pending_${invitation.id}'),
+      height: 72,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: c.bgSurface,
         borderRadius: BorderRadius.circular(AppRadius.xl),
@@ -329,15 +484,14 @@ class _MembersPageState extends State<MembersPage> {
       child: Row(
         children: <Widget>[
           Container(
-            width: 36,
-            height: 36,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
-              color: c.bgSurface,
-              borderRadius: BorderRadius.circular(11),
+              shape: BoxShape.circle,
               border: Border.all(color: c.borderDefault),
             ),
             alignment: Alignment.center,
-            child: Icon(Icons.link, size: 20, color: c.textPrimary),
+            child: Icon(Icons.mail_outline, size: 18, color: c.textTertiary),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -346,7 +500,7 @@ class _MembersPageState extends State<MembersPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  s.sharingAnyoneLink,
+                  invitation.email,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.bodyMediumMedium.copyWith(
@@ -355,10 +509,13 @@ class _MembersPageState extends State<MembersPage> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  _linkCanEdit ? s.sharingLinkCanEdit : s.sharingLinkCanView,
+                  s.sharingPendingMeta(
+                    days,
+                    s.sharingRoleLabel(invitation.role.name),
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.bodyMediumRegular.copyWith(
+                  style: AppTextStyles.bodySmallRegular.copyWith(
                     color: c.textSecondary,
                   ),
                 ),
@@ -366,9 +523,18 @@ class _MembersPageState extends State<MembersPage> {
             ),
           ),
           const SizedBox(width: 8),
-          Icon(Icons.chevron_right_rounded, size: 20, color: c.textTertiary),
+          GestureDetector(
+            onTap: () => _resend(s, _sharing!, invitation),
+            behavior: HitTestBehavior.opaque,
+            child: Text(
+              s.sharingResend,
+              style: AppTextStyles.bodySmallMedium.copyWith(
+                color: c.textPrimary,
+              ),
+            ),
+          ),
         ],
       ),
-    ),
-  );
+    );
+  }
 }

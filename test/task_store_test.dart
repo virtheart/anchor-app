@@ -97,6 +97,10 @@ class _FakeTaskApi implements TaskApi {
   }
 
   @override
+  Future<List<TaskData>> listProjectTasks(String projectId) async =>
+      List<TaskData>.of(tasks.where((TaskData t) => t.projectId == projectId));
+
+  @override
   Future<ProjectData> createProject({
     required String name,
     String icon = 'hash',
