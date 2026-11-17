@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import 'package:anchor_app/core/alarm_ringtone.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/local_notifications.dart';
@@ -69,16 +70,19 @@ class ReminderAlarmPage extends StatefulWidget {
     super.key,
     required this.reminder,
     required this.notifications,
+    this.soundUri = '',
   });
 
   final ReminderAlarm reminder;
   final LocalNotificationService notifications;
+  final String soundUri;
 
   @override
   State<ReminderAlarmPage> createState() => _ReminderAlarmPageState();
 }
 
-class _ReminderAlarmPageState extends State<ReminderAlarmPage> {
+class _ReminderAlarmPageState extends State<ReminderAlarmPage>
+    with WidgetsBindingObserver {
   static const Color _background = Color(0xFF0A0B0D);
 
   bool _busy = false;
@@ -87,9 +91,38 @@ class _ReminderAlarmPageState extends State<ReminderAlarmPage> {
   /// 不能再 dismiss 一遍，否则稍后提醒刚排好就会被撤掉。
   bool _closed = false;
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(AlarmRingtone.start(soundUri: widget.soundUri));
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(AlarmRingtone.stop());
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        unawaited(AlarmRingtone.stop());
+      case AppLifecycleState.resumed:
+        if (!_closed) unawaited(AlarmRingtone.start(soundUri: widget.soundUri));
+      case AppLifecycleState.inactive:
+        break;
+    }
+  }
+
   Future<void> _close({bool completed = false, bool snoozed = false}) async {
     if (_busy) return;
     setState(() => _busy = true);
+    unawaited(AlarmRingtone.stop());
     // 稍后提醒已经排进系统，这里只撤掉当前这条通知；用 dismiss 会连同
     // 10 分钟后的排期一起取消。
     final LocalReminder reminder = widget.reminder.toLocalReminder();

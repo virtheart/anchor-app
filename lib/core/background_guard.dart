@@ -7,6 +7,7 @@ class BackgroundStatus {
     required this.manufacturer,
     required this.batteryOptimized,
     required this.autostartKnown,
+    this.autostartAllowed,
   });
 
   /// 厂商品牌（如 Xiaomi、HUAWEI），用于文案与跳转前提示。
@@ -18,6 +19,9 @@ class BackgroundStatus {
   /// 当前 ROM 是否有已知的「自启动管理」页面。
   final bool autostartKnown;
 
+  /// 自启动开关的真实状态；只有 MIUI / HyperOS 能读取，其余 ROM 为 null。
+  final bool? autostartAllowed;
+
   static BackgroundStatus? fromMap(Object? raw) {
     if (raw is! Map) return null;
     final Object? manufacturer = raw['manufacturer'];
@@ -28,10 +32,12 @@ class BackgroundStatus {
         autostartKnown is! bool) {
       return null;
     }
+    final Object? autostartAllowed = raw['autostartAllowed'];
     return BackgroundStatus(
       manufacturer: manufacturer,
       batteryOptimized: batteryOptimized,
       autostartKnown: autostartKnown,
+      autostartAllowed: autostartAllowed is bool ? autostartAllowed : null,
     );
   }
 }

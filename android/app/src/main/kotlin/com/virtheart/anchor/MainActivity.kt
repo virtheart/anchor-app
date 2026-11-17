@@ -2,13 +2,17 @@ package com.virtheart.anchor
 
 import android.app.Activity
 import android.app.AlarmManager
+import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.os.Process
 import android.provider.OpenableColumns
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
@@ -45,6 +49,14 @@ class MainActivity : FlutterActivity() {
                     "openExactAlarmSettings" -> result.success(
                         openExactAlarmSettings()
                     )
+                    "startAlarmSound" -> {
+                        startAlarmSound(call.argument<String>("resource"))
+                        result.success(true)
+                    }
+                    "stopAlarmSound" -> {
+                        stopAlarmSound()
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -61,8 +73,36 @@ class MainActivity : FlutterActivity() {
             "brand" to Build.BRAND,
             "batteryOptimized" to isBatteryOptimized(),
             "autostartKnown" to oemAutostartIntents().isNotEmpty(),
+            "autostartAllowed" to miuiAutostartAllowed(),
             "sdkInt" to Build.VERSION.SDK_INT,
         )
+    }
+
+    /// MIUI / HyperOS 把「自启动」存在 AppOps 10008 里；其他 ROM 没有
+    /// 可读状态，返回 null 让 Dart 侧退回「用户是否打开过引导」的判断。
+    private fun miuiAutostartAllowed(): Boolean? {
+        val key = "${Build.MANUFACTURER} ${Build.BRAND}".lowercase(Locale.ROOT)
+        val isMiui =
+            key.contains("xiaomi") || key.contains("redmi") || key.contains("poco")
+        if (!isMiui) return null
+        return try {
+            val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+            val method = AppOpsManager::class.java.getMethod(
+                "checkOpNoThrow",
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                String::class.java
+            )
+            val mode = method.invoke(
+                appOps,
+                MIUI_AUTO_START_OP,
+                Process.myUid(),
+                packageName
+            ) as Int
+            mode == AppOpsManager.MODE_ALLOWED
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun isBatteryOptimized(): Boolean {
@@ -134,6 +174,53 @@ class MainActivity : FlutterActivity() {
             Uri.parse("package:$packageName")
         )
         return startFirstActivity(listOf(direct, appDetailsIntent()))
+    }
+
+    // ── 全屏提醒铃声 ─────────────────────────────────────────────────────────
+    //
+    // 全屏提醒亮屏后由提醒页主动循环播放内置铃声，走 STREAM_ALARM。
+    // 通知通道的声音在部分 ROM 的锁屏 / 全屏场景会被静音，页面内播放
+    // 才能保证用户一定听得到，效果接近来电铃声。
+
+    private var alarmPlayer: MediaPlayer? = null
+
+    private fun startAlarmSound(resource: String?) {
+        stopAlarmSound()
+        if (resource.isNullOrEmpty()) return
+        val resId = resources.getIdentifier(resource, "raw", packageName)
+        if (resId == 0) return
+        val player = MediaPlayer()
+        try {
+            player.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+            player.setDataSource(this, Uri.parse("android.resource://$packageName/$resId"))
+            player.isLooping = true
+            player.prepare()
+            player.start()
+            alarmPlayer = player
+        } catch (_: Exception) {
+            player.release()
+        }
+    }
+
+    private fun stopAlarmSound() {
+        val player = alarmPlayer ?: return
+        alarmPlayer = null
+        try {
+            if (player.isPlaying) player.stop()
+        } catch (_: Exception) {
+            // 播放器已释放或未进入播放态，忽略。
+        }
+        player.release()
+    }
+
+    override fun onDestroy() {
+        stopAlarmSound()
+        super.onDestroy()
     }
 
     /// 按厂商返回自启动管理页；未识别的 ROM 返回空列表，由调用方退到应用详情。
@@ -302,5 +389,8 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val PICK_FILE_REQUEST = 0xA11
         private const val MAX_FILE_BYTES = 20L * 1024 * 1024
+
+        /// MIUI / HyperOS 的「自启动」AppOps（AOSP 没有这个 op 编号）。
+        private const val MIUI_AUTO_START_OP = 10008
     }
 }

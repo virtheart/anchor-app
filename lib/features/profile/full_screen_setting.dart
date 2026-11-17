@@ -66,7 +66,9 @@ class _FullScreenReminderSettingState extends State<FullScreenReminderSetting>
       key: const Key('settings_full_screen_row'),
       icon: Icons.fullscreen_rounded,
       title: s.settingsFullScreenRow,
-      subtitle: denied ? s.settingsFullScreenDeniedSub : s.settingsFullScreenOnSub,
+      subtitle: denied
+          ? s.settingsFullScreenDeniedSub
+          : s.settingsFullScreenOnSub,
       height: 62,
       showChevron: true,
       onTap: () => showFullScreenGuideSheet(context, guard: widget.guard),
@@ -102,6 +104,7 @@ class _FullScreenGuideSheetState extends State<_FullScreenGuideSheet>
     with WidgetsBindingObserver {
   bool? _allowed;
   bool? _exactAllowed;
+  bool? _batteryOptimized;
   bool _miui = false;
   bool _busy = false;
 
@@ -131,9 +134,10 @@ class _FullScreenGuideSheetState extends State<_FullScreenGuideSheet>
     setState(() {
       _allowed = allowed;
       _exactAllowed = exact;
-      final String manufacturer =
-          (status?.manufacturer ?? '').toLowerCase();
-      _miui = manufacturer.contains('xiaomi') ||
+      _batteryOptimized = status?.batteryOptimized;
+      final String manufacturer = (status?.manufacturer ?? '').toLowerCase();
+      _miui =
+          manufacturer.contains('xiaomi') ||
           manufacturer.contains('redmi') ||
           manufacturer.contains('poco');
     });
@@ -152,7 +156,9 @@ class _FullScreenGuideSheetState extends State<_FullScreenGuideSheet>
           behavior: SnackBarBehavior.floating,
         ),
       );
+      return;
     }
+    unawaited(_refresh());
   }
 
   Widget _permissionRow(
@@ -272,6 +278,23 @@ class _FullScreenGuideSheetState extends State<_FullScreenGuideSheet>
                 open: widget.guard.openExactAlarmSettings,
               ),
             ],
+            if (_batteryOptimized != null) ...<Widget>[
+              const SizedBox(height: 10),
+              _permissionRow(
+                context,
+                key: const Key('battery_policy_guide_allow'),
+                icon: Icons.battery_saver_outlined,
+                title: s.backgroundGuideBattery,
+                subtitle: _batteryOptimized!
+                    ? s.backgroundGuideBatteryOff
+                    : s.backgroundGuideBatteryOn,
+                allowed: !_batteryOptimized!,
+                // MIUI 的「省电策略」在应用信息页里，AOSP 的电池优化列表没有这一项。
+                open: _miui
+                    ? widget.guard.openAppSettings
+                    : widget.guard.openBatterySettings,
+              ),
+            ],
             if (_miui) ...<Widget>[
               const SizedBox(height: 10),
               _permissionRow(
@@ -280,7 +303,7 @@ class _FullScreenGuideSheetState extends State<_FullScreenGuideSheet>
                 icon: Icons.battery_alert_rounded,
                 title: s.miuiBackgroundGuideRow,
                 subtitle: s.miuiBackgroundGuideSub,
-                // 省电策略与锁屏权限无法通过系统接口读取，这里只做跳转说明。
+                // 锁屏显示 / 后台弹出界面没有可读状态，只提供跳转。
                 allowed: false,
                 open: widget.guard.openAppSettings,
               ),

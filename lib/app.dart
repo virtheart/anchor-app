@@ -285,6 +285,7 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
             builder: (BuildContext context) => ReminderAlarmPage(
               reminder: alarm,
               notifications: _localNotifications,
+              soundUri: widget.settings.reminderSoundUri,
             ),
           ),
         );

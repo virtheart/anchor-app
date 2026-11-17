@@ -66,17 +66,18 @@ class _BackgroundGuideCardState extends State<BackgroundGuideCard>
   bool _needsAttention(AppSettings settings) {
     final BackgroundStatus? status = _status;
     if (status == null) return false;
-    final String manufacturer = status.manufacturer.toLowerCase();
-    final bool miui =
-        manufacturer.contains('xiaomi') ||
-        manufacturer.contains('redmi') ||
-        manufacturer.contains('poco');
+    final bool? autostartAllowed = status.autostartAllowed;
+    // MIUI 能读真实开关；读不到的 ROM 才退回「用户是否打开过引导」。
+    final bool autostartBlocked = autostartAllowed == null
+        ? (status.autostartKnown && !settings.autostartGuideOpened)
+        : !autostartAllowed;
+    // 小米「锁屏显示 / 后台弹出」等额外项没有可读状态，只在面板里提示，
+    // 不作为入口常驻条件，否则权限都开好后入口仍然消不掉。
     return _notificationsAllowed == false ||
         status.batteryOptimized ||
-        (status.autostartKnown && !settings.autostartGuideOpened) ||
+        autostartBlocked ||
         _fullScreenAllowed == false ||
-        _exactAllowed == false ||
-        (miui && !settings.miuiGuideOpened);
+        _exactAllowed == false;
   }
 
   @override
@@ -103,9 +104,7 @@ class _BackgroundGuideCardState extends State<BackgroundGuideCard>
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppRadius.lg),
-              border: Border.all(
-                color: c.accentOrange.withValues(alpha: 0.5),
-              ),
+              border: Border.all(color: c.accentOrange.withValues(alpha: 0.5)),
             ),
             child: Row(
               children: <Widget>[
@@ -144,11 +143,7 @@ class _BackgroundGuideCardState extends State<BackgroundGuideCard>
                     ],
                   ),
                 ),
-                Icon(
-                  Icons.chevron_right,
-                  size: 20,
-                  color: c.accentOrange,
-                ),
+                Icon(Icons.chevron_right, size: 20, color: c.accentOrange),
               ],
             ),
           ),
@@ -244,6 +239,8 @@ class _BackgroundGuideSheetState extends State<_BackgroundGuideSheet>
       return;
     }
     onOpened?.call();
+    // 从系统页面返回后重新读一次真实状态，避免仍显示旧值。
+    unawaited(_refresh());
   }
 
   Future<void> _requestNotifications() async {
@@ -271,6 +268,9 @@ class _BackgroundGuideSheetState extends State<_BackgroundGuideSheet>
     final BackgroundStatus? status = _status;
     final bool batteryAllowed = status?.batteryOptimized == false;
     final bool autostartKnown = status?.autostartKnown ?? false;
+    final bool? autostartAllowed = status?.autostartAllowed;
+    final bool autostartDone =
+        autostartAllowed ?? (autostartKnown && settings.autostartGuideOpened);
     final String manufacturer = (status?.manufacturer ?? '').toLowerCase();
     final bool miui =
         manufacturer.contains('xiaomi') ||
@@ -322,10 +322,13 @@ class _BackgroundGuideSheetState extends State<_BackgroundGuideSheet>
               key: const Key('background_guide_sheet_autostart'),
               icon: Icons.power_settings_new,
               title: s.backgroundGuideAutostart,
-              subtitle: autostartKnown
+              subtitle: autostartDone
+                  ? s.backgroundGuideAutostartOn
+                  : autostartKnown
                   ? s.backgroundGuideAutostartSub
                   : s.backgroundGuideAutostartFallbackSub,
-              onTap: _busy
+              done: autostartDone,
+              onTap: _busy || autostartDone
                   ? null
                   : () => _open(
                       backgroundGuard.openAutostartSettings,
@@ -343,7 +346,12 @@ class _BackgroundGuideSheetState extends State<_BackgroundGuideSheet>
               done: batteryAllowed,
               onTap: _busy || batteryAllowed
                   ? null
-                  : () => _open(backgroundGuard.openBatterySettings),
+                  // MIUI 的「省电策略」在应用信息页，AOSP 的电池优化列表里没有。
+                  : () => _open(
+                      miui
+                          ? backgroundGuard.openAppSettings
+                          : backgroundGuard.openBatterySettings,
+                    ),
             ),
             if (_fullScreenAllowed == false) ...<Widget>[
               const SizedBox(height: 8),
@@ -354,9 +362,7 @@ class _BackgroundGuideSheetState extends State<_BackgroundGuideSheet>
                 subtitle: s.settingsFullScreenAllowSub,
                 onTap: _busy
                     ? null
-                    : () => _open(
-                        backgroundGuard.openFullScreenIntentSettings,
-                      ),
+                    : () => _open(backgroundGuard.openFullScreenIntentSettings),
               ),
             ],
             if (_exactAllowed == false) ...<Widget>[

@@ -48,15 +48,17 @@ void main() {
     bool? fullScreenAllowed = false,
     bool? exactAllowed = false,
     String manufacturer = 'Xiaomi',
+    bool? autostartAllowed = false,
   }) {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_channel, (MethodCall call) async {
           switch (call.method) {
             case 'status':
-              return <String, Object>{
+              return <String, Object?>{
                 'manufacturer': manufacturer,
                 'batteryOptimized': batteryOptimized,
                 'autostartKnown': true,
+                'autostartAllowed': autostartAllowed,
                 'sdkInt': 34,
               };
             case 'fullScreenStatus':
@@ -105,9 +107,7 @@ void main() {
     expect(find.text('点按开启，到点才能全屏提醒你'), findsOneWidget);
   });
 
-  _guideTest('点击入口直接弹出底部面板，不再有折叠状态', (
-    WidgetTester tester,
-  ) async {
+  _guideTest('点击入口直接弹出底部面板，不再有折叠状态', (WidgetTester tester) async {
     await tester.pumpWidget(_app(settings));
     await tester.pumpAndSettle();
 
@@ -115,18 +115,28 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('后台提醒设置'), findsOneWidget);
-    expect(find.byKey(const Key('background_guide_sheet_autostart')), findsOneWidget);
-    expect(find.byKey(const Key('background_guide_sheet_full_screen')), findsOneWidget);
-    expect(find.byKey(const Key('background_guide_sheet_exact_alarm')), findsOneWidget);
-    expect(find.byKey(const Key('background_guide_sheet_miui')), findsOneWidget);
+    expect(
+      find.byKey(const Key('background_guide_sheet_autostart')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('background_guide_sheet_full_screen')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('background_guide_sheet_exact_alarm')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('background_guide_sheet_miui')),
+      findsOneWidget,
+    );
 
     // 只是打开面板，不跳系统页面。
     expect(opened, isEmpty);
   });
 
-  _guideTest('面板里点按才跳转，处理过的项不再提示', (
-    WidgetTester tester,
-  ) async {
+  _guideTest('面板里点按才跳转，处理过的项不再提示', (WidgetTester tester) async {
     await tester.pumpWidget(_app(settings));
     await tester.pumpAndSettle();
 
@@ -145,13 +155,17 @@ void main() {
 
     await tester.tap(find.byKey(const Key('background_guide_sheet_battery')));
     await tester.pumpAndSettle();
-    expect(opened.last, 'openBatterySettings');
+    expect(opened.last, 'openAppSettings');
 
-    await tester.tap(find.byKey(const Key('background_guide_sheet_full_screen')));
+    await tester.tap(
+      find.byKey(const Key('background_guide_sheet_full_screen')),
+    );
     await tester.pumpAndSettle();
     expect(opened.last, 'openFullScreenIntentSettings');
 
-    await tester.tap(find.byKey(const Key('background_guide_sheet_exact_alarm')));
+    await tester.tap(
+      find.byKey(const Key('background_guide_sheet_exact_alarm')),
+    );
     await tester.pumpAndSettle();
     expect(opened.last, 'openExactAlarmSettings');
   });
@@ -190,12 +204,42 @@ void main() {
     );
   });
 
+  _guideTest('MIUI 读到自启动已允许时不再算未完成', (WidgetTester tester) async {
+    mockChannel(
+      batteryOptimized: false,
+      fullScreenAllowed: true,
+      exactAllowed: true,
+      autostartAllowed: true,
+    );
+
+    await tester.pumpWidget(_app(settings));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('permission_guide_entry')), findsNothing);
+  });
+
+  _guideTest('自启动已允许时面板内该项直接标为完成', (WidgetTester tester) async {
+    mockChannel(autostartAllowed: true);
+
+    await tester.pumpWidget(_app(settings));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('permission_guide_entry')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('已允许自启动'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('background_guide_sheet_autostart')));
+    await tester.pumpAndSettle();
+    expect(opened, isEmpty);
+  });
+
   _guideTest('全部权限就绪后入口消失', (WidgetTester tester) async {
     mockChannel(
       batteryOptimized: false,
       fullScreenAllowed: true,
       exactAllowed: true,
       manufacturer: 'Samsung',
+      autostartAllowed: null,
     );
     settings.markAutostartGuideOpened();
 

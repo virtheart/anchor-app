@@ -904,12 +904,10 @@ class AppStrings {
       ? '未获得日历权限。请在系统设置里允许 Anchor 访问日历后再试。'
       : 'Calendar access wasn’t granted. Allow it in system settings and try again.';
   String get calendarSyncOpenSettings => _zh ? '前往系统设置' : 'Open settings';
-  String get calendarSyncFailed => _zh
-      ? '同步失败，请稍后重试'
-      : 'Sync failed. Try again later.';
-  String get calendarSyncUnsupported => _zh
-      ? '当前设备不支持日历同步'
-      : 'Calendar sync isn’t available on this device';
+  String get calendarSyncFailed =>
+      _zh ? '同步失败，请稍后重试' : 'Sync failed. Try again later.';
+  String get calendarSyncUnsupported =>
+      _zh ? '当前设备不支持日历同步' : 'Calendar sync isn’t available on this device';
   String get calendarSyncTasksCount => _zh ? '个日程已同步' : 'events synced';
   String calendarSyncSummary(int created, int updated, int removed) => _zh
       ? '新增 $created · 更新 $updated · 移除 $removed'
@@ -1182,12 +1180,12 @@ class AppStrings {
       ? '以下设置由手机系统管理，需要你手动确认。'
       : 'These settings are managed by your phone. You confirm each change yourself.';
   String get backgroundGuideAutostart => _zh ? '允许自启动' : 'Allow autostart';
-  String get backgroundGuideAutostartSub => _zh
-      ? '打开系统的自启动管理页面'
-      : 'Open your phone’s autostart manager';
+  String get backgroundGuideAutostartSub =>
+      _zh ? '打开系统的自启动管理页面' : 'Open your phone’s autostart manager';
   String get backgroundGuideAutostartFallbackSub => _zh
       ? '在应用信息 → 电池 / 权限中允许后台活动'
       : 'Allow background activity in App info → Battery / Permissions';
+  String get backgroundGuideAutostartOn => _zh ? '已允许自启动' : 'Autostart allowed';
   String get backgroundGuideBattery =>
       _zh ? '关闭电池优化' : 'Turn off battery optimization';
   String get backgroundGuideBatteryOn => _zh ? '已允许后台运行' : 'Allowed';
@@ -1197,20 +1195,16 @@ class AppStrings {
       ? '无法打开系统设置，请手动到应用信息里修改'
       : 'Could not open system settings. Please change it in App info.';
   String get backgroundGuideDone => _zh ? '完成' : 'Done';
-  String get settingsBackgroundRow =>
-      _zh ? '后台运行设置' : 'Background settings';
+  String get settingsBackgroundRow => _zh ? '后台运行设置' : 'Background settings';
   String get settingsBackgroundRowSub =>
       _zh ? '自启动与电池优化' : 'Autostart and battery optimization';
   String get permissionNotifRow => _zh ? '通知权限' : 'Notification permission';
-  String get permissionNotifSub => _zh
-      ? '允许 Anchor 待办发送提醒'
-      : 'Allow Anchor to send reminders';
-  String get permissionGuideEntryTitle => _zh
-      ? '后台提醒权限未设置'
-      : 'Reminder permissions need attention';
-  String get permissionGuideEntrySub => _zh
-      ? '点按开启，到点才能全屏提醒你'
-      : 'Tap to allow full-screen reminders when due';
+  String get permissionNotifSub =>
+      _zh ? '允许 Anchor 待办发送提醒' : 'Allow Anchor to send reminders';
+  String get permissionGuideEntryTitle =>
+      _zh ? '后台提醒权限未设置' : 'Reminder permissions need attention';
+  String get permissionGuideEntrySub =>
+      _zh ? '点按开启，到点才能全屏提醒你' : 'Tap to allow full-screen reminders when due';
 
   // ── Android 全屏提醒 ───────────────────────────────────────────────────────
   String get settingsFullScreenRow => _zh ? '全屏提醒' : 'Full-screen reminders';
@@ -1221,24 +1215,22 @@ class AppStrings {
       _zh ? '需要在系统设置中允许' : 'Allow it in system settings';
   String get settingsFullScreenAllowRow =>
       _zh ? '允许全屏提醒' : 'Allow full-screen reminders';
-  String get settingsFullScreenAllowSub => _zh
-      ? 'Android 14 及更高版本需要单独授权'
-      : 'Required on Android 14 and later';
+  String get settingsFullScreenAllowSub =>
+      _zh ? 'Android 14 及更高版本需要单独授权' : 'Required on Android 14 and later';
   String get fullScreenGuideTitle => _zh ? '全屏提醒' : 'Full-screen reminders';
   String get fullScreenGuideDesc => _zh
       ? '允许后，任务到点会直接点亮屏幕并全屏展示，方便像接电话一样处理。这个权限由系统设置管理，需要你手动允许，App 不会自动修改。'
       : 'When allowed, a due reminder wakes the screen and opens full screen, so you can act on it like a call. Android manages this permission, so you allow it yourself; the app never changes it.';
   String get fullScreenGuideAllowed => _zh ? '已允许' : 'Allowed';
-  String get exactAlarmGuideRow =>
-      _zh ? '允许准时提醒' : 'Allow precise reminders';
+  String get exactAlarmGuideRow => _zh ? '允许准时提醒' : 'Allow precise reminders';
   String get exactAlarmGuideSub => _zh
       ? '未允许时提醒可能延迟最多一小时'
       : 'Without it reminders can be delayed by up to an hour';
   String get miuiBackgroundGuideRow =>
-      _zh ? '省电策略与锁屏权限' : 'Battery policy and lock-screen access';
+      _zh ? '锁屏显示与后台弹出' : 'Lock screen and background pop-ups';
   String get miuiBackgroundGuideSub => _zh
-      ? '在应用信息里把省电策略设为「无限制」，并允许「锁屏显示」「后台弹出界面」'
-      : 'In App info, set battery saver to Unrestricted and allow lock-screen and background pop-ups';
+      ? '在应用信息里允许「锁屏显示」「后台弹出界面」，全屏提醒才能覆盖锁屏'
+      : 'In App info, allow lock-screen display and background pop-ups so reminders can appear over the lock screen';
   String get reminderAlarmLabel => _zh ? 'Anchor 待办 · 提醒' : 'ANCHOR · REMINDER';
   String get reminderAlarmDue => _zh ? '现在到点了' : 'It’s time';
   String get reminderAlarmDone => _zh ? '完成' : 'Done';
@@ -1786,9 +1778,11 @@ class AppStrings {
   /// H01 最近对话的时间标签：今天 / 昨天 / 周几 / 月日。
   String recentTimeLabel(DateTime at, {DateTime? now}) {
     final DateTime current = (now ?? DateTime.now()).toLocal();
-    final int days = DateTime(current.year, current.month, current.day)
-        .difference(DateTime(at.year, at.month, at.day))
-        .inDays;
+    final int days = DateTime(
+      current.year,
+      current.month,
+      current.day,
+    ).difference(DateTime(at.year, at.month, at.day)).inDays;
     if (days <= 0) return _zh ? '今天' : 'Today';
     if (days == 1) return _zh ? '昨天' : 'Yesterday';
     if (days < 7) return weekdayShort(at);
