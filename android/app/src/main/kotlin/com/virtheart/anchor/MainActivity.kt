@@ -1,6 +1,7 @@
 package com.virtheart.anchor
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.AlarmManager
 import android.app.AppOpsManager
 import android.app.NotificationManager
@@ -41,6 +42,12 @@ class MainActivity : FlutterActivity() {
                     "openAppSettings" -> result.success(
                         startFirstActivity(listOf(appDetailsIntent()))
                     )
+                    "openBackgroundSettings" -> result.success(
+                        openBackgroundSettings()
+                    )
+                    "openBackgroundPopupSettings" -> result.success(
+                        openBackgroundPopupSettings()
+                    )
                     "fullScreenStatus" -> result.success(canUseFullScreenIntent())
                     "openFullScreenIntentSettings" -> result.success(
                         openFullScreenIntentSettings()
@@ -72,15 +79,19 @@ class MainActivity : FlutterActivity() {
             "manufacturer" to Build.MANUFACTURER,
             "brand" to Build.BRAND,
             "batteryOptimized" to isBatteryOptimized(),
+            "backgroundRestricted" to isBackgroundRestricted(),
             "autostartKnown" to oemAutostartIntents().isNotEmpty(),
-            "autostartAllowed" to miuiAutostartAllowed(),
+            "autostartAllowed" to isMiuiOpAllowed(MIUI_AUTO_START_OP),
+            "lockScreenAllowed" to isMiuiOpAllowed(MIUI_SHOW_ON_LOCK_OP),
+            "backgroundPopupAllowed" to isMiuiOpAllowed(MIUI_BACKGROUND_POPUP_OP),
             "sdkInt" to Build.VERSION.SDK_INT,
         )
     }
 
-    /// MIUI / HyperOS 把「自启动」存在 AppOps 10008 里；其他 ROM 没有
-    /// 可读状态，返回 null 让 Dart 侧退回「用户是否打开过引导」的判断。
-    private fun miuiAutostartAllowed(): Boolean? {
+    /// MIUI / HyperOS 把「自启动 / 锁屏显示 / 后台弹出界面」存在自定义
+    /// AppOps 里（AOSP 没有这些 op 编号）；其他 ROM 读不到，返回 null 让
+    /// Dart 侧只展示跳转说明。
+    private fun isMiuiOpAllowed(op: Int): Boolean? {
         val key = "${Build.MANUFACTURER} ${Build.BRAND}".lowercase(Locale.ROOT)
         val isMiui =
             key.contains("xiaomi") || key.contains("redmi") || key.contains("poco")
@@ -95,7 +106,7 @@ class MainActivity : FlutterActivity() {
             )
             val mode = method.invoke(
                 appOps,
-                MIUI_AUTO_START_OP,
+                op,
                 Process.myUid(),
                 packageName
             ) as Int
@@ -109,6 +120,18 @@ class MainActivity : FlutterActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
         val power = getSystemService(Context.POWER_SERVICE) as PowerManager
         return !power.isIgnoringBatteryOptimizations(packageName)
+    }
+
+    /// AOSP 的「限制后台运行」开关（Android 9+ 公开 API）。OPPO / vivo 等
+    /// 没有公开自启动状态的 ROM 也能用它读到至少一项真实后台限制。
+    private fun isBackgroundRestricted(): Boolean? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+        return try {
+            val manager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            manager.isBackgroundRestricted
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun openAutostartSettings(): Boolean {
@@ -135,6 +158,110 @@ class MainActivity : FlutterActivity() {
         Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
         Uri.parse("package:$packageName")
     )
+
+    /// 「允许后台运行 / 耗电管理」：OPPO / vivo / 华为把省电策略放在自家
+    /// 手机管家里，AOSP 的电池优化列表读不到；读不到状态时至少带用户到正确页面。
+    private fun openBackgroundSettings(): Boolean {
+        val intents = oemBackgroundIntents().toMutableList()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            intents.add(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
+        intents.add(appDetailsIntent())
+        return startFirstActivity(intents)
+    }
+
+    /// 「后台弹出界面」：OPPO / vivo 在权限管理里，没有公开读取 API，
+    /// 只能按厂商页面引导，并让 Dart 侧用「用户是否处理过」兜底。
+    private fun openBackgroundPopupSettings(): Boolean {
+        val intents = oemBackgroundPopupIntents().toMutableList()
+        intents.add(appDetailsIntent())
+        return startFirstActivity(intents)
+    }
+
+    private fun oemBackgroundIntents(): List<Intent> {
+        val key = "${Build.MANUFACTURER} ${Build.BRAND}".lowercase(Locale.ROOT)
+        val oppo = key.contains("oppo") || key.contains("realme") ||
+            key.contains("oneplus")
+        val vivo = key.contains("vivo") || key.contains("iqoo")
+        val huawei = key.contains("huawei") || key.contains("honor")
+        return when {
+            oppo -> listOf(
+                componentIntent(
+                    "com.coloros.oppoguardelf",
+                    "com.coloros.powermanager.fuelgaue.PowerUsageModelActivity"
+                ).apply { putExtra("packageName", packageName) },
+                componentIntent(
+                    "com.coloros.safecenter",
+                    "com.coloros.safecenter.permission.PermissionManagerActivity"
+                )
+            )
+            vivo -> listOf(
+                componentIntent(
+                    "com.iqoo.secure",
+                    "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"
+                ),
+                componentIntent(
+                    "com.vivo.permissionmanager",
+                    "com.vivo.permissionmanager.activity.PurviewTabActivity"
+                )
+            )
+            huawei -> listOf(
+                componentIntent(
+                    "com.huawei.systemmanager",
+                    "com.huawei.systemmanager.power.ui.HwPowerManagerActivity"
+                ),
+                componentIntent(
+                    "com.hihonor.systemmanager",
+                    "com.hihonor.systemmanager.power.ui.HwPowerManagerActivity"
+                )
+            )
+            else -> emptyList()
+        }
+    }
+
+    private fun oemBackgroundPopupIntents(): List<Intent> {
+        val key = "${Build.MANUFACTURER} ${Build.BRAND}".lowercase(Locale.ROOT)
+        val oppo = key.contains("oppo") || key.contains("realme") ||
+            key.contains("oneplus")
+        val vivo = key.contains("vivo") || key.contains("iqoo")
+        val huawei = key.contains("huawei") || key.contains("honor")
+        return when {
+            oppo -> listOf(
+                componentIntent(
+                    "com.coloros.safecenter",
+                    "com.coloros.safecenter.permission.PermissionManagerActivity"
+                ),
+                componentIntent(
+                    "com.oppo.safe",
+                    "com.oppo.safe.permission.PermissionSettingsActivity"
+                )
+            )
+            vivo -> listOf(
+                componentIntent(
+                    "com.vivo.permissionmanager",
+                    "com.vivo.permissionmanager.activity.PurviewTabActivity"
+                ),
+                componentIntent(
+                    "com.iqoo.secure",
+                    "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"
+                )
+            )
+            huawei -> listOf(
+                componentIntent(
+                    "com.huawei.systemmanager",
+                    "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"
+                ),
+                componentIntent(
+                    "com.hihonor.systemmanager",
+                    "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"
+                )
+            )
+            else -> emptyList()
+        }
+    }
+
+    private fun componentIntent(pkg: String, cls: String): Intent =
+        Intent().setComponent(ComponentName(pkg, cls))
 
     // ── 全屏提醒 ─────────────────────────────────────────────────────────────
     //
@@ -228,78 +355,96 @@ class MainActivity : FlutterActivity() {
         val manufacturer = Build.MANUFACTURER.lowercase(Locale.ROOT)
         val brand = Build.BRAND.lowercase(Locale.ROOT)
         val key = "$manufacturer $brand"
-        fun component(pkg: String, cls: String): Intent =
-            Intent().setComponent(ComponentName(pkg, cls))
 
         return when {
             key.contains("xiaomi") || key.contains("redmi") || key.contains("poco") ->
                 listOf(
-                    component(
+                    componentIntent(
                         "com.miui.securitycenter",
                         "com.miui.permcenter.autostart.AutoStartManagementActivity"
                     )
                 )
             key.contains("huawei") || key.contains("honor") ->
                 listOf(
-                    component(
+                    componentIntent(
                         "com.huawei.systemmanager",
                         "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"
                     ),
-                    component(
+                    componentIntent(
                         "com.huawei.systemmanager",
                         "com.huawei.systemmanager.optimize.process.ProtectActivity"
+                    ),
+                    componentIntent(
+                        "com.hihonor.systemmanager",
+                        "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"
+                    ),
+                    componentIntent(
+                        "com.hihonor.systemmanager",
+                        "com.hihonor.systemmanager.optimize.process.ProtectActivity"
                     )
                 )
             key.contains("oppo") || key.contains("realme") || key.contains("oneplus") ->
                 listOf(
-                    component(
+                    componentIntent(
                         "com.coloros.safecenter",
                         "com.coloros.safecenter.permission.startup.StartupAppListActivity"
                     ),
-                    component(
+                    componentIntent(
+                        "com.coloros.safecenter",
+                        "com.coloros.safecenter.startupapp.StartupAppListActivity"
+                    ),
+                    componentIntent(
                         "com.oppo.safe",
                         "com.oppo.safe.permission.startup.StartupAppListActivity"
                     ),
-                    component(
+                    componentIntent(
+                        "com.oppo.safe",
+                        "com.oppo.safe.startupapp.StartupAppListActivity"
+                    ),
+                    componentIntent(
                         "com.oneplus.security",
                         "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"
                     )
                 )
             key.contains("vivo") || key.contains("iqoo") ->
                 listOf(
-                    component(
+                    componentIntent(
                         "com.vivo.permissionmanager",
                         "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"
                     ),
-                    component(
+                    componentIntent(
                         "com.iqoo.secure",
                         "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"
+                    ),
+                    componentIntent(
+                        "com.iqoo.secure",
+                        "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"
                     )
                 )
             key.contains("meizu") ->
                 listOf(
-                    component(
+                    componentIntent(
                         "com.meizu.safe",
                         "com.meizu.safe.permission.PermissionMainActivity"
                     )
                 )
             key.contains("samsung") ->
                 listOf(
-                    component(
+                    componentIntent(
                         "com.samsung.android.lool",
                         "com.samsung.android.sm.ui.battery.BatteryActivity"
                     )
                 )
             key.contains("asus") ->
                 listOf(
-                    component(
+                    componentIntent(
                         "com.asus.mobilemanager",
                         "com.asus.mobilemanager.autostart.AutoStartActivity"
                     )
                 )
             key.contains("letv") || key.contains("leeco") ->
                 listOf(
-                    component(
+                    componentIntent(
                         "com.letv.android.letvsafe",
                         "com.letv.android.letvsafe.AutobootManageActivity"
                     )
@@ -390,7 +535,9 @@ class MainActivity : FlutterActivity() {
         private const val PICK_FILE_REQUEST = 0xA11
         private const val MAX_FILE_BYTES = 20L * 1024 * 1024
 
-        /// MIUI / HyperOS 的「自启动」AppOps（AOSP 没有这个 op 编号）。
+        /// MIUI / HyperOS 的自定义 AppOps（AOSP 没有这些 op 编号）。
         private const val MIUI_AUTO_START_OP = 10008
+        private const val MIUI_SHOW_ON_LOCK_OP = 10020
+        private const val MIUI_BACKGROUND_POPUP_OP = 10021
     }
 }

@@ -142,7 +142,7 @@ class AppSettings extends ChangeNotifier {
   bool _mentions = true;
   bool _assignedToMe = true;
   bool _comments = false;
-  bool _quietHours = true;
+  bool _quietHours = false;
 
   // ── 隐私设置（本地保存） ──────────────────────────────────────────────────
   bool _personalizedContent = true;
@@ -163,12 +163,14 @@ class AppSettings extends ChangeNotifier {
   bool _autostartGuideOpened = false;
   bool _miuiGuideOpened = false;
 
+  /// OPPO / vivo 的「后台弹出界面」同样读不到状态，只记录用户是否打开过。
+  bool _backgroundPopupGuideOpened = false;
+
   // ── 搜索历史（K01 Recent，最近 5 条，最新在前） ───────────────────────────
   List<String> _recentSearches = const <String>[];
 
   // ── 助手最近对话（H01 Recent，最近 6 条，最新在前） ───────────────────────
-  List<AssistantRecentEntry> _assistantRecents =
-      const <AssistantRecentEntry>[];
+  List<AssistantRecentEntry> _assistantRecents = const <AssistantRecentEntry>[];
 
   // ── getters ───────────────────────────────────────────────────────────────
   AppThemePreference get theme => _theme;
@@ -209,9 +211,9 @@ class AppSettings extends ChangeNotifier {
   String get reminderSoundUri => _reminderSoundUri;
   bool get autostartGuideOpened => _autostartGuideOpened;
   bool get miuiGuideOpened => _miuiGuideOpened;
+  bool get backgroundPopupGuideOpened => _backgroundPopupGuideOpened;
 
-  List<String> get recentSearches =>
-      List<String>.unmodifiable(_recentSearches);
+  List<String> get recentSearches => List<String>.unmodifiable(_recentSearches);
   List<AssistantRecentEntry> get assistantRecents =>
       List<AssistantRecentEntry>.unmodifiable(_assistantRecents);
 
@@ -259,12 +261,14 @@ class AppSettings extends ChangeNotifier {
   void setCalendarSync(bool value) => _update(() => _calendarSync = value);
   void setCalendarLastSync(DateTime? value) =>
       _update(() => _calendarLastSync = value);
-  void setReminderSound(String uri) =>
-      _update(() => _reminderSoundUri = uri);
+  void setReminderSound(String uri) => _update(() => _reminderSoundUri = uri);
   void markAutostartGuideOpened() =>
       _update(() => _autostartGuideOpened = true);
 
   void markMiuiGuideOpened() => _update(() => _miuiGuideOpened = true);
+
+  void markBackgroundPopupGuideOpened() =>
+      _update(() => _backgroundPopupGuideOpened = true);
 
   /// 记录一次搜索；相同的旧词会被提到最前，只保留最近 5 条。
   void addRecentSearch(String text) {
@@ -335,7 +339,7 @@ class AppSettings extends ChangeNotifier {
     _mentions = p.getBool('${_prefix}mentions') ?? true;
     _assignedToMe = p.getBool('${_prefix}assigned_to_me') ?? true;
     _comments = p.getBool('${_prefix}comments') ?? false;
-    _quietHours = p.getBool('${_prefix}quiet_hours') ?? true;
+    _quietHours = p.getBool('${_prefix}quiet_hours') ?? false;
 
     _personalizedContent = p.getBool('${_prefix}personalized_content') ?? true;
     _usageAnalytics = p.getBool('${_prefix}usage_analytics') ?? true;
@@ -347,14 +351,15 @@ class AppSettings extends ChangeNotifier {
     _autostartGuideOpened =
         p.getBool('${_prefix}autostart_guide_opened') ?? false;
     _miuiGuideOpened = p.getBool('${_prefix}miui_guide_opened') ?? false;
+    _backgroundPopupGuideOpened =
+        p.getBool('${_prefix}background_popup_guide_opened') ?? false;
 
     _recentSearches =
         p.getStringList('${_prefix}recent_searches') ?? const <String>[];
 
     final List<AssistantRecentEntry> recents = <AssistantRecentEntry>[];
     for (final String raw
-        in p.getStringList('${_prefix}assistant_recents') ??
-            const <String>[]) {
+        in p.getStringList('${_prefix}assistant_recents') ?? const <String>[]) {
       final AssistantRecentEntry? entry = AssistantRecentEntry.fromJson(raw);
       if (entry != null) recents.add(entry);
     }
@@ -412,11 +417,12 @@ class AppSettings extends ChangeNotifier {
       );
     }
     await p.setString('${_prefix}reminder_sound_uri', _reminderSoundUri);
-    await p.setBool(
-      '${_prefix}autostart_guide_opened',
-      _autostartGuideOpened,
-    );
+    await p.setBool('${_prefix}autostart_guide_opened', _autostartGuideOpened);
     await p.setBool('${_prefix}miui_guide_opened', _miuiGuideOpened);
+    await p.setBool(
+      '${_prefix}background_popup_guide_opened',
+      _backgroundPopupGuideOpened,
+    );
     await p.setStringList('${_prefix}recent_searches', _recentSearches);
     await p.setStringList('${_prefix}assistant_recents', <String>[
       for (final AssistantRecentEntry entry in _assistantRecents)
@@ -518,7 +524,6 @@ class AppSettingsScope extends InheritedNotifier<AppSettings> {
   static AppSettings of(BuildContext context) =>
       maybeOf(context) ?? AppSettings.fallback;
 
-  static AppSettings? maybeOf(BuildContext context) => context
-      .dependOnInheritedWidgetOfExactType<AppSettingsScope>()
-      ?.notifier;
+  static AppSettings? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppSettingsScope>()?.notifier;
 }

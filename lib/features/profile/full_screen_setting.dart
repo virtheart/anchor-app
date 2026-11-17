@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/background_guard.dart';
@@ -105,7 +106,10 @@ class _FullScreenGuideSheetState extends State<_FullScreenGuideSheet>
   bool? _allowed;
   bool? _exactAllowed;
   bool? _batteryOptimized;
-  bool _miui = false;
+  bool? _lockScreenAllowed;
+  bool? _backgroundPopupAllowed;
+  bool? _backgroundRestricted;
+  String _manufacturer = '';
   bool _busy = false;
 
   @override
@@ -135,15 +139,17 @@ class _FullScreenGuideSheetState extends State<_FullScreenGuideSheet>
       _allowed = allowed;
       _exactAllowed = exact;
       _batteryOptimized = status?.batteryOptimized;
-      final String manufacturer = (status?.manufacturer ?? '').toLowerCase();
-      _miui =
-          manufacturer.contains('xiaomi') ||
-          manufacturer.contains('redmi') ||
-          manufacturer.contains('poco');
+      _lockScreenAllowed = status?.lockScreenAllowed;
+      _backgroundPopupAllowed = status?.backgroundPopupAllowed;
+      _backgroundRestricted = status?.backgroundRestricted;
+      _manufacturer = status?.manufacturer ?? '';
     });
   }
 
-  Future<void> _open(Future<bool> Function() open) async {
+  Future<void> _open(
+    Future<bool> Function() open, {
+    VoidCallback? onOpened,
+  }) async {
     if (_busy) return;
     setState(() => _busy = true);
     final bool opened = await open();
@@ -158,6 +164,7 @@ class _FullScreenGuideSheetState extends State<_FullScreenGuideSheet>
       );
       return;
     }
+    onOpened?.call();
     unawaited(_refresh());
   }
 
@@ -169,6 +176,7 @@ class _FullScreenGuideSheetState extends State<_FullScreenGuideSheet>
     required String subtitle,
     required bool allowed,
     required Future<bool> Function() open,
+    VoidCallback? onOpened,
   }) {
     final AppSemanticColors c = AppSemanticColors.of(context);
     return Material(
@@ -176,7 +184,7 @@ class _FullScreenGuideSheetState extends State<_FullScreenGuideSheet>
       borderRadius: BorderRadius.circular(AppRadius.md),
       child: InkWell(
         key: key,
-        onTap: _busy || allowed ? null : () => _open(open),
+        onTap: _busy || allowed ? null : () => _open(open, onOpened: onOpened),
         borderRadius: BorderRadius.circular(AppRadius.md),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -221,6 +229,18 @@ class _FullScreenGuideSheetState extends State<_FullScreenGuideSheet>
     final AppSemanticColors c = AppSemanticColors.of(context);
     final bool allowed = _allowed == true;
     final bool exactAllowed = _exactAllowed != false;
+    final bool lockScreenAllowed = _lockScreenAllowed == true;
+    final bool popupAllowed = _backgroundPopupAllowed == true;
+    final AppSettings settings = AppSettingsScope.of(context);
+    final String vendor = _manufacturer.toLowerCase();
+    final bool oemPopup =
+        _backgroundPopupAllowed == null &&
+        (vendor.contains('oppo') ||
+            vendor.contains('realme') ||
+            vendor.contains('oneplus') ||
+            vendor.contains('vivo') ||
+            vendor.contains('iqoo'));
+    final bool oemPopupDone = settings.backgroundPopupGuideOpened;
 
     return SafeArea(
       top: false,
@@ -290,22 +310,64 @@ class _FullScreenGuideSheetState extends State<_FullScreenGuideSheet>
                     : s.backgroundGuideBatteryOn,
                 allowed: !_batteryOptimized!,
                 // MIUI 的「省电策略」在应用信息页里，AOSP 的电池优化列表没有这一项。
-                open: _miui
+                open: _lockScreenAllowed != null
                     ? widget.guard.openAppSettings
                     : widget.guard.openBatterySettings,
               ),
             ],
-            if (_miui) ...<Widget>[
+            if (_backgroundRestricted == true) ...<Widget>[
               const SizedBox(height: 10),
               _permissionRow(
                 context,
-                key: const Key('miui_background_guide_open'),
-                icon: Icons.battery_alert_rounded,
-                title: s.miuiBackgroundGuideRow,
-                subtitle: s.miuiBackgroundGuideSub,
-                // 锁屏显示 / 后台弹出界面没有可读状态，只提供跳转。
+                key: const Key('background_restricted_guide_allow'),
+                icon: Icons.run_circle_outlined,
+                title: s.backgroundRestrictedRow,
+                subtitle: s.backgroundRestrictedSub,
                 allowed: false,
+                open: widget.guard.openBackgroundSettings,
+              ),
+            ],
+            if (_lockScreenAllowed != null) ...<Widget>[
+              const SizedBox(height: 10),
+              _permissionRow(
+                context,
+                key: const Key('lock_screen_guide_allow'),
+                icon: Icons.lock_outline_rounded,
+                title: s.miuiLockScreenRow,
+                subtitle: lockScreenAllowed
+                    ? s.fullScreenGuideAllowed
+                    : s.miuiLockScreenSub,
+                allowed: lockScreenAllowed,
                 open: widget.guard.openAppSettings,
+              ),
+            ],
+            if (_backgroundPopupAllowed != null) ...<Widget>[
+              const SizedBox(height: 10),
+              _permissionRow(
+                context,
+                key: const Key('bg_popup_guide_allow'),
+                icon: Icons.picture_in_picture_alt_outlined,
+                title: s.miuiBgPopupRow,
+                subtitle: popupAllowed
+                    ? s.fullScreenGuideAllowed
+                    : s.miuiBgPopupSub,
+                allowed: popupAllowed,
+                open: widget.guard.openAppSettings,
+              ),
+            ],
+            if (oemPopup) ...<Widget>[
+              const SizedBox(height: 10),
+              _permissionRow(
+                context,
+                key: const Key('oem_bg_popup_guide_allow'),
+                icon: Icons.picture_in_picture_alt_outlined,
+                title: s.miuiBgPopupRow,
+                subtitle: oemPopupDone
+                    ? s.fullScreenGuideAllowed
+                    : s.oemBgPopupSub,
+                allowed: oemPopupDone,
+                open: widget.guard.openBackgroundPopupSettings,
+                onOpened: settings.markBackgroundPopupGuideOpened,
               ),
             ],
             const SizedBox(height: 18),

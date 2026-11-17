@@ -1226,11 +1226,22 @@ class AppStrings {
   String get exactAlarmGuideSub => _zh
       ? '未允许时提醒可能延迟最多一小时'
       : 'Without it reminders can be delayed by up to an hour';
-  String get miuiBackgroundGuideRow =>
-      _zh ? '锁屏显示与后台弹出' : 'Lock screen and background pop-ups';
-  String get miuiBackgroundGuideSub => _zh
-      ? '在应用信息里允许「锁屏显示」「后台弹出界面」，全屏提醒才能覆盖锁屏'
-      : 'In App info, allow lock-screen display and background pop-ups so reminders can appear over the lock screen';
+  String get miuiLockScreenRow => _zh ? '锁屏显示' : 'Show on lock screen';
+  String get miuiLockScreenSub => _zh
+      ? '在应用信息里允许「锁屏显示」，提醒才能在锁屏上点亮'
+      : 'Allow lock-screen display in App info so reminders can light up the lock screen';
+  String get miuiBgPopupRow => _zh ? '后台弹出界面' : 'Background pop-up interface';
+  String get miuiBgPopupSub => _zh
+      ? '在应用信息里允许「后台弹出界面」，提醒才能在后台直接弹出全屏'
+      : 'Allow background pop-ups in App info so reminders can open full screen from the background';
+  String get oemBgPopupSub => _zh
+      ? '在权限管理里允许「后台弹出界面」，全屏提醒才能直接弹出'
+      : 'Allow background pop-ups in Permission management so full-screen reminders can appear';
+  String get backgroundRestrictedRow =>
+      _zh ? '允许后台运行' : 'Allow background activity';
+  String get backgroundRestrictedSub => _zh
+      ? '系统限制了后台运行，到点可能收不到提醒'
+      : 'Background activity is restricted, so reminders may not arrive on time';
   String get reminderAlarmLabel => _zh ? 'Anchor 待办 · 提醒' : 'ANCHOR · REMINDER';
   String get reminderAlarmDue => _zh ? '现在到点了' : 'It’s time';
   String get reminderAlarmDone => _zh ? '完成' : 'Done';

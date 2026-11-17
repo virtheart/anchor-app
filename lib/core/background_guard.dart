@@ -8,6 +8,9 @@ class BackgroundStatus {
     required this.batteryOptimized,
     required this.autostartKnown,
     this.autostartAllowed,
+    this.lockScreenAllowed,
+    this.backgroundPopupAllowed,
+    this.backgroundRestricted,
   });
 
   /// 厂商品牌（如 Xiaomi、HUAWEI），用于文案与跳转前提示。
@@ -22,6 +25,16 @@ class BackgroundStatus {
   /// 自启动开关的真实状态；只有 MIUI / HyperOS 能读取，其余 ROM 为 null。
   final bool? autostartAllowed;
 
+  /// 「锁屏显示」真实状态；只有 MIUI / HyperOS 能读取，其余 ROM 为 null。
+  final bool? lockScreenAllowed;
+
+  /// 「后台弹出界面」真实状态；只有 MIUI / HyperOS 能读取，其余 ROM 为 null。
+  final bool? backgroundPopupAllowed;
+
+  /// AOSP「限制后台运行」是否开启；Android 9 以下或读取失败为 null。
+  /// OPPO / vivo 等没有公开自启动状态的 ROM 也能用它读到一项真实限制。
+  final bool? backgroundRestricted;
+
   static BackgroundStatus? fromMap(Object? raw) {
     if (raw is! Map) return null;
     final Object? manufacturer = raw['manufacturer'];
@@ -33,11 +46,21 @@ class BackgroundStatus {
       return null;
     }
     final Object? autostartAllowed = raw['autostartAllowed'];
+    final Object? lockScreenAllowed = raw['lockScreenAllowed'];
+    final Object? backgroundPopupAllowed = raw['backgroundPopupAllowed'];
+    final Object? backgroundRestricted = raw['backgroundRestricted'];
     return BackgroundStatus(
       manufacturer: manufacturer,
       batteryOptimized: batteryOptimized,
       autostartKnown: autostartKnown,
       autostartAllowed: autostartAllowed is bool ? autostartAllowed : null,
+      lockScreenAllowed: lockScreenAllowed is bool ? lockScreenAllowed : null,
+      backgroundPopupAllowed: backgroundPopupAllowed is bool
+          ? backgroundPopupAllowed
+          : null,
+      backgroundRestricted: backgroundRestricted is bool
+          ? backgroundRestricted
+          : null,
     );
   }
 }
@@ -53,13 +76,14 @@ class BackgroundGuard {
   final MethodChannel channel;
 
   bool get supported =>
-      defaultTargetPlatform == TargetPlatform.android &&
-      !kIsWeb;
+      defaultTargetPlatform == TargetPlatform.android && !kIsWeb;
 
   Future<BackgroundStatus?> status() async {
     if (!supported) return null;
     try {
-      return BackgroundStatus.fromMap(await channel.invokeMethod<Object?>('status'));
+      return BackgroundStatus.fromMap(
+        await channel.invokeMethod<Object?>('status'),
+      );
     } on MissingPluginException {
       return null;
     } on PlatformException {
@@ -72,6 +96,11 @@ class BackgroundGuard {
   Future<bool> openBatterySettings() => _open('openBatterySettings');
 
   Future<bool> openAppSettings() => _open('openAppSettings');
+
+  Future<bool> openBackgroundSettings() => _open('openBackgroundSettings');
+
+  Future<bool> openBackgroundPopupSettings() =>
+      _open('openBackgroundPopupSettings');
 
   /// Android 14+ 是否允许使用全屏提醒；更早版本与无法判断时返回 null，
   /// 调用方按「允许」处理。

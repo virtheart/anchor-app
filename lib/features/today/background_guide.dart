@@ -11,6 +11,24 @@ import 'package:anchor_app/core/notification_permission.dart';
 const BackgroundGuard backgroundGuard = BackgroundGuard();
 const NotificationPermission notificationPermission = NotificationPermission();
 
+bool _isMiui(String manufacturer) {
+  final String key = manufacturer.toLowerCase();
+  return key.contains('xiaomi') ||
+      key.contains('redmi') ||
+      key.contains('poco');
+}
+
+/// OPPO / vivo 把「后台弹出界面」放在自家权限管理里，没有公开读取 API，
+/// 只能用「用户是否打开过引导」兜底，避免首页永远提示。
+bool _oemNeedsPopupGuide(String manufacturer) {
+  final String key = manufacturer.toLowerCase();
+  return key.contains('oppo') ||
+      key.contains('realme') ||
+      key.contains('oneplus') ||
+      key.contains('vivo') ||
+      key.contains('iqoo');
+}
+
 /// 首页权限引导入口。
 ///
 /// 只在 Android 且系统确实还有可调项时出现；点击直接弹出底部面板，所有
@@ -71,11 +89,17 @@ class _BackgroundGuideCardState extends State<BackgroundGuideCard>
     final bool autostartBlocked = autostartAllowed == null
         ? (status.autostartKnown && !settings.autostartGuideOpened)
         : !autostartAllowed;
-    // 小米「锁屏显示 / 后台弹出」等额外项没有可读状态，只在面板里提示，
-    // 不作为入口常驻条件，否则权限都开好后入口仍然消不掉。
+    final bool oemPopupBlocked =
+        status.backgroundPopupAllowed == null &&
+        _oemNeedsPopupGuide(status.manufacturer) &&
+        !settings.backgroundPopupGuideOpened;
     return _notificationsAllowed == false ||
         status.batteryOptimized ||
+        status.backgroundRestricted == true ||
         autostartBlocked ||
+        oemPopupBlocked ||
+        status.lockScreenAllowed == false ||
+        status.backgroundPopupAllowed == false ||
         _fullScreenAllowed == false ||
         _exactAllowed == false;
   }
@@ -271,11 +295,10 @@ class _BackgroundGuideSheetState extends State<_BackgroundGuideSheet>
     final bool? autostartAllowed = status?.autostartAllowed;
     final bool autostartDone =
         autostartAllowed ?? (autostartKnown && settings.autostartGuideOpened);
-    final String manufacturer = (status?.manufacturer ?? '').toLowerCase();
-    final bool miui =
-        manufacturer.contains('xiaomi') ||
-        manufacturer.contains('redmi') ||
-        manufacturer.contains('poco');
+    final String manufacturer = status?.manufacturer ?? '';
+    final bool miui = _isMiui(manufacturer);
+    final bool oemPopup = !miui && _oemNeedsPopupGuide(manufacturer);
+    final bool oemPopupDone = settings.backgroundPopupGuideOpened;
 
     return SafeArea(
       top: false,
@@ -365,6 +388,18 @@ class _BackgroundGuideSheetState extends State<_BackgroundGuideSheet>
                     : () => _open(backgroundGuard.openFullScreenIntentSettings),
               ),
             ],
+            if (status?.backgroundRestricted == true) ...<Widget>[
+              const SizedBox(height: 8),
+              _BackgroundOption(
+                key: const Key('background_guide_sheet_background_restricted'),
+                icon: Icons.run_circle_outlined,
+                title: s.backgroundRestrictedRow,
+                subtitle: s.backgroundRestrictedSub,
+                onTap: _busy
+                    ? null
+                    : () => _open(backgroundGuard.openBackgroundSettings),
+              ),
+            ],
             if (_exactAllowed == false) ...<Widget>[
               const SizedBox(height: 8),
               _BackgroundOption(
@@ -377,18 +412,51 @@ class _BackgroundGuideSheetState extends State<_BackgroundGuideSheet>
                     : () => _open(backgroundGuard.openExactAlarmSettings),
               ),
             ],
-            if (miui) ...<Widget>[
+            if (miui && status?.lockScreenAllowed != null) ...<Widget>[
               const SizedBox(height: 8),
               _BackgroundOption(
-                key: const Key('background_guide_sheet_miui'),
-                icon: Icons.battery_alert_rounded,
-                title: s.miuiBackgroundGuideRow,
-                subtitle: s.miuiBackgroundGuideSub,
-                onTap: _busy
+                key: const Key('background_guide_sheet_lock_screen'),
+                icon: Icons.lock_outline_rounded,
+                title: s.miuiLockScreenRow,
+                subtitle: status!.lockScreenAllowed!
+                    ? s.fullScreenGuideAllowed
+                    : s.miuiLockScreenSub,
+                done: status.lockScreenAllowed!,
+                onTap: _busy || status.lockScreenAllowed!
+                    ? null
+                    : () => _open(backgroundGuard.openAppSettings),
+              ),
+            ],
+            if (miui && status?.backgroundPopupAllowed != null) ...<Widget>[
+              const SizedBox(height: 8),
+              _BackgroundOption(
+                key: const Key('background_guide_sheet_bg_popup'),
+                icon: Icons.picture_in_picture_alt_outlined,
+                title: s.miuiBgPopupRow,
+                subtitle: status!.backgroundPopupAllowed!
+                    ? s.fullScreenGuideAllowed
+                    : s.miuiBgPopupSub,
+                done: status.backgroundPopupAllowed!,
+                onTap: _busy || status.backgroundPopupAllowed!
+                    ? null
+                    : () => _open(backgroundGuard.openAppSettings),
+              ),
+            ],
+            if (oemPopup) ...<Widget>[
+              const SizedBox(height: 8),
+              _BackgroundOption(
+                key: const Key('background_guide_sheet_oem_bg_popup'),
+                icon: Icons.picture_in_picture_alt_outlined,
+                title: s.miuiBgPopupRow,
+                subtitle: oemPopupDone
+                    ? s.fullScreenGuideAllowed
+                    : s.oemBgPopupSub,
+                done: oemPopupDone,
+                onTap: _busy || oemPopupDone
                     ? null
                     : () => _open(
-                        backgroundGuard.openAppSettings,
-                        onOpened: settings.markMiuiGuideOpened,
+                        backgroundGuard.openBackgroundPopupSettings,
+                        onOpened: settings.markBackgroundPopupGuideOpened,
                       ),
               ),
             ],

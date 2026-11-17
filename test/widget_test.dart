@@ -4328,7 +4328,7 @@ void main() {
     expect(settings.taskReminders, isTrue);
     expect(settings.eveningReview, isFalse);
     expect(settings.comments, isFalse);
-    expect(settings.quietHours, isTrue);
+    expect(settings.quietHours, isFalse);
 
     // 第四颗 = Evening review（任务 / 习惯 / 简报之后）。
     await tester.tap(find.byType(AnchorSwitch).at(3));
@@ -4355,6 +4355,7 @@ void main() {
         timezone: 'Asia/Shanghai',
         notificationsOptIn: true,
         commentsEnabled: true,
+        quietHoursEnabled: true,
       );
     final AuthRepository auth = await _auth(api: api);
     await _signIn(auth);

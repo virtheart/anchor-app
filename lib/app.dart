@@ -74,6 +74,9 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
   bool _alarmOpen = false;
   int? _lastAlarmId;
   DateTime? _lastAlarmAt;
+  Timer? _foregroundReminderTimer;
+  final Set<String> _handledForegroundReminders = <String>{};
+  bool _inForeground = true;
 
   @override
   void initState() {
@@ -93,6 +96,7 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     );
     _calendarSync = CalendarSyncService(preferences: widget.settings.prefs);
     _tasks.addListener(_scheduleCalendarSync);
+    _tasks.addListener(_refreshForegroundReminders);
     widget.auth.addListener(_syncSession);
     _syncSession();
     // 冷启动时撤销上一次后台留下的待发提醒：用户已经在前台，提醒改由
@@ -121,6 +125,7 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     if (oldWidget.auth != widget.auth) {
       oldWidget.auth.removeListener(_syncSession);
       _tasks.removeListener(_scheduleCalendarSync);
+      _tasks.removeListener(_refreshForegroundReminders);
       _tasks.dispose();
       _notifications.dispose();
       _insights.dispose();
@@ -130,6 +135,7 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
       _membership.dispose();
       _tasks = _createTaskStore(widget.auth);
       _tasks.addListener(_scheduleCalendarSync);
+      _tasks.addListener(_refreshForegroundReminders);
       _notifications = _createNotifications(widget.auth);
       _insights = InsightsStore(api: DioInsightsApi(widget.auth));
       _habits = HabitsStore(api: DioHabitApi(widget.auth));
@@ -184,6 +190,7 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     switch (state) {
       case AppLifecycleState.resumed:
+        _inForeground = true;
         _tasks.refreshToday();
         if (_notificationUserId != null) {
           unawaited(_habits.refresh());
@@ -194,11 +201,15 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
         }
         unawaited(_localNotifications.cancelAll());
         _scheduleCalendarSync();
+        _refreshForegroundReminders();
       case AppLifecycleState.inactive:
         break;
       case AppLifecycleState.hidden:
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:
+        _inForeground = false;
+        _foregroundReminderTimer?.cancel();
+        _foregroundReminderTimer = null;
         unawaited(_scheduleLocalReminders());
     }
   }
@@ -249,6 +260,110 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     );
   }
 
+  /// 前台到点也直接进入全屏提醒页，不依赖系统通知或用户点按。
+  ///
+  /// 退到后台时由系统通知负责；前台时排一个最近到点的 Timer，任务列表或
+  /// 稍后提醒变化后重排，避免在应用里等到点却没有任何提示。
+  void _refreshForegroundReminders() {
+    _foregroundReminderTimer?.cancel();
+    _foregroundReminderTimer = null;
+    if (!_inForeground || !mounted) return;
+    final DateTime now = DateTime.now();
+    const Duration grace = Duration(minutes: 2);
+    DateTime? next;
+    for (final LocalReminder reminder in _foregroundReminderCandidates()) {
+      final String key = _foregroundReminderKey(reminder);
+      if (_handledForegroundReminders.contains(key)) continue;
+      final DateTime when = reminder.when;
+      if (!when.isAfter(now)) {
+        if (now.difference(when) > grace) {
+          _handledForegroundReminders.add(key);
+          continue;
+        }
+        next = now;
+        break;
+      }
+      if (next == null || when.isBefore(next)) next = when;
+    }
+    if (next == null) return;
+    Duration delay = next.difference(now);
+    if (delay < const Duration(milliseconds: 200)) {
+      delay = const Duration(milliseconds: 200);
+    }
+    _foregroundReminderTimer = Timer(delay, _fireForegroundReminders);
+  }
+
+  void _fireForegroundReminders() {
+    _foregroundReminderTimer = null;
+    if (!_inForeground || !mounted) return;
+    final DateTime now = DateTime.now();
+    const Duration grace = Duration(minutes: 2);
+    final List<LocalReminder> due = <LocalReminder>[];
+    for (final LocalReminder reminder in _foregroundReminderCandidates()) {
+      final String key = _foregroundReminderKey(reminder);
+      if (_handledForegroundReminders.contains(key)) continue;
+      if (reminder.when.isAfter(now.add(const Duration(seconds: 1)))) continue;
+      if (now.difference(reminder.when) > grace) {
+        _handledForegroundReminders.add(key);
+        continue;
+      }
+      _handledForegroundReminders.add(key);
+      due.add(reminder);
+    }
+    due.sort((LocalReminder a, LocalReminder b) => a.when.compareTo(b.when));
+    for (final LocalReminder reminder in due) {
+      _handleReminderTap(reminder.payload, reminder.id);
+    }
+    _refreshForegroundReminders();
+  }
+
+  List<LocalReminder> _foregroundReminderCandidates() {
+    final List<LocalReminder> candidates = <LocalReminder>[];
+    final AppProfile? profile = widget.auth.profile;
+    final bool quiet = profile?.quietHoursEnabled ?? widget.settings.quietHours;
+    final int quietStart = _quietHour(profile?.quietHoursStart, 22);
+    final int quietEnd = _quietHour(profile?.quietHoursEnd, 8);
+    final AppStrings strings = _strings();
+    final Set<String> activeTaskIds = <String>{};
+    for (final TaskData task in _tasks.tasks) {
+      if (!task.done && !task.skipped) activeTaskIds.add(task.id);
+      final DateTime? remindAt = task.remindAt;
+      if (remindAt == null || task.done || task.skipped) continue;
+      final bool enabled =
+          widget.settings.taskReminders &&
+          widget.auth.state == AuthSessionState.ready &&
+          widget.auth.user != null &&
+          profile?.taskRemindersEnabled != false;
+      if (!enabled) continue;
+      final DateTime local = remindAt.toLocal();
+      candidates.add(
+        LocalReminder(
+          id: localReminderId(task.id),
+          when: quiet
+              ? quietAdjusted(local, startHour: quietStart, endHour: quietEnd)
+              : local,
+          taskId: task.id,
+          title: task.title,
+          body: strings.notifLocalReminderBody,
+        ),
+      );
+    }
+    for (final LocalReminder snooze in _localNotifications.snoozes) {
+      final String? taskId = snooze.taskId;
+      if (taskId != null && !activeTaskIds.contains(taskId)) continue;
+      candidates.add(snooze);
+    }
+    return candidates;
+  }
+
+  /// 任务提醒按「任务 + 提醒时刻」去重；稍后提醒一次性的 id 本身就唯一。
+  String _foregroundReminderKey(LocalReminder reminder) {
+    if (reminder.snoozeOf == null && reminder.taskId != null) {
+      return 'task:${reminder.taskId}:${reminder.when.millisecondsSinceEpoch}';
+    }
+    return 'snooze:${reminder.id}';
+  }
+
   /// 点按通知或全屏唤醒：把 payload 还原成提醒页数据并推到最上层。
   void _handleReminderTap(String payload, int notificationId) {
     final ReminderAlarm? alarm = ReminderAlarm.fromPayload(
@@ -290,6 +405,8 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
           ),
         );
         _alarmOpen = false;
+        // 页面里可能排了「稍后提醒」，关闭后按新的列表重排前台定时器。
+        _refreshForegroundReminders();
         if (_pendingAlarm != null) unawaited(_openPendingAlarm());
         return;
       }
@@ -341,7 +458,9 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     WidgetsBinding.instance.removeObserver(this);
     widget.auth.removeListener(_syncSession);
     _calendarSyncTimer?.cancel();
+    _foregroundReminderTimer?.cancel();
     _tasks.removeListener(_scheduleCalendarSync);
+    _tasks.removeListener(_refreshForegroundReminders);
     _tasks.dispose();
     _notifications.dispose();
     _insights.dispose();

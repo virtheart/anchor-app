@@ -392,18 +392,22 @@ class LocalNotificationService {
     ]);
   }
 
-  /// 回到前台时撤销后台排的提醒；稍后提醒是用户主动要求的，仍然保留。
+  /// 回到前台时撤销后台排的提醒；稍后提醒交给前台定时器，
+  /// 这样应用内到点也能直接弹全屏提醒页而不是只出一条通知。
   Future<void> cancelAll() async {
     await initialize();
     if (!_ready) return;
     try {
       await _plugin.cancelAll();
-      for (final LocalReminder reminder in _snoozes) {
-        await _schedule(reminder);
-      }
     } catch (error) {
       debugPrint('LocalNotificationService.cancelAll failed: $error');
     }
+  }
+
+  /// 待响的稍后提醒；前台提醒调度与系统排期共用同一份数据。
+  List<LocalReminder> get snoozes {
+    _loadSnoozes();
+    return List<LocalReminder>.unmodifiable(_snoozes);
   }
 
   /// 注销 / 退出登录：连同稍后提醒一起清空。
@@ -456,32 +460,37 @@ class LocalNotificationService {
           if (reminder.taskId != null) reminder.taskId!,
       };
 
-      final List<LocalReminder> planned = <LocalReminder>[
-        ...planLocalReminders(
-          tasks,
-          now: now,
-          enabled: enabled,
-          quietHours: quietHours,
-          quietStartHour: quietStartHour,
-          quietEndHour: quietEndHour,
-          body: body,
-          limit: localReminderLimit,
-        ),
-        ...planHabitReminders(
-          habits,
-          now: now,
-          enabled: habitRemindersEnabled,
-          quietHours: quietHours,
-          quietStartHour: quietStartHour,
-          quietEndHour: quietEndHour,
-          body: habitBody,
-          limit: localReminderLimit,
-        ),
-      ]..removeWhere(
-        (LocalReminder reminder) =>
-            reminder.taskId != null && snoozedTasks.contains(reminder.taskId),
-      )
-        ..sort((LocalReminder a, LocalReminder b) => a.when.compareTo(b.when));
+      final List<LocalReminder> planned =
+          <LocalReminder>[
+              ...planLocalReminders(
+                tasks,
+                now: now,
+                enabled: enabled,
+                quietHours: quietHours,
+                quietStartHour: quietStartHour,
+                quietEndHour: quietEndHour,
+                body: body,
+                limit: localReminderLimit,
+              ),
+              ...planHabitReminders(
+                habits,
+                now: now,
+                enabled: habitRemindersEnabled,
+                quietHours: quietHours,
+                quietStartHour: quietStartHour,
+                quietEndHour: quietEndHour,
+                body: habitBody,
+                limit: localReminderLimit,
+              ),
+            ]
+            ..removeWhere(
+              (LocalReminder reminder) =>
+                  reminder.taskId != null &&
+                  snoozedTasks.contains(reminder.taskId),
+            )
+            ..sort(
+              (LocalReminder a, LocalReminder b) => a.when.compareTo(b.when),
+            );
 
       for (final LocalReminder reminder in planned.take(localReminderLimit)) {
         await _schedule(reminder);
