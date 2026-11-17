@@ -17,6 +17,7 @@ import 'package:anchor_app/features/habits/habit_scope.dart';
 import 'package:anchor_app/features/habits/habits_data.dart';
 import 'package:anchor_app/features/home/home_destinations.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
+import 'package:anchor_app/widgets/anchor_edge_scrim.dart';
 import 'package:anchor_app/widgets/anchor_tab_bar.dart';
 import 'package:anchor_app/widgets/anchor_tab_spec.dart';
 
@@ -146,10 +147,18 @@ class _HomePageState extends State<HomePage> {
 
     // 设计稿 402 × 874：胶囊底边 834 = 底部 34 的 Home Indicator 区 + 6 留白。
     // 没有系统安全区（Android 手势条常常不上报）时按 20 落位，免得胶囊贴到屏幕底。
+    final double systemTop = MediaQuery.viewPaddingOf(context).top;
     final double systemBottom = MediaQuery.viewPaddingOf(context).bottom;
     final double bottomInset = systemBottom > 0
         ? systemBottom + AppTabBarMetrics.bottomInset
         : AppTabBarMetrics.bottomInsetNoSafeArea;
+    final AppSemanticColors c = AppSemanticColors.of(context);
+
+    // 状态栏和悬浮胶囊各压一层渐变模糊：贴边最实、向内淡出到透明，
+    // 高度只比系统栏多一点，避免吃掉页面内容。
+    final double topScrimHeight = systemTop > 0 ? systemTop + 10 : 0;
+    final double bottomScrimHeight =
+        bottomInset + AppTabBarMetrics.height + 18;
 
     // Splash 是固定深色画面（浅色状态栏图标），进入主页面后必须按当前主题
     // 重新声明，否则浅色 bg/canvas 上会留下一排看不清的白色状态栏图标。
@@ -166,6 +175,21 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
             ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: bottomScrimHeight,
+              child: AnchorEdgeScrim(color: c.bgCanvas, fromTop: false),
+            ),
+            if (topScrimHeight > 0)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                height: topScrimHeight,
+                child: AnchorEdgeScrim(color: c.bgCanvas),
+              ),
             Positioned(
               left: 0,
               right: 0,
