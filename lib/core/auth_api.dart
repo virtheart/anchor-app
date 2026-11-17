@@ -287,34 +287,37 @@ class OAuthProviderAvailability {
   const OAuthProviderAvailability({
     required this.xiaomi,
     required this.alipay,
+    required this.douyin,
     required this.wechat,
   });
 
   final bool xiaomi;
   final bool alipay;
+  final bool douyin;
   final bool wechat;
 
   factory OAuthProviderAvailability.fromJson(Map<String, dynamic> json) =>
       OAuthProviderAvailability(
         xiaomi: json['xiaomi'] as bool? ?? false,
         alipay: json['alipay'] as bool? ?? false,
+        douyin: json['douyin'] as bool? ?? false,
         wechat: json['wechat'] as bool? ?? false,
       );
 }
 
-/// 支付宝登录结果：已关联直接给 tokens；未关联只给一次性 ticket，等用户选择。
-class AlipayLoginResult {
-  const AlipayLoginResult({this.tokens, this.ticket});
+/// 第三方登录结果：已关联直接给 tokens；未关联只给一次性 ticket，等用户选择。
+class OAuthLoginResult {
+  const OAuthLoginResult({this.tokens, this.ticket});
 
   final AuthTokens? tokens;
   final String? ticket;
 
   bool get accountRequired => ticket != null;
 
-  factory AlipayLoginResult.fromJson(Map<String, dynamic> json) {
+  factory OAuthLoginResult.fromJson(Map<String, dynamic> json) {
     final Map<String, dynamic>? tokens =
         json['tokens'] as Map<String, dynamic>?;
-    return AlipayLoginResult(
+    return OAuthLoginResult(
       tokens: tokens == null ? null : AuthTokens.fromJson(tokens),
       ticket: json['ticket'] as String?,
     );
@@ -465,11 +468,24 @@ abstract interface class AuthApi {
 
   Future<String> alipayAuthInfo();
 
-  Future<AlipayLoginResult> loginWithAlipay({required String authCode});
+  Future<OAuthLoginResult> loginWithAlipay({required String authCode});
 
   Future<AuthTokens> registerWithAlipay({required String ticket});
 
   Future<AuthTokens> bindAlipay({
+    required String ticket,
+    required LoginChannel channel,
+    required String target,
+    required String code,
+  });
+
+  Future<String> douyinClientKey();
+
+  Future<OAuthLoginResult> loginWithDouyin({required String authCode});
+
+  Future<AuthTokens> registerWithDouyin({required String ticket});
+
+  Future<AuthTokens> bindDouyin({
     required String ticket,
     required LoginChannel channel,
     required String target,
@@ -792,14 +808,14 @@ class DioAuthApi implements AuthApi {
   }
 
   @override
-  Future<AlipayLoginResult> loginWithAlipay({required String authCode}) async {
+  Future<OAuthLoginResult> loginWithAlipay({required String authCode}) async {
     final Response<dynamic> response = await _guard(
       _dio.post<dynamic>(
         '/auth/oauth/alipay/login',
         data: await _loginBody(<String, dynamic>{'auth_code': authCode}),
       ),
     );
-    return AlipayLoginResult.fromJson(response.data as Map<String, dynamic>);
+    return OAuthLoginResult.fromJson(response.data as Map<String, dynamic>);
   }
 
   @override
@@ -823,6 +839,58 @@ class DioAuthApi implements AuthApi {
     final Response<dynamic> response = await _guard(
       _dio.post<dynamic>(
         '/auth/oauth/alipay/bind',
+        data: await _loginBody(<String, dynamic>{
+          'ticket': ticket,
+          'channel': channel.wire,
+          'target': channel.normalize(target),
+          'code': code,
+        }),
+      ),
+    );
+    return AuthTokens.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<String> douyinClientKey() async {
+    final Response<dynamic> response = await _guard(
+      _dio.get<dynamic>('/auth/oauth/douyin/config'),
+    );
+    final Map<String, dynamic> data = response.data as Map<String, dynamic>;
+    return data['client_key'] as String;
+  }
+
+  @override
+  Future<OAuthLoginResult> loginWithDouyin({required String authCode}) async {
+    final Response<dynamic> response = await _guard(
+      _dio.post<dynamic>(
+        '/auth/oauth/douyin/login',
+        data: await _loginBody(<String, dynamic>{'auth_code': authCode}),
+      ),
+    );
+    return OAuthLoginResult.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<AuthTokens> registerWithDouyin({required String ticket}) async {
+    final Response<dynamic> response = await _guard(
+      _dio.post<dynamic>(
+        '/auth/oauth/douyin/register',
+        data: await _loginBody(<String, dynamic>{'ticket': ticket}),
+      ),
+    );
+    return AuthTokens.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<AuthTokens> bindDouyin({
+    required String ticket,
+    required LoginChannel channel,
+    required String target,
+    required String code,
+  }) async {
+    final Response<dynamic> response = await _guard(
+      _dio.post<dynamic>(
+        '/auth/oauth/douyin/bind',
         data: await _loginBody(<String, dynamic>{
           'ticket': ticket,
           'channel': channel.wire,

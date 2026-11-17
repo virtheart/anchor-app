@@ -8,11 +8,12 @@ import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
+import 'package:anchor_app/core/douyin_auth.dart';
 import 'package:anchor_app/core/login_provider.dart';
 import 'package:anchor_app/features/auth/auth_flow.dart';
 import 'package:anchor_app/features/auth/bind_account_page.dart';
 import 'package:anchor_app/features/auth/email_auth_page.dart';
-import 'package:anchor_app/features/welcome/widgets/alipay_account_sheet.dart';
+import 'package:anchor_app/features/welcome/widgets/oauth_account_sheet.dart';
 import 'package:anchor_app/features/welcome/widgets/welcome_background.dart';
 import 'package:anchor_app/features/welcome/widgets/welcome_content.dart';
 import 'package:anchor_app/features/welcome/widgets/word_stack.dart';
@@ -31,15 +32,19 @@ class WelcomePage extends StatefulWidget {
     required this.auth,
     this.logins = LoginProviders.fallback,
     this.alipay,
+    this.douyin,
   });
 
   final AuthRepository auth;
 
-  /// 按机型挑出来的两个第三方登录入口；默认给通用兜底，测试可直接传入。
+  /// 按机型挑出来的第三方登录入口；默认给通用兜底，测试可直接传入。
   final List<LoginProvider> logins;
 
   /// 支付宝 SDK 包装；默认用 Tobias，测试可注入假实现。
   final AlipayAuthorizer? alipay;
+
+  /// 抖音 SDK 包装；默认走官方插件，测试可注入假实现。
+  final DouyinAuthorizer? douyin;
 
   @override
   State<WelcomePage> createState() => _WelcomePageState();
@@ -53,14 +58,16 @@ class _WelcomePageState extends State<WelcomePage>
   late final Animation<double> _fade;
   late final Animation<Offset> _slide;
   late final AlipayAuthorizer _alipay;
+  late final DouyinAuthorizer _douyin;
   Timer? _timer;
   int _index = 0;
-  bool _alipayBusy = false;
+  bool _oauthBusy = false;
 
   @override
   void initState() {
     super.initState();
     _alipay = widget.alipay ?? TobiasAlipayAuthorizer();
+    _douyin = widget.douyin ?? DouyinSdkAuthorizer();
     _intro = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 900),
@@ -97,54 +104,109 @@ class _WelcomePageState extends State<WelcomePage>
     super.dispose();
   }
 
-  /// 第三方登录：支付宝走真实 Tobias + 服务端换票；其余通道等 SDK 接入。
+  /// 第三方登录：支付宝走 Tobias、抖音走官方 SDK；其余通道等 SDK 接入。
   Future<void> _login(LoginProvider provider) async {
-    final AppStrings s = AppStrings.of(context);
-    if (provider != LoginProvider.alipay) {
-      _toast(s.loginComingSoon);
-      return;
+    switch (provider) {
+      case LoginProvider.alipay:
+        await _loginAlipay();
+      case LoginProvider.douyin:
+        await _loginDouyin();
+      default:
+        _toast(AppStrings.of(context).loginComingSoon);
     }
-    if (_alipayBusy) return;
-    setState(() => _alipayBusy = true);
+  }
+
+  Future<void> _loginAlipay() async {
+    final AppStrings s = AppStrings.of(context);
+    if (_oauthBusy) return;
+    setState(() => _oauthBusy = true);
     try {
       final String authInfo = await widget.auth.alipayAuthInfo();
       final String authCode = await _alipay.authorize(authInfo);
-      final AlipayLoginResult result = await widget.auth.loginWithAlipay(
+      final OAuthLoginResult result = await widget.auth.loginWithAlipay(
         authCode: authCode,
       );
       if (!mounted) return;
       if (result.ticket != null) {
-        await _chooseAlipayAccount(result.ticket!);
+        await _chooseOAuthAccount(LoginProvider.alipay, result.ticket!);
         return;
       }
       await AuthFlow.openAfterAuth(context, widget.auth);
     } on AlipayAuthException catch (error) {
       if (!mounted) return;
       _toast(switch (error.failure) {
-        AlipayAuthFailure.notInstalled => s.alipayNotInstalled,
-        AlipayAuthFailure.cancelled => s.alipayCancelled,
-        AlipayAuthFailure.failed => s.alipayFailed,
+        AlipayAuthFailure.notInstalled => s.oauthNotInstalled(
+          LoginProvider.alipay,
+        ),
+        AlipayAuthFailure.cancelled => s.oauthCancelled(LoginProvider.alipay),
+        AlipayAuthFailure.failed => s.oauthFailed(LoginProvider.alipay),
       });
     } on ApiException catch (error) {
       if (!mounted) return;
-      _toast(error.detail ?? s.alipayFailed);
+      _toast(error.detail ?? s.oauthFailed(LoginProvider.alipay));
     } on Exception {
       if (!mounted) return;
-      _toast(s.alipayFailed);
+      _toast(s.oauthFailed(LoginProvider.alipay));
     } finally {
-      if (mounted) setState(() => _alipayBusy = false);
+      if (mounted) setState(() => _oauthBusy = false);
     }
   }
 
-  /// 支付宝授权成功但系统里没有该身份：绑定已有账号或注册新账号。
-  Future<void> _chooseAlipayAccount(String ticket) async {
-    final AlipayAccountChoice? choice = await showAlipayAccountSheet(context);
+  Future<void> _loginDouyin() async {
+    final AppStrings s = AppStrings.of(context);
+    if (_oauthBusy) return;
+    setState(() => _oauthBusy = true);
+    try {
+      final String clientKey = await widget.auth.douyinClientKey();
+      final String authCode = await _douyin.authorize(clientKey);
+      final OAuthLoginResult result = await widget.auth.loginWithDouyin(
+        authCode: authCode,
+      );
+      if (!mounted) return;
+      if (result.ticket != null) {
+        await _chooseOAuthAccount(LoginProvider.douyin, result.ticket!);
+        return;
+      }
+      await AuthFlow.openAfterAuth(context, widget.auth);
+    } on DouyinAuthException catch (error) {
+      if (!mounted) return;
+      _toast(switch (error.failure) {
+        DouyinAuthFailure.notInstalled => s.oauthNotInstalled(
+          LoginProvider.douyin,
+        ),
+        DouyinAuthFailure.cancelled => s.oauthCancelled(LoginProvider.douyin),
+        DouyinAuthFailure.failed => s.oauthFailed(LoginProvider.douyin),
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      _toast(error.detail ?? s.oauthFailed(LoginProvider.douyin));
+    } on Exception {
+      if (!mounted) return;
+      _toast(s.oauthFailed(LoginProvider.douyin));
+    } finally {
+      if (mounted) setState(() => _oauthBusy = false);
+    }
+  }
+
+  /// 第三方授权成功但系统里没有该身份：绑定已有账号或注册新账号。
+  Future<void> _chooseOAuthAccount(
+    LoginProvider provider,
+    String ticket,
+  ) async {
+    final OAuthAccountChoice? choice = await showOAuthAccountSheet(
+      context,
+      provider: provider,
+    );
     if (!mounted || choice == null) return;
 
-    if (choice == AlipayAccountChoice.bind) {
+    if (choice == OAuthAccountChoice.bind) {
       await Navigator.of(context).push<void>(
         MaterialPageRoute<void>(
-          builder: (_) => BindAccountPage(auth: widget.auth, ticket: ticket),
+          builder: (_) => BindAccountPage(
+            auth: widget.auth,
+            ticket: ticket,
+            provider: provider,
+          ),
         ),
       );
       return;
@@ -152,12 +214,16 @@ class _WelcomePageState extends State<WelcomePage>
 
     final AppStrings s = AppStrings.of(context);
     try {
-      await widget.auth.registerWithAlipay(ticket: ticket);
+      if (provider == LoginProvider.douyin) {
+        await widget.auth.registerWithDouyin(ticket: ticket);
+      } else {
+        await widget.auth.registerWithAlipay(ticket: ticket);
+      }
       if (!mounted) return;
       await AuthFlow.openAfterAuth(context, widget.auth);
     } on ApiException catch (error) {
       if (!mounted) return;
-      _toast(error.detail ?? s.alipayFailed);
+      _toast(error.detail ?? s.oauthFailed(provider));
     }
   }
 

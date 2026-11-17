@@ -5,6 +5,7 @@ import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
+import 'package:anchor_app/core/login_provider.dart';
 import 'package:anchor_app/features/auth/auth_flow.dart';
 import 'package:anchor_app/features/auth/widgets/auth_close_button.dart';
 import 'package:anchor_app/features/auth/widgets/email_step.dart';
@@ -13,19 +14,21 @@ import 'package:anchor_app/widgets/flow_top_bar.dart';
 import 'package:anchor_app/widgets/home_indicator.dart';
 import 'package:anchor_app/widgets/step_header.dart';
 
-/// 支付宝未关联时，把支付宝身份绑定到已有的 Anchor 账号。
+/// 第三方身份未关联时，把它绑定到已有的 Anchor 账号。
 ///
 /// 用账号的邮箱 / 手机号发验证码证明归属，验证通过后由服务端写入
-/// `(provider='alipay', provider_user_id)` 并直接建立会话。
+/// `(provider, provider_user_id)` 并直接建立会话。
 class BindAccountPage extends StatefulWidget {
   const BindAccountPage({
     super.key,
     required this.auth,
     required this.ticket,
+    this.provider = LoginProvider.alipay,
   });
 
   final AuthRepository auth;
   final String ticket;
+  final LoginProvider provider;
 
   @override
   State<BindAccountPage> createState() => _BindAccountPageState();
@@ -72,12 +75,23 @@ class _BindAccountPageState extends State<BindAccountPage> {
     final String? identifier = _identifier;
     if (identifier == null) return s.requestFailed;
     try {
-      await widget.auth.bindAlipay(
-        ticket: widget.ticket,
-        channel: LoginChannel.fromIdentifier(identifier),
-        target: identifier,
-        code: code,
-      );
+      final LoginChannel channel = LoginChannel.fromIdentifier(identifier);
+      switch (widget.provider) {
+        case LoginProvider.douyin:
+          await widget.auth.bindDouyin(
+            ticket: widget.ticket,
+            channel: channel,
+            target: identifier,
+            code: code,
+          );
+        default:
+          await widget.auth.bindAlipay(
+            ticket: widget.ticket,
+            channel: channel,
+            target: identifier,
+            code: code,
+          );
+      }
       if (!mounted) return null;
       await AuthFlow.openAfterAuth(context, widget.auth);
       return null;
@@ -129,7 +143,7 @@ class _BindAccountPageState extends State<BindAccountPage> {
                   width: x(AppOnboardingMetrics.contentWidth),
                   height: y(AppOnboardingMetrics.topBarHeight),
                   child: FlowTopBar(
-                    label: s.alipayBindExisting,
+                    label: s.oauthBindExisting,
                     trailing: AuthCloseButton(label: s.closeLabel),
                   ),
                 ),
@@ -141,9 +155,9 @@ class _BindAccountPageState extends State<BindAccountPage> {
                     icon: accountStep
                         ? Icons.link
                         : Icons.shield_outlined,
-                    title: accountStep ? s.alipayBindTitle : s.verifyTitle,
+                    title: accountStep ? s.oauthBindTitle : s.verifyTitle,
                     description: accountStep
-                        ? s.alipayBindDescription
+                        ? s.oauthBindDescription(widget.provider)
                         : (_deliveredTo == null
                               ? s.verifyDescription
                               : s.verifySentTo(_deliveredTo!)),

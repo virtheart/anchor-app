@@ -20,6 +20,7 @@ class LoginButton extends StatelessWidget {
     required this.onTap,
     this.primary = false,
     this.compact = false,
+    this.dense = false,
   });
 
   static Key keyOf(LoginProvider provider) => Key('login_${provider.name}');
@@ -35,10 +36,29 @@ class LoginButton extends StatelessWidget {
   /// 三个入口并排时按钮只有约 113 宽，收窄图标 / 内边距并改用短品牌名。
   final bool compact;
 
+  /// 四个入口并排时每个只有约 81 宽，只留品牌图标，用无障碍标签补齐含义。
+  final bool dense;
+
   @override
   Widget build(BuildContext context) {
     final AppSemanticColors c = AppSemanticColors.of(context);
     final Color foreground = primary ? c.textOnPrimary : c.textPrimary;
+    final double iconSize = dense ? 26 : (compact ? 18 : markSize);
+    final double horizontalPadding = dense ? 4 : (compact ? 8 : 12);
+    final double gap = dense ? 4 : (compact ? 6 : AppSpacing.s8);
+    final TextStyle labelStyle = compact
+        ? AppTextStyles.labelMedium
+        : AppTextStyles.labelLarge;
+
+    // 素材是黑色单色 + 透明底，srcIn 按前景色着色。
+    final Widget mark = Image.asset(
+      'assets/brands/${provider.name}.png',
+      width: iconSize,
+      height: iconSize,
+      color: foreground,
+      colorBlendMode: BlendMode.srcIn,
+      excludeFromSemantics: true,
+    );
 
     return Material(
       color: primary ? c.bgPrimary : c.bgSurface,
@@ -54,35 +74,32 @@ class LoginButton extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppRadius.full),
                   border: Border.all(color: c.borderDefault),
                 ),
-          padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 12),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              // 素材是黑色单色 + 透明底，srcIn 按前景色着色。
-              Image.asset(
-                'assets/brands/${provider.name}.png',
-                width: compact ? 18 : markSize,
-                height: compact ? 18 : markSize,
-                color: foreground,
-                colorBlendMode: BlendMode.srcIn,
-              ),
-              SizedBox(width: compact ? 6 : AppSpacing.s8),
-              // 文案较长时收窄而不是溢出（测试用的 Ahem 字体每字 1em）。
-              Flexible(
-                child: Text(
-                  compact
-                      ? strings.shortLoginLabel(provider)
-                      : strings.loginLabel(provider),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: (compact
-                          ? AppTextStyles.labelMedium
-                          : AppTextStyles.labelLarge)
-                      .copyWith(color: foreground),
+          padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+          child: dense
+              ? Center(
+                  child: Semantics(
+                    label: strings.loginLabel(provider),
+                    child: mark,
+                  ),
+                )
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    mark,
+                    SizedBox(width: gap),
+                    // 文案较长时收窄而不是溢出（测试用的 Ahem 字体每字 1em）。
+                    Flexible(
+                      child: Text(
+                        compact
+                            ? strings.shortLoginLabel(provider)
+                            : strings.loginLabel(provider),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: labelStyle.copyWith(color: foreground),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
-          ),
         ),
       ),
     );

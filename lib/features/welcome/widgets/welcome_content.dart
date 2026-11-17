@@ -110,6 +110,7 @@ class WelcomeContent extends StatelessWidget {
                         strings: strings,
                         primary: i == 0,
                         compact: logins.length > 2,
+                        dense: logins.length > 3,
                         onTap: () => onLogin(logins[i]),
                       ),
                     ),

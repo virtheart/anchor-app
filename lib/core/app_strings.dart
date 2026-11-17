@@ -72,15 +72,26 @@ class AppStrings {
       ? '该登录方式即将开放，请先使用邮箱或手机号'
       : 'This sign-in method is coming soon. Use email or phone for now.';
 
-  String get alipayNotInstalled => _zh
-      ? '请先安装支付宝 App 后再登录'
-      : 'Install Alipay first to sign in.';
+  /// 品牌名：用于登录按钮、未关联提示和绑定说明。
+  String providerName(LoginProvider provider) => switch (provider) {
+    LoginProvider.apple => 'Apple',
+    LoginProvider.wechat => _zh ? '微信' : 'WeChat',
+    LoginProvider.xiaomi => _zh ? '小米' : 'Xiaomi',
+    LoginProvider.alipay => _zh ? '支付宝' : 'Alipay',
+    LoginProvider.douyin => _zh ? '抖音' : 'Douyin',
+  };
 
-  String get alipayCancelled => _zh ? '已取消支付宝登录' : 'Alipay sign-in was cancelled.';
+  String oauthNotInstalled(LoginProvider provider) => _zh
+      ? '请先安装${providerName(provider)} App 后再登录'
+      : 'Install ${providerName(provider)} first to sign in.';
 
-  String get alipayFailed => _zh
-      ? '支付宝登录失败，请稍后再试'
-      : 'Alipay sign-in failed. Please try again.';
+  String oauthCancelled(LoginProvider provider) => _zh
+      ? '已取消${providerName(provider)}登录'
+      : '${providerName(provider)} sign-in was cancelled.';
+
+  String oauthFailed(LoginProvider provider) => _zh
+      ? '${providerName(provider)}登录失败，请稍后再试'
+      : '${providerName(provider)} sign-in failed. Please try again.';
 
   /// 第三方登录按钮文案。两个按钮左右各 175 宽，英文用短品牌名才放得下。
   String loginLabel(LoginProvider provider) => switch (provider) {
@@ -88,6 +99,7 @@ class AppStrings {
     LoginProvider.wechat => _zh ? '微信登录' : 'WeChat',
     LoginProvider.xiaomi => _zh ? '小米登录' : 'Xiaomi',
     LoginProvider.alipay => _zh ? '支付宝登录' : 'Alipay',
+    LoginProvider.douyin => _zh ? '抖音登录' : 'Douyin',
   };
 
   /// 三个入口并排时每个只有约 113 宽，只保留品牌名。
@@ -96,26 +108,29 @@ class AppStrings {
     LoginProvider.wechat => _zh ? '微信' : 'WeChat',
     LoginProvider.xiaomi => _zh ? '小米' : 'Xiaomi',
     LoginProvider.alipay => _zh ? '支付宝' : 'Alipay',
+    LoginProvider.douyin => _zh ? '抖音' : 'Douyin',
   };
 
-  // ── 支付宝未关联账号：底部选择 + 绑定现有账号 ──────────────────────────────
+  // ── 第三方账号未关联：底部选择 + 绑定现有账号 ─────────────────────────────
 
-  String get alipayAccountRequiredTitle =>
-      _zh ? '该支付宝账号还未关联 Anchor' : 'This Alipay account is new to Anchor';
+  String oauthAccountRequiredTitle(LoginProvider provider) => _zh
+      ? '该${providerName(provider)}账号还未关联 Anchor'
+      : 'This ${providerName(provider)} account is new to Anchor';
 
-  String get alipayAccountRequiredBody => _zh
+  String get oauthAccountRequiredBody => _zh
       ? '绑定已有账号，或直接注册一个新账号。'
       : 'Link it to an existing account, or create a new one.';
 
-  String get alipayBindExisting => _zh ? '绑定现有账号' : 'Link existing account';
+  String get oauthBindExisting => _zh ? '绑定现有账号' : 'Link existing account';
 
-  String get alipayRegisterNew => _zh ? '注册新账号' : 'Create new account';
+  String get oauthRegisterNew => _zh ? '注册新账号' : 'Create new account';
 
-  String get alipayBindTitle => _zh ? '绑定账号' : 'Link account';
+  String get oauthBindTitle => _zh ? '绑定账号' : 'Link account';
 
   /// 必须控制在一行内：内容区按 A05 的固定坐标排版，换行会压到输入框。
-  String get alipayBindDescription =>
-      _zh ? '验证后即可绑定该支付宝账号。' : 'Verify to link this Alipay account.';
+  String oauthBindDescription(LoginProvider provider) => _zh
+      ? '验证后即可绑定该${providerName(provider)}账号。'
+      : 'Verify to link this ${providerName(provider)} account.';
 
   String get brandLabel => _zh ? 'Anchor 待办 品牌标志' : 'Anchor 待办 logo';
 

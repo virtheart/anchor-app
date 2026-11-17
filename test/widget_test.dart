@@ -15,6 +15,7 @@ import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
 import 'package:anchor_app/core/collaboration_api.dart';
+import 'package:anchor_app/core/douyin_auth.dart';
 import 'package:anchor_app/core/email_validator.dart';
 import 'package:anchor_app/core/feedback_api.dart';
 import 'package:anchor_app/core/insights_api.dart';
@@ -449,24 +450,28 @@ class _FakeAuthApi implements AuthApi {
       const OAuthProviderAvailability(
         xiaomi: false,
         alipay: true,
+        douyin: true,
         wechat: false,
       );
 
   @override
   Future<String> alipayAuthInfo() async => 'apiname=com.alipay.account.auth';
 
-  /// 非空时支付宝登录返回未关联票据，等用户选择绑定 / 注册。
+  /// 非空时第三方登录返回未关联票据，等用户选择绑定 / 注册。
   String? alipayTicket;
+  String? douyinTicket;
   int registerCalls = 0;
+  int douyinRegisterCalls = 0;
   int bindCalls = 0;
+  int douyinBindCalls = 0;
   String? lastTicket;
   String? lastBindTarget;
 
   @override
-  Future<AlipayLoginResult> loginWithAlipay({required String authCode}) async {
+  Future<OAuthLoginResult> loginWithAlipay({required String authCode}) async {
     final String? ticket = alipayTicket;
-    if (ticket != null) return AlipayLoginResult(ticket: ticket);
-    return AlipayLoginResult(tokens: _tokens);
+    if (ticket != null) return OAuthLoginResult(ticket: ticket);
+    return OAuthLoginResult(tokens: _tokens);
   }
 
   @override
@@ -493,6 +498,39 @@ class _FakeAuthApi implements AuthApi {
   }
 
   @override
+  Future<String> douyinClientKey() async => 'test-douyin-client-key';
+
+  @override
+  Future<OAuthLoginResult> loginWithDouyin({required String authCode}) async {
+    final String? ticket = douyinTicket;
+    if (ticket != null) return OAuthLoginResult(ticket: ticket);
+    return OAuthLoginResult(tokens: _tokens);
+  }
+
+  @override
+  Future<AuthTokens> registerWithDouyin({required String ticket}) async {
+    douyinRegisterCalls++;
+    lastTicket = ticket;
+    return _tokens;
+  }
+
+  @override
+  Future<AuthTokens> bindDouyin({
+    required String ticket,
+    required LoginChannel channel,
+    required String target,
+    required String code,
+  }) async {
+    douyinBindCalls++;
+    lastTicket = ticket;
+    lastBindTarget = target;
+    if (code != expectedCode) {
+      throw const ApiException(statusCode: 400, detail: 'Invalid code');
+    }
+    return _tokens;
+  }
+
+  @override
   Future<void> logout(String accessToken) async => logoutCalls++;
 }
 
@@ -506,6 +544,18 @@ class _FakeAlipay implements AlipayAuthorizer {
 class _FakeAlipayOk implements AlipayAuthorizer {
   @override
   Future<String> authorize(String authInfo) async => 'auth-code-123456';
+}
+
+class _FakeDouyinOk implements DouyinAuthorizer {
+  @override
+  Future<String> authorize(String clientKey) async => 'douyin-auth-code-123456';
+}
+
+class _FakeDouyinCancelled implements DouyinAuthorizer {
+  @override
+  Future<String> authorize(String clientKey) async {
+    throw const DouyinAuthException(DouyinAuthFailure.cancelled);
+  }
 }
 
 /// 测试用账号 API：会话列表可控，换绑验证码固定 999999。
@@ -1097,8 +1147,9 @@ void main() {
 
     expect(find.text('随手记下一切。'), findsOneWidget);
     expect(find.text('打字或说出来，Anchor 待办会自动识别日期、时间和项目。'), findsOneWidget);
-    expect(find.text('微信登录'), findsOneWidget);
-    expect(find.text('支付宝登录'), findsOneWidget);
+    expect(find.text('微信'), findsOneWidget);
+    expect(find.text('支付宝'), findsOneWidget);
+    expect(find.text('抖音'), findsOneWidget);
     expect(find.text('通过邮箱或手机号继续'), findsOneWidget);
     expect(find.text('记录'), findsOneWidget);
     expect(find.text('WeChat'), findsNothing);
@@ -1110,11 +1161,12 @@ void main() {
   // ── 第三方登录入口（按机型切换） ───────────────────────────────────────────
 
   test('登录入口按机型挑：苹果 / 小米 / 其他', () {
-    // 三个入口同时展示：微信与支付宝固定，首个按机型换成 Apple / 小米。
+    // 四个入口同时展示：微信、支付宝、抖音固定，首个按机型换成 Apple / 小米。
     expect(LoginProviders.pick(isApple: true, vendor: ''), <LoginProvider>[
       LoginProvider.apple,
       LoginProvider.wechat,
       LoginProvider.alipay,
+      LoginProvider.douyin,
     ]);
     // 小米系的 Redmi / POCO 在 manufacturer 里也报 Xiaomi，brand 才是 Redmi / POCO。
     for (final String vendor in <String>[
@@ -1128,6 +1180,7 @@ void main() {
           LoginProvider.xiaomi,
           LoginProvider.wechat,
           LoginProvider.alipay,
+          LoginProvider.douyin,
         ],
         reason: '"$vendor" 应该走小米入口',
       );
@@ -1139,6 +1192,7 @@ void main() {
     expect(LoginProviders.pick(isApple: false, vendor: ''), <LoginProvider>[
       LoginProvider.wechat,
       LoginProvider.alipay,
+      LoginProvider.douyin,
     ]);
   });
 
@@ -1184,9 +1238,22 @@ void main() {
     expect(find.text('Apple'), findsOneWidget);
     expect(find.text('微信'), findsOneWidget);
     expect(find.text('支付宝'), findsOneWidget);
+
+    // 四个入口并排时只留图标，含义由无障碍标签提供。
+    await show(LoginProviders.pick(isApple: false, vendor: 'Xiaomi'));
+    expect(find.text('小米'), findsNothing);
+    expect(find.text('微信'), findsNothing);
+    expect(find.text('支付宝'), findsNothing);
+    expect(find.text('抖音'), findsNothing);
+    for (final LoginProvider provider in LoginProviders.fallback) {
+      expect(find.byKey(LoginButton.keyOf(provider)), findsOneWidget);
+    }
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    expect(find.bySemanticsLabel('抖音登录'), findsOneWidget);
+    semantics.dispose();
   });
 
-  testWidgets('Welcome 三个登录入口等宽并排', (WidgetTester tester) async {
+  testWidgets('Welcome 四个登录入口等宽并排', (WidgetTester tester) async {
     await _pumpDesign(
       tester,
       WelcomePage(
@@ -1205,14 +1272,19 @@ void main() {
     final Rect alipay = tester.getRect(
       find.byKey(LoginButton.keyOf(LoginProvider.alipay)),
     );
-    // 内容宽 362、两个 12 间距 → 每个约 112.7，同一行 y=708 高 56。
+    final Rect douyin = tester.getRect(
+      find.byKey(LoginButton.keyOf(LoginProvider.douyin)),
+    );
+    // 内容宽 362、三个 12 间距 → 每个 81.5，同一行 y=708 高 56。
     expect(xiaomi.left, closeTo(20, 0.5));
-    expect(xiaomi.width, closeTo(112.67, 0.5));
-    expect(wechat.left, closeTo(144.67, 0.5));
-    expect(wechat.width, closeTo(112.67, 0.5));
-    expect(alipay.left, closeTo(269.33, 0.5));
-    expect(alipay.width, closeTo(112.67, 0.5));
-    for (final Rect rect in <Rect>[xiaomi, wechat, alipay]) {
+    expect(xiaomi.width, closeTo(81.5, 0.5));
+    expect(wechat.left, closeTo(113.5, 0.5));
+    expect(wechat.width, closeTo(81.5, 0.5));
+    expect(alipay.left, closeTo(207, 0.5));
+    expect(alipay.width, closeTo(81.5, 0.5));
+    expect(douyin.left, closeTo(300.5, 0.5));
+    expect(douyin.width, closeTo(81.5, 0.5));
+    for (final Rect rect in <Rect>[xiaomi, wechat, alipay, douyin]) {
       expect(rect.top, closeTo(708, 0.5));
       expect(rect.height, closeTo(56, 0.5));
     }
@@ -1295,6 +1367,104 @@ void main() {
     expect(api.bindCalls, 1);
     expect(api.lastBindTarget, 'e2e.anchor@virtheart.com');
     expect(find.byType(HomePage), findsOneWidget);
+  });
+
+  testWidgets('抖音未关联时弹出绑定 / 注册选择', (WidgetTester tester) async {
+    final _FakeAuthApi api = _FakeAuthApi()..douyinTicket = _ticket;
+    await _pumpDesign(
+      tester,
+      WelcomePage(
+        auth: await _auth(api: api),
+        logins: LoginProviders.fallback,
+        douyin: _FakeDouyinOk(),
+      ),
+      locale: const Locale('zh'),
+    );
+
+    await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.douyin)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('该抖音账号还未关联 Anchor'), findsOneWidget);
+    expect(find.text('绑定现有账号'), findsOneWidget);
+    expect(find.text('注册新账号'), findsOneWidget);
+    expect(find.byType(WelcomePage), findsOneWidget);
+  });
+
+  testWidgets('抖音选择注册新账号后走新账号流程', (WidgetTester tester) async {
+    final _FakeAuthApi api = _FakeAuthApi()..douyinTicket = _ticket;
+    await _pumpDesign(
+      tester,
+      WelcomePage(
+        auth: await _auth(api: api),
+        logins: LoginProviders.fallback,
+        douyin: _FakeDouyinOk(),
+      ),
+      locale: const Locale('zh'),
+    );
+
+    await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.douyin)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('douyin_choice_register')));
+    await tester.pumpAndSettle();
+
+    expect(api.douyinRegisterCalls, 1);
+    expect(api.lastTicket, _ticket);
+    expect(find.byType(HomePage), findsOneWidget);
+  });
+
+  testWidgets('抖音选择绑定现有账号后验证并进入主页面', (WidgetTester tester) async {
+    final _FakeAuthApi api = _FakeAuthApi()..douyinTicket = _ticket;
+    await _pumpDesign(
+      tester,
+      WelcomePage(
+        auth: await _auth(api: api),
+        logins: LoginProviders.fallback,
+        douyin: _FakeDouyinOk(),
+      ),
+      locale: const Locale('zh'),
+    );
+
+    await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.douyin)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('douyin_choice_bind')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(BindAccountPage), findsOneWidget);
+    expect(find.text('验证后即可绑定该抖音账号。'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(EmailStep.inputKey),
+      'e2e.anchor@virtheart.com',
+    );
+    await tester.tap(find.byKey(EmailStep.submitKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(VerifyStep), findsOneWidget);
+
+    await tester.enterText(find.byKey(VerifyStep.inputKey), '999999');
+    await tester.pumpAndSettle();
+
+    expect(api.douyinBindCalls, 1);
+    expect(api.bindCalls, 0);
+    expect(api.lastBindTarget, 'e2e.anchor@virtheart.com');
+    expect(find.byType(HomePage), findsOneWidget);
+  });
+
+  testWidgets('抖音授权取消时停留在 Welcome 并提示', (WidgetTester tester) async {
+    await _pumpDesign(
+      tester,
+      WelcomePage(
+        auth: await _auth(),
+        logins: LoginProviders.fallback,
+        douyin: _FakeDouyinCancelled(),
+      ),
+      locale: const Locale('zh'),
+    );
+
+    await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.douyin)));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HomePage), findsNothing);
+    expect(find.text('已取消抖音登录'), findsOneWidget);
   });
 
   testWidgets('Welcome 两个登录按钮左右并排，第三方登录暂不进入主页面', (WidgetTester tester) async {

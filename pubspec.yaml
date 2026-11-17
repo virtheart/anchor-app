@@ -54,6 +54,9 @@ dependencies:
   share_plus: ^13.3.1
   path_provider: ^2.1.6
   tobias: ^6.0.0
+  # 官方 SDK 的 Flutter 封装已不再适配新版 AGP，仓库内保留修补后的副本。
+  douyin_login:
+    path: packages/douyin_login
 
 dev_dependencies:
   flutter_test:

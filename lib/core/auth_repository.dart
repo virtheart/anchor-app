@@ -126,9 +126,9 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
 
   Future<String> alipayAuthInfo() => _api.alipayAuthInfo();
 
-  /// 已关联支付宝的账号直接建立会话；未关联时只带回一次性 ticket，不建号。
-  Future<AlipayLoginResult> loginWithAlipay({required String authCode}) async {
-    final AlipayLoginResult result = await _api.loginWithAlipay(
+  /// 已关联第三方账号的账号直接建立会话；未关联时只带回一次性 ticket，不建号。
+  Future<OAuthLoginResult> loginWithAlipay({required String authCode}) async {
+    final OAuthLoginResult result = await _api.loginWithAlipay(
       authCode: authCode,
     );
     final AuthTokens? tokens = result.tokens;
@@ -148,6 +148,37 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
     required String code,
   }) async {
     final AuthTokens tokens = await _api.bindAlipay(
+      ticket: ticket,
+      channel: channel,
+      target: target,
+      code: code,
+    );
+    return _completeLogin(tokens);
+  }
+
+  Future<String> douyinClientKey() => _api.douyinClientKey();
+
+  Future<OAuthLoginResult> loginWithDouyin({required String authCode}) async {
+    final OAuthLoginResult result = await _api.loginWithDouyin(
+      authCode: authCode,
+    );
+    final AuthTokens? tokens = result.tokens;
+    if (tokens != null) await _completeLogin(tokens);
+    return result;
+  }
+
+  Future<AuthSessionState> registerWithDouyin({required String ticket}) async {
+    final AuthTokens tokens = await _api.registerWithDouyin(ticket: ticket);
+    return _completeLogin(tokens);
+  }
+
+  Future<AuthSessionState> bindDouyin({
+    required String ticket,
+    required LoginChannel channel,
+    required String target,
+    required String code,
+  }) async {
+    final AuthTokens tokens = await _api.bindDouyin(
       ticket: ticket,
       channel: channel,
       target: target,

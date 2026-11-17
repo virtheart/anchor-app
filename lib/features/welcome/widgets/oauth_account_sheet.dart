@@ -2,23 +2,30 @@ import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/login_provider.dart';
 
-enum AlipayAccountChoice { bind, register }
+enum OAuthAccountChoice { bind, register }
 
-/// 支付宝授权成功但系统里没有对应身份时的选择：绑定已有账号或注册新账号。
-Future<AlipayAccountChoice?> showAlipayAccountSheet(BuildContext context) {
-  return showModalBottomSheet<AlipayAccountChoice>(
+/// 第三方授权成功但系统里没有对应身份时的选择：绑定已有账号或注册新账号。
+Future<OAuthAccountChoice?> showOAuthAccountSheet(
+  BuildContext context, {
+  required LoginProvider provider,
+}) {
+  return showModalBottomSheet<OAuthAccountChoice>(
     context: context,
     backgroundColor: Colors.transparent,
-    builder: (BuildContext context) => const _AlipayAccountSheet(),
+    builder: (BuildContext context) =>
+        _OAuthAccountSheet(provider: provider),
   );
 }
 
-class _AlipayAccountSheet extends StatelessWidget {
-  const _AlipayAccountSheet();
+class _OAuthAccountSheet extends StatelessWidget {
+  const _OAuthAccountSheet({required this.provider});
 
-  static const Key bindKey = Key('alipay_choice_bind');
-  static const Key registerKey = Key('alipay_choice_register');
+  final LoginProvider provider;
+
+  Key get _bindKey => Key('${provider.name}_choice_bind');
+  Key get _registerKey => Key('${provider.name}_choice_register');
 
   @override
   Widget build(BuildContext context) {
@@ -51,31 +58,31 @@ class _AlipayAccountSheet extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             Text(
-              s.alipayAccountRequiredTitle,
+              s.oauthAccountRequiredTitle(provider),
               style: AppTextStyles.headingH2.copyWith(color: c.textPrimary),
             ),
             const SizedBox(height: 8),
             Text(
-              s.alipayAccountRequiredBody,
+              s.oauthAccountRequiredBody,
               style: AppTextStyles.bodyMediumRegular.copyWith(
                 color: c.textSecondary,
               ),
             ),
             const SizedBox(height: 24),
             _SheetButton(
-              key: bindKey,
-              label: s.alipayBindExisting,
+              key: _bindKey,
+              label: s.oauthBindExisting,
               primary: true,
               onTap: () =>
-                  Navigator.of(context).pop(AlipayAccountChoice.bind),
+                  Navigator.of(context).pop(OAuthAccountChoice.bind),
             ),
             const SizedBox(height: 12),
             _SheetButton(
-              key: registerKey,
-              label: s.alipayRegisterNew,
+              key: _registerKey,
+              label: s.oauthRegisterNew,
               primary: false,
               onTap: () =>
-                  Navigator.of(context).pop(AlipayAccountChoice.register),
+                  Navigator.of(context).pop(OAuthAccountChoice.register),
             ),
           ],
         ),
