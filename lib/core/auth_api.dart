@@ -112,6 +112,16 @@ class AppProfile {
     this.taskRemindersEnabled = true,
     this.habitRemindersEnabled = true,
     this.projectActivityEnabled = true,
+    this.mentionsEnabled = true,
+    this.commentsEnabled = false,
+    this.assignedToMeEnabled = true,
+    this.quietHoursEnabled = true,
+    this.quietHoursStart = '22:00',
+    this.quietHoursEnd = '08:00',
+    this.morningBriefEnabled = true,
+    this.morningBriefTime = '07:45',
+    this.eveningReviewEnabled = false,
+    this.eveningReviewTime = '18:30',
   });
 
   final int age;
@@ -125,11 +135,31 @@ class AppProfile {
   final bool taskRemindersEnabled;
   final bool habitRemindersEnabled;
   final bool projectActivityEnabled;
+  final bool mentionsEnabled;
+  final bool commentsEnabled;
+  final bool assignedToMeEnabled;
+  final bool quietHoursEnabled;
+  final String quietHoursStart;
+  final String quietHoursEnd;
+  final bool morningBriefEnabled;
+  final String morningBriefTime;
+  final bool eveningReviewEnabled;
+  final String eveningReviewTime;
 
   AppProfile copyWith({
     bool? taskRemindersEnabled,
     bool? habitRemindersEnabled,
     bool? projectActivityEnabled,
+    bool? mentionsEnabled,
+    bool? commentsEnabled,
+    bool? assignedToMeEnabled,
+    bool? quietHoursEnabled,
+    String? quietHoursStart,
+    String? quietHoursEnd,
+    bool? morningBriefEnabled,
+    String? morningBriefTime,
+    bool? eveningReviewEnabled,
+    String? eveningReviewTime,
   }) => AppProfile(
     age: age,
     gender: gender,
@@ -143,6 +173,16 @@ class AppProfile {
     habitRemindersEnabled: habitRemindersEnabled ?? this.habitRemindersEnabled,
     projectActivityEnabled:
         projectActivityEnabled ?? this.projectActivityEnabled,
+    mentionsEnabled: mentionsEnabled ?? this.mentionsEnabled,
+    commentsEnabled: commentsEnabled ?? this.commentsEnabled,
+    assignedToMeEnabled: assignedToMeEnabled ?? this.assignedToMeEnabled,
+    quietHoursEnabled: quietHoursEnabled ?? this.quietHoursEnabled,
+    quietHoursStart: quietHoursStart ?? this.quietHoursStart,
+    quietHoursEnd: quietHoursEnd ?? this.quietHoursEnd,
+    morningBriefEnabled: morningBriefEnabled ?? this.morningBriefEnabled,
+    morningBriefTime: morningBriefTime ?? this.morningBriefTime,
+    eveningReviewEnabled: eveningReviewEnabled ?? this.eveningReviewEnabled,
+    eveningReviewTime: eveningReviewTime ?? this.eveningReviewTime,
   );
 
   factory AppProfile.fromJson(Map<String, dynamic> json) => AppProfile(
@@ -157,6 +197,16 @@ class AppProfile {
     taskRemindersEnabled: json['task_reminders_enabled'] as bool? ?? true,
     habitRemindersEnabled: json['habit_reminders_enabled'] as bool? ?? true,
     projectActivityEnabled: json['project_activity_enabled'] as bool? ?? true,
+    mentionsEnabled: json['mentions_enabled'] as bool? ?? true,
+    commentsEnabled: json['comments_enabled'] as bool? ?? false,
+    assignedToMeEnabled: json['assigned_to_me_enabled'] as bool? ?? true,
+    quietHoursEnabled: json['quiet_hours_enabled'] as bool? ?? true,
+    quietHoursStart: json['quiet_hours_start'] as String? ?? '22:00',
+    quietHoursEnd: json['quiet_hours_end'] as String? ?? '08:00',
+    morningBriefEnabled: json['morning_brief_enabled'] as bool? ?? true,
+    morningBriefTime: json['morning_brief_time'] as String? ?? '07:45',
+    eveningReviewEnabled: json['evening_review_enabled'] as bool? ?? false,
+    eveningReviewTime: json['evening_review_time'] as String? ?? '18:30',
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -171,6 +221,16 @@ class AppProfile {
     'task_reminders_enabled': taskRemindersEnabled,
     'habit_reminders_enabled': habitRemindersEnabled,
     'project_activity_enabled': projectActivityEnabled,
+    'mentions_enabled': mentionsEnabled,
+    'comments_enabled': commentsEnabled,
+    'assigned_to_me_enabled': assignedToMeEnabled,
+    'quiet_hours_enabled': quietHoursEnabled,
+    'quiet_hours_start': quietHoursStart,
+    'quiet_hours_end': quietHoursEnd,
+    'morning_brief_enabled': morningBriefEnabled,
+    'morning_brief_time': morningBriefTime,
+    'evening_review_enabled': eveningReviewEnabled,
+    'evening_review_time': eveningReviewTime,
   };
 }
 
@@ -321,6 +381,16 @@ abstract interface class AuthApi {
     bool? taskRemindersEnabled,
     bool? habitRemindersEnabled,
     bool? projectActivityEnabled,
+    bool? mentionsEnabled,
+    bool? commentsEnabled,
+    bool? assignedToMeEnabled,
+    bool? quietHoursEnabled,
+    String? quietHoursStart,
+    String? quietHoursEnd,
+    bool? morningBriefEnabled,
+    String? morningBriefTime,
+    bool? eveningReviewEnabled,
+    String? eveningReviewTime,
   });
 
   Future<MeData> updateProfile(
@@ -525,6 +595,16 @@ class DioAuthApi implements AuthApi {
     bool? taskRemindersEnabled,
     bool? habitRemindersEnabled,
     bool? projectActivityEnabled,
+    bool? mentionsEnabled,
+    bool? commentsEnabled,
+    bool? assignedToMeEnabled,
+    bool? quietHoursEnabled,
+    String? quietHoursStart,
+    String? quietHoursEnd,
+    bool? morningBriefEnabled,
+    String? morningBriefTime,
+    bool? eveningReviewEnabled,
+    String? eveningReviewTime,
   }) async {
     final Response<dynamic> response = await _guard(
       _dio.patch<dynamic>(
@@ -533,6 +613,16 @@ class DioAuthApi implements AuthApi {
           'task_reminders_enabled': ?taskRemindersEnabled,
           'habit_reminders_enabled': ?habitRemindersEnabled,
           'project_activity_enabled': ?projectActivityEnabled,
+          'mentions_enabled': ?mentionsEnabled,
+          'comments_enabled': ?commentsEnabled,
+          'assigned_to_me_enabled': ?assignedToMeEnabled,
+          'quiet_hours_enabled': ?quietHoursEnabled,
+          'quiet_hours_start': ?quietHoursStart,
+          'quiet_hours_end': ?quietHoursEnd,
+          'morning_brief_enabled': ?morningBriefEnabled,
+          'morning_brief_time': ?morningBriefTime,
+          'evening_review_enabled': ?eveningReviewEnabled,
+          'evening_review_time': ?eveningReviewTime,
         },
         options: _auth(accessToken),
       ),

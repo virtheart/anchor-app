@@ -49,6 +49,18 @@ void main() {
     );
     expect(assigned.kind, NotificationKind.assignment);
     expect(assigned.taskId, 't1');
+
+    final AppNotification comment = AppNotification.fromServer(
+      _data('n4', 'comment_added', taskId: 't1'),
+      now,
+    );
+    expect(comment.kind, NotificationKind.mention);
+
+    final AppNotification brief = AppNotification.fromServer(
+      _data('n5', 'morning_brief'),
+      now,
+    );
+    expect(brief.kind, NotificationKind.brief);
   });
 
   test('未知类型兜底为提醒，昨天的通知归到 earlier', () {
@@ -72,11 +84,19 @@ void main() {
       items: <AppNotification>[
         AppNotification.fromServer(_data('n1', 'task_reminder'), now),
         AppNotification.fromServer(
-          _data('n2', 'habit_reminder', data: <String, dynamic>{'habit_id': 'h1'}),
+          _data(
+            'n2',
+            'habit_reminder',
+            data: <String, dynamic>{'habit_id': 'h1'},
+          ),
           now,
         ),
         AppNotification.fromServer(
-          _data('n3', 'project_invitation', data: <String, dynamic>{'project_id': 'p1'}),
+          _data(
+            'n3',
+            'project_invitation',
+            data: <String, dynamic>{'project_id': 'p1'},
+          ),
           now,
         ),
         AppNotification.fromServer(_data('n4', 'mention'), now),

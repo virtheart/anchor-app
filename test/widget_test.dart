@@ -245,6 +245,9 @@ class _FakeAuthApi implements AuthApi {
   int logoutCalls = 0;
   String? lastResetCode;
   ResetChannel? lastResetChannel;
+  AppProfile? profile;
+  final List<Map<String, Object?>> notificationUpdates =
+      <Map<String, Object?>>[];
 
   AppUser user = AppUser(
     id: 'user-1',
@@ -257,7 +260,7 @@ class _FakeAuthApi implements AuthApi {
   MeData get meData => MeData(
     user: user,
     hasPassword: hasPassword,
-    profile: null,
+    profile: profile,
     onboardingCompleted: onboardingCompleted,
   );
 
@@ -328,7 +331,49 @@ class _FakeAuthApi implements AuthApi {
     bool? taskRemindersEnabled,
     bool? habitRemindersEnabled,
     bool? projectActivityEnabled,
-  }) async => meData;
+    bool? mentionsEnabled,
+    bool? commentsEnabled,
+    bool? assignedToMeEnabled,
+    bool? quietHoursEnabled,
+    String? quietHoursStart,
+    String? quietHoursEnd,
+    bool? morningBriefEnabled,
+    String? morningBriefTime,
+    bool? eveningReviewEnabled,
+    String? eveningReviewTime,
+  }) async {
+    notificationUpdates.add(<String, Object?>{
+      'task_reminders_enabled': ?taskRemindersEnabled,
+      'habit_reminders_enabled': ?habitRemindersEnabled,
+      'project_activity_enabled': ?projectActivityEnabled,
+      'mentions_enabled': ?mentionsEnabled,
+      'comments_enabled': ?commentsEnabled,
+      'assigned_to_me_enabled': ?assignedToMeEnabled,
+      'quiet_hours_enabled': ?quietHoursEnabled,
+      'quiet_hours_start': ?quietHoursStart,
+      'quiet_hours_end': ?quietHoursEnd,
+      'morning_brief_enabled': ?morningBriefEnabled,
+      'morning_brief_time': ?morningBriefTime,
+      'evening_review_enabled': ?eveningReviewEnabled,
+      'evening_review_time': ?eveningReviewTime,
+    });
+    profile = profile?.copyWith(
+      taskRemindersEnabled: taskRemindersEnabled,
+      habitRemindersEnabled: habitRemindersEnabled,
+      projectActivityEnabled: projectActivityEnabled,
+      mentionsEnabled: mentionsEnabled,
+      commentsEnabled: commentsEnabled,
+      assignedToMeEnabled: assignedToMeEnabled,
+      quietHoursEnabled: quietHoursEnabled,
+      quietHoursStart: quietHoursStart,
+      quietHoursEnd: quietHoursEnd,
+      morningBriefEnabled: morningBriefEnabled,
+      morningBriefTime: morningBriefTime,
+      eveningReviewEnabled: eveningReviewEnabled,
+      eveningReviewTime: eveningReviewTime,
+    );
+    return meData;
+  }
 
   @override
   Future<MeData> updateProfile(
@@ -3800,6 +3845,51 @@ void main() {
     await tester.tap(find.byType(AnchorSwitch).at(3));
     await tester.pumpAndSettle();
     expect(settings.eveningReview, isTrue);
+  });
+
+  testWidgets('L04 登录后开关读写服务端偏好', (tester) async {
+    final AppSettings settings = AppSettings();
+    final _FakeAuthApi api = _FakeAuthApi()
+      ..profile = const AppProfile(
+        age: 30,
+        gender: 'undisclosed',
+        focusAreas: <String>[],
+        workStart: '09:00',
+        workEnd: '18:00',
+        energyPeak: 'morning',
+        timezone: 'Asia/Shanghai',
+        notificationsOptIn: true,
+        commentsEnabled: true,
+      );
+    final AuthRepository auth = await _auth(api: api);
+    await _signIn(auth);
+    await _pumpDesign(
+      tester,
+      const NotificationsPage(),
+      settings: settings,
+      auth: auth,
+    );
+
+    expect(find.byType(AnchorSwitch), findsNWidgets(9));
+    expect(
+      tester.widget<AnchorSwitch>(find.byType(AnchorSwitch).at(7)).value,
+      isTrue,
+      reason: 'Comments 应回显服务端的开启状态',
+    );
+
+    await tester.tap(find.byType(AnchorSwitch).at(7));
+    await tester.pumpAndSettle();
+    expect(api.notificationUpdates.last, <String, Object?>{
+      'comments_enabled': false,
+    });
+    expect(auth.profile?.commentsEnabled, isFalse);
+
+    await tester.tap(find.byType(AnchorSwitch).at(8));
+    await tester.pumpAndSettle();
+    expect(api.notificationUpdates.last, <String, Object?>{
+      'quiet_hours_enabled': false,
+    });
+    expect(auth.profile?.quietHoursEnabled, isFalse);
   });
 
   testWidgets('L06 paywall 规格齐全、年付月付可切，且无 Docket', (tester) async {

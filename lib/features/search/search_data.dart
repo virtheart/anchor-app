@@ -46,7 +46,15 @@ class SearchResults {
 }
 
 /// 通知种类决定图标与筛选归属（Reminders / Assigned / Projects）。
-enum NotificationKind { mention, assignment, brief, reminder, habit, project, streak }
+enum NotificationKind {
+  mention,
+  assignment,
+  brief,
+  reminder,
+  habit,
+  project,
+  streak,
+}
 
 enum NotificationFilter { all, reminders, mentions, assigned, projects }
 
@@ -137,9 +145,11 @@ class AppNotification {
     return AppNotification(
       id: data.id,
       kind: switch (data.kind) {
-        'mention' => NotificationKind.mention,
+        'mention' || 'comment_added' => NotificationKind.mention,
         'task_assigned' || 'assignment' => NotificationKind.assignment,
-        'brief' => NotificationKind.brief,
+        'brief' ||
+        'morning_brief' ||
+        'evening_review' => NotificationKind.brief,
         'habit_reminder' => NotificationKind.habit,
         'project_invitation' ||
         'invitation_accepted' ||

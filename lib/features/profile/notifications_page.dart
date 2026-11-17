@@ -10,10 +10,9 @@ import 'package:anchor_app/features/profile/widgets/settings_kit.dart';
 
 /// L04 Notification settings（node 2031:6851 / 2044:14513）。
 ///
-/// 七颗开关的默认值逐项照稿：Task reminders / Morning brief / Mentions /
-/// Assigned to me / Quiet hours 为开，Evening review / Comments 为关。
-/// Task reminders 同时写 AppSettings（本地系统通知排期）与服务端；
-/// Habit reminders / Project activity 是服务端偏好，直接读 profile 回显。
+/// 七颗开关的默认值逐项照稿。登录后所有开关都以服务端 profile 为准并即时
+/// 写回；本地 AppSettings 只负责系统通知排期与未登录时的预览。免打扰时段
+/// 由服务端保存并在两端使用同一套顺延规则。
 class NotificationsPage extends StatelessWidget {
   const NotificationsPage({super.key});
 
@@ -36,39 +35,17 @@ class NotificationsPage extends StatelessWidget {
     return granted;
   }
 
-  Future<void> _toggleTaskReminders(
-    BuildContext context,
-    AppSettings settings,
-    AppStrings s,
-    bool value,
-  ) async {
-    if (!await _ensurePermission(context, s, requesting: value)) return;
-    if (!context.mounted) return;
-    settings.setTaskReminders(value);
-    await _pushPreference(
-      context,
-      s,
-      (AuthRepository auth) =>
-          auth.setNotificationPreferences(taskRemindersEnabled: value),
-    );
+  TimeOfDay _timeOfDay(String raw, TimeOfDay fallback) {
+    final List<String> parts = raw.split(':');
+    if (parts.length < 2) return fallback;
+    final int? hour = int.tryParse(parts[0]);
+    final int? minute = int.tryParse(parts[1]);
+    if (hour == null || minute == null) return fallback;
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return fallback;
+    return TimeOfDay(hour: hour, minute: minute);
   }
 
-  Future<void> _toggleHabitReminders(
-    BuildContext context,
-    AppStrings s,
-    bool value,
-  ) async {
-    if (!await _ensurePermission(context, s, requesting: value)) return;
-    if (!context.mounted) return;
-    await _pushPreference(
-      context,
-      s,
-      (AuthRepository auth) =>
-          auth.setNotificationPreferences(habitRemindersEnabled: value),
-    );
-  }
-
-  Future<void> _pushPreference(
+  Future<void> _push(
     BuildContext context,
     AppStrings s,
     Future<void> Function(AuthRepository auth) call,
@@ -88,11 +65,36 @@ class NotificationsPage extends StatelessWidget {
     }
   }
 
+  Future<void> _toggleTaskReminders(
+    BuildContext context,
+    AppSettings settings,
+    AppStrings s,
+    bool value,
+  ) async {
+    if (!await _ensurePermission(context, s, requesting: value)) return;
+    if (!context.mounted) return;
+    settings.setTaskReminders(value);
+    await _push(
+      context,
+      s,
+      (AuthRepository auth) =>
+          auth.setNotificationPreferences(taskRemindersEnabled: value),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
     final AppSettings settings = AppSettingsScope.of(context);
     final AppProfile? profile = AuthScope.maybeOf(context)?.profile;
+    final TimeOfDay morningTime = _timeOfDay(
+      profile?.morningBriefTime ?? '',
+      settings.morningBriefTime,
+    );
+    final TimeOfDay eveningTime = _timeOfDay(
+      profile?.eveningReviewTime ?? '',
+      settings.eveningReviewTime,
+    );
 
     return SettingsPageScaffold(
       title: s.settingNotifications,
@@ -107,7 +109,7 @@ class NotificationsPage extends StatelessWidget {
               height: 62,
               trailing: AnchorSwitch(
                 label: s.notifTaskReminders,
-                value: settings.taskReminders,
+                value: profile?.taskRemindersEnabled ?? settings.taskReminders,
                 onChanged: (bool value) =>
                     _toggleTaskReminders(context, settings, s, value),
               ),
@@ -120,30 +122,53 @@ class NotificationsPage extends StatelessWidget {
               trailing: AnchorSwitch(
                 label: s.notifHabitReminders,
                 value: profile?.habitRemindersEnabled ?? true,
-                onChanged: (bool value) =>
-                    _toggleHabitReminders(context, s, value),
+                onChanged: (bool value) => _push(
+                  context,
+                  s,
+                  (AuthRepository auth) => auth.setNotificationPreferences(
+                    habitRemindersEnabled: value,
+                  ),
+                ),
               ),
             ),
             SettingsRow(
               icon: Icons.wb_sunny_outlined,
               title: s.settingMorningBrief,
-              subtitle: s.notifMorningBriefSub(settings.morningBriefTime),
+              subtitle: s.notifMorningBriefSub(morningTime),
               height: 62,
               trailing: AnchorSwitch(
                 label: s.settingMorningBrief,
-                value: settings.morningBrief,
-                onChanged: settings.setMorningBrief,
+                value: profile?.morningBriefEnabled ?? settings.morningBrief,
+                onChanged: (bool value) {
+                  settings.setMorningBrief(value);
+                  _push(
+                    context,
+                    s,
+                    (AuthRepository auth) => auth.setNotificationPreferences(
+                      morningBriefEnabled: value,
+                    ),
+                  );
+                },
               ),
             ),
             SettingsRow(
               icon: Icons.bedtime_outlined,
               title: s.settingEveningReview,
-              subtitle: s.time(settings.eveningReviewTime),
+              subtitle: s.time(eveningTime),
               height: 58,
               trailing: AnchorSwitch(
                 label: s.settingEveningReview,
-                value: settings.eveningReview,
-                onChanged: settings.setEveningReview,
+                value: profile?.eveningReviewEnabled ?? settings.eveningReview,
+                onChanged: (bool value) {
+                  settings.setEveningReview(value);
+                  _push(
+                    context,
+                    s,
+                    (AuthRepository auth) => auth.setNotificationPreferences(
+                      eveningReviewEnabled: value,
+                    ),
+                  );
+                },
               ),
             ),
           ],
@@ -157,8 +182,16 @@ class NotificationsPage extends StatelessWidget {
               title: s.notifMentions,
               trailing: AnchorSwitch(
                 label: s.notifMentions,
-                value: settings.mentions,
-                onChanged: settings.setMentions,
+                value: profile?.mentionsEnabled ?? settings.mentions,
+                onChanged: (bool value) {
+                  settings.setMentions(value);
+                  _push(
+                    context,
+                    s,
+                    (AuthRepository auth) =>
+                        auth.setNotificationPreferences(mentionsEnabled: value),
+                  );
+                },
               ),
             ),
             SettingsRow(
@@ -166,8 +199,17 @@ class NotificationsPage extends StatelessWidget {
               title: s.notifAssignedToMe,
               trailing: AnchorSwitch(
                 label: s.notifAssignedToMe,
-                value: settings.assignedToMe,
-                onChanged: settings.setAssignedToMe,
+                value: profile?.assignedToMeEnabled ?? settings.assignedToMe,
+                onChanged: (bool value) {
+                  settings.setAssignedToMe(value);
+                  _push(
+                    context,
+                    s,
+                    (AuthRepository auth) => auth.setNotificationPreferences(
+                      assignedToMeEnabled: value,
+                    ),
+                  );
+                },
               ),
             ),
             SettingsRow(
@@ -178,7 +220,7 @@ class NotificationsPage extends StatelessWidget {
               trailing: AnchorSwitch(
                 label: s.notifProjectActivity,
                 value: profile?.projectActivityEnabled ?? true,
-                onChanged: (bool value) => _pushPreference(
+                onChanged: (bool value) => _push(
                   context,
                   s,
                   (AuthRepository auth) => auth.setNotificationPreferences(
@@ -192,8 +234,16 @@ class NotificationsPage extends StatelessWidget {
               title: s.notifComments,
               trailing: AnchorSwitch(
                 label: s.notifComments,
-                value: settings.comments,
-                onChanged: settings.setComments,
+                value: profile?.commentsEnabled ?? settings.comments,
+                onChanged: (bool value) {
+                  settings.setComments(value);
+                  _push(
+                    context,
+                    s,
+                    (AuthRepository auth) =>
+                        auth.setNotificationPreferences(commentsEnabled: value),
+                  );
+                },
               ),
             ),
           ],
@@ -209,8 +259,17 @@ class NotificationsPage extends StatelessWidget {
               height: 62,
               trailing: AnchorSwitch(
                 label: s.notifQuietHours,
-                value: settings.quietHours,
-                onChanged: settings.setQuietHours,
+                value: profile?.quietHoursEnabled ?? settings.quietHours,
+                onChanged: (bool value) {
+                  settings.setQuietHours(value);
+                  _push(
+                    context,
+                    s,
+                    (AuthRepository auth) => auth.setNotificationPreferences(
+                      quietHoursEnabled: value,
+                    ),
+                  );
+                },
               ),
             ),
           ],

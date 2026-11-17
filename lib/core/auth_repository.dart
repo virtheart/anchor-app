@@ -169,6 +169,16 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
     bool? taskRemindersEnabled,
     bool? habitRemindersEnabled,
     bool? projectActivityEnabled,
+    bool? mentionsEnabled,
+    bool? commentsEnabled,
+    bool? assignedToMeEnabled,
+    bool? quietHoursEnabled,
+    String? quietHoursStart,
+    String? quietHoursEnd,
+    bool? morningBriefEnabled,
+    String? morningBriefTime,
+    bool? eveningReviewEnabled,
+    String? eveningReviewTime,
   }) async {
     final MeData me = await _withAuth(
       (String token) => _api.updateNotificationSettings(
@@ -176,6 +186,16 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
         taskRemindersEnabled: taskRemindersEnabled,
         habitRemindersEnabled: habitRemindersEnabled,
         projectActivityEnabled: projectActivityEnabled,
+        mentionsEnabled: mentionsEnabled,
+        commentsEnabled: commentsEnabled,
+        assignedToMeEnabled: assignedToMeEnabled,
+        quietHoursEnabled: quietHoursEnabled,
+        quietHoursStart: quietHoursStart,
+        quietHoursEnd: quietHoursEnd,
+        morningBriefEnabled: morningBriefEnabled,
+        morningBriefTime: morningBriefTime,
+        eveningReviewEnabled: eveningReviewEnabled,
+        eveningReviewTime: eveningReviewTime,
       ),
     );
     _applyMe(me);

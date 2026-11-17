@@ -56,20 +56,30 @@ class LocalHabit {
 
 /// iOS 待处理通知上限 64，留点余量只排最近 50 条。
 const int localReminderLimit = 50;
-const int quietHoursStart = 22;
-const int quietHoursEnd = 7;
+const int defaultQuietHoursStart = 22;
+const int defaultQuietHoursEnd = 8;
 
-/// 把绝对提醒时刻换算成本地墙钟时间；落在免打扰时段就顺延到 7:00。
+/// 把绝对提醒时刻换算成本地墙钟时间；落在免打扰时段就顺延到时段结束。
 ///
-/// 只处理 22:00–07:00 这一段：22 点后的提醒挪到次日 7 点，凌晨的挪到当天 7 点。
-DateTime quietAdjusted(DateTime local) {
-  if (local.hour >= quietHoursStart) {
-    return DateTime(local.year, local.month, local.day + 1, quietHoursEnd);
+/// 支持跨午夜（22:00–08:00）与同一天内的窗口，和后端 `quiet_shift` 同语义。
+DateTime quietAdjusted(
+  DateTime local, {
+  int startHour = defaultQuietHoursStart,
+  int endHour = defaultQuietHoursEnd,
+}) {
+  if (startHour == endHour) return local;
+  final int hour = local.hour;
+  final bool inQuiet = startHour > endHour
+      ? hour >= startHour || hour < endHour
+      : hour >= startHour && hour < endHour;
+  if (!inQuiet) return local;
+  if (startHour < endHour) {
+    return DateTime(local.year, local.month, local.day, endHour);
   }
-  if (local.hour < quietHoursEnd) {
-    return DateTime(local.year, local.month, local.day, quietHoursEnd);
+  if (hour >= startHour) {
+    return DateTime(local.year, local.month, local.day + 1, endHour);
   }
-  return local;
+  return DateTime(local.year, local.month, local.day, endHour);
 }
 
 /// FNV-1a：同一任务的系统通知 id 在每次排期时都一样，先 cancelAll 也不会串号。
@@ -88,6 +98,8 @@ List<LocalReminder> planLocalReminders(
   required DateTime now,
   required bool enabled,
   required bool quietHours,
+  int quietStartHour = defaultQuietHoursStart,
+  int quietEndHour = defaultQuietHoursEnd,
   required String Function(TaskData task) body,
   int limit = localReminderLimit,
 }) {
@@ -99,7 +111,9 @@ List<LocalReminder> planLocalReminders(
     final DateTime? remindAt = task.remindAt;
     if (remindAt == null || task.done || task.skipped) continue;
     final DateTime local = remindAt.toLocal();
-    final DateTime when = quietHours ? quietAdjusted(local) : local;
+    final DateTime when = quietHours
+        ? quietAdjusted(local, startHour: quietStartHour, endHour: quietEndHour)
+        : local;
     if (!when.isAfter(localNow)) continue;
     final int id = localReminderId(task.id);
     if (!ids.add(id)) continue;
@@ -127,6 +141,8 @@ List<LocalReminder> planHabitReminders(
   required DateTime now,
   required bool enabled,
   required bool quietHours,
+  int quietStartHour = defaultQuietHoursStart,
+  int quietEndHour = defaultQuietHoursEnd,
   required String body,
   int limit = localReminderLimit,
 }) {
@@ -177,7 +193,13 @@ List<LocalReminder> planHabitReminders(
       planned.add(
         LocalReminder(
           id: localReminderId('habit:${habit.id}:$dateKey'),
-          when: quietHours ? quietAdjusted(when) : when,
+          when: quietHours
+              ? quietAdjusted(
+                  when,
+                  startHour: quietStartHour,
+                  endHour: quietEndHour,
+                )
+              : when,
           habitId: habit.id,
           title: habit.name,
           body: body,
@@ -202,9 +224,11 @@ DateTime? _parseReminderTime(String? raw) {
   return DateTime(2000, 1, 1, hour, minute);
 }
 
-DateTime _weekStart(DateTime date) =>
-    DateTime(date.year, date.month, date.day)
-        .subtract(Duration(days: date.weekday - DateTime.monday));
+DateTime _weekStart(DateTime date) => DateTime(
+  date.year,
+  date.month,
+  date.day,
+).subtract(Duration(days: date.weekday - DateTime.monday));
 
 /// 本地系统通知：App 退到后台时把接下来的提醒排进系统，回到前台再撤销，
 /// 与 WebSocket 的前台推送不重复。排期时刻全部来自服务端的 remind_at。
@@ -260,6 +284,8 @@ class LocalNotificationService {
     required List<TaskData> tasks,
     required bool enabled,
     required bool quietHours,
+    int quietStartHour = defaultQuietHoursStart,
+    int quietEndHour = defaultQuietHoursEnd,
     required DateTime now,
     required String Function(TaskData task) body,
     List<LocalHabit> habits = const <LocalHabit>[],
@@ -276,6 +302,8 @@ class LocalNotificationService {
           now: now,
           enabled: enabled,
           quietHours: quietHours,
+          quietStartHour: quietStartHour,
+          quietEndHour: quietEndHour,
           body: body,
           limit: localReminderLimit,
         ),
@@ -284,6 +312,8 @@ class LocalNotificationService {
           now: now,
           enabled: habitRemindersEnabled,
           quietHours: quietHours,
+          quietStartHour: quietStartHour,
+          quietEndHour: quietEndHour,
           body: habitBody,
           limit: localReminderLimit,
         ),

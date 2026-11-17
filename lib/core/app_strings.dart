@@ -1074,7 +1074,7 @@ class AppStrings {
   String get notifAssignedToMe => _zh ? '分配给我' : 'Assigned to me';
   String get notifComments => _zh ? '我任务的评论' : 'Comments on my tasks';
   String get notifQuietHours => _zh ? '免打扰时段' : 'Quiet hours';
-  String get notifQuietHoursRange => _zh ? '22:00 - 7:00' : '10 PM - 7 AM';
+  String get notifQuietHoursRange => _zh ? '22:00 - 8:00' : '10 PM - 8 AM';
   String get notifLocalReminderBody => _zh ? '该做这件事了' : 'Time for this task';
   String get notifLocalHabitBody => _zh ? '该打卡了' : 'Time to check in';
   String get notifPermissionDenied => _zh

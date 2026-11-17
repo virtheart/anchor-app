@@ -67,21 +67,36 @@ void main() {
     expect(planned.first.body, 'body sooner');
   });
 
-  test('免打扰时段顺延到 7:00', () {
+  test('免打扰时段顺延到 8:00', () {
     expect(
       quietAdjusted(DateTime(2026, 11, 17, 23, 15)),
-      DateTime(2026, 11, 18, 7),
+      DateTime(2026, 11, 18, 8),
     );
     expect(
       quietAdjusted(DateTime(2026, 11, 17, 6, 30)),
-      DateTime(2026, 11, 17, 7),
+      DateTime(2026, 11, 17, 8),
     );
     expect(
-      quietAdjusted(DateTime(2026, 11, 17, 7, 0)),
-      DateTime(2026, 11, 17, 7, 0),
+      quietAdjusted(DateTime(2026, 11, 17, 8, 0)),
+      DateTime(2026, 11, 17, 8, 0),
     );
     expect(
       quietAdjusted(DateTime(2026, 11, 17, 12, 30)),
+      DateTime(2026, 11, 17, 12, 30),
+    );
+  });
+
+  test('免打扰时段支持服务端下发的自定义窗口', () {
+    expect(
+      quietAdjusted(DateTime(2026, 11, 17, 23, 30), startHour: 23, endHour: 7),
+      DateTime(2026, 11, 18, 7),
+    );
+    expect(
+      quietAdjusted(DateTime(2026, 11, 17, 13, 30), startHour: 13, endHour: 14),
+      DateTime(2026, 11, 17, 14),
+    );
+    expect(
+      quietAdjusted(DateTime(2026, 11, 17, 12, 30), startHour: 13, endHour: 14),
       DateTime(2026, 11, 17, 12, 30),
     );
   });
@@ -158,15 +173,12 @@ void main() {
       body: 'habit body',
     );
 
-    expect(
-      planned.map((LocalReminder item) => item.when).toList(),
-      <DateTime>[
-        DateTime(2026, 11, 23, 10),
-        DateTime(2026, 11, 24, 10),
-        DateTime(2026, 11, 25, 10),
-        DateTime(2026, 11, 26, 10),
-      ],
-    );
+    expect(planned.map((LocalReminder item) => item.when).toList(), <DateTime>[
+      DateTime(2026, 11, 23, 10),
+      DateTime(2026, 11, 24, 10),
+      DateTime(2026, 11, 25, 10),
+      DateTime(2026, 11, 26, 10),
+    ]);
   });
 
   test('每周三次的习惯本周已完成两次，只再排一次', () {
@@ -177,10 +189,7 @@ void main() {
           name: 'Gym',
           reminderTime: '10:00:00',
           cadence: 'three_per_week',
-          doneDates: <DateTime>[
-            DateTime(2026, 11, 16),
-            DateTime(2026, 11, 17),
-          ],
+          doneDates: <DateTime>[DateTime(2026, 11, 16), DateTime(2026, 11, 17)],
         ),
       ],
       now: now,
@@ -189,10 +198,10 @@ void main() {
       body: 'habit body',
     );
 
-    expect(
-      planned.map((LocalReminder item) => item.when).toList(),
-      <DateTime>[DateTime(2026, 11, 18, 10), DateTime(2026, 11, 23, 10)],
-    );
+    expect(planned.map((LocalReminder item) => item.when).toList(), <DateTime>[
+      DateTime(2026, 11, 18, 10),
+      DateTime(2026, 11, 23, 10),
+    ]);
   });
 
   test('习惯提醒遵循开关与免打扰时段', () {
@@ -219,6 +228,6 @@ void main() {
       quietHours: true,
       body: 'habit body',
     );
-    expect(planned.first.when, DateTime(2026, 11, 18, 7));
+    expect(planned.first.when, DateTime(2026, 11, 18, 8));
   });
 }

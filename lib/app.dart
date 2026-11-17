@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
 import 'package:anchor_app/core/focus_api.dart';
@@ -163,10 +164,13 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
         widget.auth.user != null &&
         widget.auth.profile?.habitRemindersEnabled != false;
     final AppStrings strings = _strings();
+    final AppProfile? profile = widget.auth.profile;
     await _localNotifications.sync(
       tasks: _tasks.tasks,
       enabled: enabled,
-      quietHours: widget.settings.quietHours,
+      quietHours: profile?.quietHoursEnabled ?? widget.settings.quietHours,
+      quietStartHour: _quietHour(profile?.quietHoursStart, 22),
+      quietEndHour: _quietHour(profile?.quietHoursEnd, 8),
       now: DateTime.now(),
       body: (TaskData _) => strings.notifLocalReminderBody,
       habits: <LocalHabit>[
@@ -199,6 +203,12 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
         widget.settings.locale?.languageCode ??
         WidgetsBinding.instance.platformDispatcher.locale.languageCode;
     return AppStrings(Locale(code == 'zh' ? 'zh' : 'en'));
+  }
+
+  int _quietHour(String? value, int fallback) {
+    final String? head = value?.split(':').first;
+    final int? parsed = head == null ? null : int.tryParse(head);
+    return parsed != null && parsed >= 0 && parsed <= 23 ? parsed : fallback;
   }
 
   @override

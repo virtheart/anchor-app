@@ -73,6 +73,33 @@ class SettingsPage extends StatelessWidget {
     if (picked != null) onPicked(picked);
   }
 
+  /// 早报 / 晚间回顾时间同样存在服务端，后面调度器按它生成通知。
+  Future<void> _pushBriefTime(
+    BuildContext context, {
+    required bool morning,
+    required TimeOfDay value,
+  }) async {
+    final AuthRepository? auth = AuthScope.maybeOf(context);
+    if (auth == null || auth.user == null || auth.profile == null) return;
+    final String hhmm =
+        '${value.hour.toString().padLeft(2, '0')}:'
+        '${value.minute.toString().padLeft(2, '0')}';
+    try {
+      await auth.setNotificationPreferences(
+        morningBriefTime: morning ? hhmm : null,
+        eveningReviewTime: morning ? null : hhmm,
+      );
+    } on ApiException {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppStrings.of(context).networkErrorTitle),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
   /// 工作时间是「开始 → 结束」两次滚轮；中途取消则不改原值。
   ///
   /// 档案存在服务端：引导里填的 9:00–18:00 会显示在这里，改完也写回同一份，
@@ -193,10 +220,21 @@ class SettingsPage extends StatelessWidget {
     final AppProfile? profile = auth?.profile;
 
     // 引导里填过就以后端档案为准；没有档案时才用本地默认值。
-    final TimeOfDay workStart = _clockOf(profile?.workStart, settings.workStart);
+    final TimeOfDay workStart = _clockOf(
+      profile?.workStart,
+      settings.workStart,
+    );
     final TimeOfDay workEnd = _clockOf(profile?.workEnd, settings.workEnd);
     final String workHours =
         '${s.timeShort(workStart)} - ${s.timeShort(workEnd)}';
+    final TimeOfDay morningBrief = _clockOf(
+      profile?.morningBriefTime,
+      settings.morningBriefTime,
+    );
+    final TimeOfDay eveningReview = _clockOf(
+      profile?.eveningReviewTime,
+      settings.eveningReviewTime,
+    );
     final String timeZoneKey = profile == null
         ? settings.timeZone
         : timeZoneKeyForIana(profile.timezone) ?? profile.timezone;
@@ -251,25 +289,31 @@ class SettingsPage extends StatelessWidget {
               SettingsRow(
                 icon: Icons.wb_sunny_outlined,
                 title: s.settingMorningBrief,
-                value: s.time(settings.morningBriefTime),
+                value: s.time(morningBrief),
                 showChevron: true,
                 onTap: () => _pickTime(
                   context,
                   title: s.settingMorningBrief,
-                  value: settings.morningBriefTime,
-                  onPicked: settings.setMorningBriefTime,
+                  value: morningBrief,
+                  onPicked: (TimeOfDay picked) {
+                    settings.setMorningBriefTime(picked);
+                    _pushBriefTime(context, morning: true, value: picked);
+                  },
                 ),
               ),
               SettingsRow(
                 icon: Icons.bedtime_outlined,
                 title: s.settingEveningReview,
-                value: s.time(settings.eveningReviewTime),
+                value: s.time(eveningReview),
                 showChevron: true,
                 onTap: () => _pickTime(
                   context,
                   title: s.settingEveningReview,
-                  value: settings.eveningReviewTime,
-                  onPicked: settings.setEveningReviewTime,
+                  value: eveningReview,
+                  onPicked: (TimeOfDay picked) {
+                    settings.setEveningReviewTime(picked);
+                    _pushBriefTime(context, morning: false, value: picked);
+                  },
                 ),
               ),
               SettingsRow(
