@@ -53,6 +53,12 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>用于拍摄并设置你的头像。</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>用于把已排期的任务写入手机日历。</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>用于创建并更新 Anchor 待办中的日程。</string>
+	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+	<string>用于把任务添加为日历日程。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>用于从相册选择并设置你的头像。</string>
 	<key>UIApplicationSceneManifest</key>
@@ -78,6 +84,10 @@
 	</dict>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

@@ -876,6 +876,37 @@ class AppStrings {
       _zh ? '下班时间需晚于上班时间' : 'End time must be after start time';
   String get settingAppearance => _zh ? '外观' : 'Appearance';
   String get settingNotifications => notificationsLabel;
+  String get settingCalendarSync => _zh ? '日历同步' : 'Calendar sync';
+  String get settingCalendarSyncSub =>
+      _zh ? '把已排期的任务写入手机日历' : 'Add scheduled tasks to your phone calendar';
+
+  // ── 设备日历同步 ───────────────────────────────────────────────────────────
+  String get calendarSyncTitle => _zh ? '日历同步' : 'Calendar sync';
+  String get calendarSyncIntro => _zh
+      ? '开启后，Anchor 会把已排期的未完成任务写进手机日历里的「Anchor 待办」日历。完成、改期或删除任务时，对应日程会跟着更新。'
+      : 'When on, Anchor writes scheduled open tasks into an “Anchor 待办” calendar on this device. Completing, rescheduling or deleting a task updates its event.';
+  String get calendarSyncEnable => _zh ? '开启同步' : 'Turn on sync';
+  String get calendarSyncDisable => _zh ? '关闭同步' : 'Turn off sync';
+  String get calendarSyncDisableNote => _zh
+      ? '关闭后会移除已写入手机日历的 Anchor 日程。'
+      : 'Turning this off removes the Anchor events written to your calendar.';
+  String get calendarSyncNow => _zh ? '立即同步' : 'Sync now';
+  String get calendarSyncNever => _zh ? '尚未同步' : 'Not synced yet';
+  String get calendarSyncLast => _zh ? '上次同步' : 'Last synced';
+  String get calendarSyncPermissionDenied => _zh
+      ? '未获得日历权限。请在系统设置里允许 Anchor 访问日历后再试。'
+      : 'Calendar access wasn’t granted. Allow it in system settings and try again.';
+  String get calendarSyncOpenSettings => _zh ? '前往系统设置' : 'Open settings';
+  String get calendarSyncFailed => _zh
+      ? '同步失败，请稍后重试'
+      : 'Sync failed. Try again later.';
+  String get calendarSyncUnsupported => _zh
+      ? '当前设备不支持日历同步'
+      : 'Calendar sync isn’t available on this device';
+  String get calendarSyncTasksCount => _zh ? '个日程已同步' : 'events synced';
+  String calendarSyncSummary(int created, int updated, int removed) => _zh
+      ? '新增 $created · 更新 $updated · 移除 $removed'
+      : '$created added · $updated updated · $removed removed';
 
   /// L02 最下面的退出登录：确认后清掉本地 token，回到 A01 → A02。
   String get signOutLabel => _zh ? '退出登录' : 'Log out';

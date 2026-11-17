@@ -13,6 +13,12 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+// 个推凭证在构建时注入，例如：
+//   ./gradlew assembleRelease -PGETUI_APPID=xxx -PXIAOMI_APP_ID=xxx -PXIAOMI_APP_KEY=xxx
+// 也可写进 ~/.gradle/gradle.properties。缺失时 App 仍可构建，只是收不到厂商推送。
+fun pushProperty(name: String): String =
+    (project.findProperty(name) as String?) ?: System.getenv(name) ?: ""
+
 android {
     namespace = "com.virtheart.anchor"
 //    compileSdk = flutter.compileSdkVersion
@@ -38,6 +44,21 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders.putAll(
+            mapOf(
+                "GETUI_APPID" to pushProperty("GETUI_APPID"),
+                "GETUI_APP_ID" to pushProperty("GETUI_APPID"),
+                "XIAOMI_APP_ID" to pushProperty("XIAOMI_APP_ID"),
+                "XIAOMI_APP_KEY" to pushProperty("XIAOMI_APP_KEY"),
+                "MEIZU_APP_ID" to "",
+                "MEIZU_APP_KEY" to "",
+                "HUAWEI_APP_ID" to "",
+                "OPPO_APP_KEY" to "",
+                "OPPO_APP_SECRET" to "",
+                "VIVO_APP_ID" to "",
+                "VIVO_APP_KEY" to "",
+            )
+        )
     }
 
     signingConfigs {
@@ -68,4 +89,6 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    implementation("com.getui:gtsdk:3.3.16.0")
+    implementation("com.getui:gtc:3.3.4.0")
 }

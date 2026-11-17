@@ -9,6 +9,7 @@ import 'package:anchor_app/core/auth_scope.dart';
 import 'package:anchor_app/core/task_api.dart';
 import 'package:anchor_app/features/profile/about_page.dart';
 import 'package:anchor_app/features/profile/appearance_page.dart';
+import 'package:anchor_app/features/profile/calendar_sync_page.dart';
 import 'package:anchor_app/features/profile/legal_page.dart';
 import 'package:anchor_app/features/profile/notifications_page.dart';
 import 'package:anchor_app/features/profile/privacy_settings_page.dart';
@@ -33,6 +34,7 @@ class SettingsPage extends StatelessWidget {
 
   static const Key appearanceRowKey = Key('settings_appearance_row');
   static const Key notificationsRowKey = Key('settings_notifications_row');
+  static const Key calendarSyncRowKey = Key('settings_calendar_sync_row');
   static const Key languageRowKey = Key('settings_language_row');
   static const Key signOutKey = Key('settings_sign_out');
   static const Key securityCenterRowKey = Key('settings_security_center_row');
@@ -371,6 +373,15 @@ class SettingsPage extends StatelessWidget {
               title: s.settingNotifications,
               showChevron: true,
               onTap: () => _open(context, const NotificationsPage()),
+            ),
+            SettingsRow(
+              key: calendarSyncRowKey,
+              icon: Icons.calendar_month_outlined,
+              title: s.settingCalendarSync,
+              subtitle: s.settingCalendarSyncSub,
+              height: 62,
+              showChevron: true,
+              onTap: () => _open(context, const CalendarSyncPage()),
             ),
           ],
         ),

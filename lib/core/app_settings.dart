@@ -149,6 +149,10 @@ class AppSettings extends ChangeNotifier {
   bool _usageAnalytics = true;
   bool _locationReminders = false;
 
+  // ── 设备日历同步（本地保存） ──────────────────────────────────────────────
+  bool _calendarSync = false;
+  DateTime? _calendarLastSync;
+
   // ── 搜索历史（K01 Recent，最近 5 条，最新在前） ───────────────────────────
   List<String> _recentSearches = const <String>[];
 
@@ -190,6 +194,8 @@ class AppSettings extends ChangeNotifier {
   bool get personalizedContent => _personalizedContent;
   bool get usageAnalytics => _usageAnalytics;
   bool get locationReminders => _locationReminders;
+  bool get calendarSync => _calendarSync;
+  DateTime? get calendarLastSync => _calendarLastSync;
   List<String> get recentSearches =>
       List<String>.unmodifiable(_recentSearches);
   List<AssistantRecentEntry> get assistantRecents =>
@@ -235,6 +241,10 @@ class AppSettings extends ChangeNotifier {
   void setUsageAnalytics(bool value) => _update(() => _usageAnalytics = value);
   void setLocationReminders(bool value) =>
       _update(() => _locationReminders = value);
+
+  void setCalendarSync(bool value) => _update(() => _calendarSync = value);
+  void setCalendarLastSync(DateTime? value) =>
+      _update(() => _calendarLastSync = value);
 
   /// 记录一次搜索；相同的旧词会被提到最前，只保留最近 5 条。
   void addRecentSearch(String text) {
@@ -310,6 +320,9 @@ class AppSettings extends ChangeNotifier {
     _personalizedContent = p.getBool('${_prefix}personalized_content') ?? true;
     _usageAnalytics = p.getBool('${_prefix}usage_analytics') ?? true;
     _locationReminders = p.getBool('${_prefix}location_reminders') ?? false;
+    _calendarSync = p.getBool('${_prefix}calendar_sync') ?? false;
+    final String? lastSync = p.getString('${_prefix}calendar_last_sync');
+    _calendarLastSync = lastSync == null ? null : DateTime.tryParse(lastSync);
 
     _recentSearches =
         p.getStringList('${_prefix}recent_searches') ?? const <String>[];
@@ -364,6 +377,16 @@ class AppSettings extends ChangeNotifier {
     await p.setBool('${_prefix}personalized_content', _personalizedContent);
     await p.setBool('${_prefix}usage_analytics', _usageAnalytics);
     await p.setBool('${_prefix}location_reminders', _locationReminders);
+    await p.setBool('${_prefix}calendar_sync', _calendarSync);
+    final DateTime? lastSync = _calendarLastSync;
+    if (lastSync == null) {
+      await p.remove('${_prefix}calendar_last_sync');
+    } else {
+      await p.setString(
+        '${_prefix}calendar_last_sync',
+        lastSync.toIso8601String(),
+      );
+    }
     await p.setStringList('${_prefix}recent_searches', _recentSearches);
     await p.setStringList('${_prefix}assistant_recents', <String>[
       for (final AssistantRecentEntry entry in _assistantRecents)

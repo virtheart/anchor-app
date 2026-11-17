@@ -9,6 +9,7 @@ import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
+import 'package:anchor_app/core/calendar_sync.dart';
 import 'package:anchor_app/core/focus_api.dart';
 import 'package:anchor_app/core/focus_store.dart';
 import 'package:anchor_app/core/habit_api.dart';
@@ -19,6 +20,8 @@ import 'package:anchor_app/core/membership_api.dart';
 import 'package:anchor_app/core/membership_store.dart';
 import 'package:anchor_app/core/notification_api.dart';
 import 'package:anchor_app/core/notification_scope.dart';
+import 'package:anchor_app/core/push_api.dart';
+import 'package:anchor_app/core/push_service.dart';
 import 'package:anchor_app/core/search_api.dart';
 import 'package:anchor_app/core/sharing_api.dart';
 import 'package:anchor_app/core/sharing_scope.dart';
@@ -28,6 +31,7 @@ import 'package:anchor_app/core/task_scope.dart';
 import 'package:anchor_app/core/task_store.dart';
 import 'package:anchor_app/features/habits/habit_scope.dart';
 import 'package:anchor_app/features/habits/habits_data.dart';
+import 'package:anchor_app/features/search/notifications_page.dart';
 import 'package:anchor_app/features/search/search_data.dart';
 import 'package:anchor_app/features/splash/splash_page.dart';
 
@@ -54,6 +58,10 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
   late SharingStore _sharing;
   late MembershipStore _membership;
   late SearchApi _search;
+  late AppPushService _push;
+  late CalendarSyncService _calendarSync;
+  Timer? _calendarSyncTimer;
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   final LocalNotificationService _localNotifications =
       LocalNotificationService();
   String? _notificationUserId;
@@ -70,6 +78,12 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     _sharing = SharingStore(api: DioSharingApi(widget.auth));
     _membership = MembershipStore(api: DioMembershipApi(widget.auth));
     _search = DioSearchApi(widget.auth);
+    _push = AppPushService(
+      DioPushApi(widget.auth),
+      onNotificationTap: _openNotifications,
+    );
+    _calendarSync = CalendarSyncService(preferences: widget.settings.prefs);
+    _tasks.addListener(_scheduleCalendarSync);
     widget.auth.addListener(_syncSession);
     _syncSession();
     // 冷启动时撤销上一次后台留下的待发提醒：用户已经在前台，提醒改由
@@ -91,6 +105,7 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.auth != widget.auth) {
       oldWidget.auth.removeListener(_syncSession);
+      _tasks.removeListener(_scheduleCalendarSync);
       _tasks.dispose();
       _notifications.dispose();
       _insights.dispose();
@@ -99,6 +114,7 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
       _sharing.dispose();
       _membership.dispose();
       _tasks = TaskStore(DioTaskApi(widget.auth));
+      _tasks.addListener(_scheduleCalendarSync);
       _notifications = _createNotifications(widget.auth);
       _insights = InsightsStore(api: DioInsightsApi(widget.auth));
       _habits = HabitsStore(api: DioHabitApi(widget.auth));
@@ -106,6 +122,10 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
       _sharing = SharingStore(api: DioSharingApi(widget.auth));
       _membership = MembershipStore(api: DioMembershipApi(widget.auth));
       _search = DioSearchApi(widget.auth);
+      _push = AppPushService(
+        DioPushApi(widget.auth),
+        onNotificationTap: _openNotifications,
+      );
       _notificationUserId = null;
       widget.auth.addListener(_syncSession);
       _syncSession();
@@ -130,6 +150,8 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     }
     if (userId == _notificationUserId) return;
     _notificationUserId = userId;
+    unawaited(_push.setSignedIn(userId != null));
+    _scheduleCalendarSync();
     if (userId == null) {
       _notifications.detach();
       unawaited(_localNotifications.cancelAll());
@@ -154,6 +176,7 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
           _notifications.load();
         }
         unawaited(_localNotifications.cancelAll());
+        _scheduleCalendarSync();
       case AppLifecycleState.inactive:
         break;
       case AppLifecycleState.hidden:
@@ -217,6 +240,30 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     return AppStrings(Locale(code == 'zh' ? 'zh' : 'en'));
   }
 
+  /// 任务列表变化（加载、改期、完成）后防抖同步一次；服务内部还有 30 秒
+  /// 节流，避免频繁拖动任务时连续调用系统日历。
+  void _scheduleCalendarSync() {
+    if (!widget.settings.calendarSync) return;
+    if (widget.auth.state != AuthSessionState.ready ||
+        widget.auth.user == null ||
+        !_tasks.loaded) {
+      return;
+    }
+    _calendarSyncTimer?.cancel();
+    _calendarSyncTimer = Timer(const Duration(seconds: 2), () {
+      unawaited(_calendarSync.sync(_tasks.tasks));
+    });
+  }
+
+  void _openNotifications() {
+    if (widget.auth.user == null) return;
+    _navigatorKey.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => const NotificationsCenterPage(),
+      ),
+    );
+  }
+
   int _quietHour(String? value, int fallback) {
     final String? head = value?.split(':').first;
     final int? parsed = head == null ? null : int.tryParse(head);
@@ -227,6 +274,8 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.auth.removeListener(_syncSession);
+    _calendarSyncTimer?.cancel();
+    _tasks.removeListener(_scheduleCalendarSync);
     _tasks.dispose();
     _notifications.dispose();
     _insights.dispose();
@@ -234,6 +283,7 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     _focus.dispose();
     _sharing.dispose();
     _membership.dispose();
+    _calendarSync.dispose();
     super.dispose();
   }
 
@@ -259,10 +309,12 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
                       api: _search,
                       child: AppSettingsScope(
                         settings: widget.settings,
-                        child: ListenableBuilder(
-                          listenable: widget.settings,
-                          builder: (BuildContext context, Widget? _) =>
-                              MaterialApp(
+                        child: CalendarSyncScope(
+                          service: _calendarSync,
+                          child: ListenableBuilder(
+                            listenable: widget.settings,
+                            builder: (BuildContext context, Widget? _) =>
+                                MaterialApp(
                                 title: 'Anchor 待办',
                                 debugShowCheckedModeBanner: false,
                                 theme: AppTheme.light,
@@ -281,8 +333,10 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
                                       GlobalWidgetsLocalizations.delegate,
                                       GlobalCupertinoLocalizations.delegate,
                                     ],
+                                navigatorKey: _navigatorKey,
                                 home: SplashPage(auth: widget.auth),
                               ),
+                          ),
                         ),
                       ),
                     ),
