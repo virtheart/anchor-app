@@ -389,7 +389,11 @@ class AppStrings {
 
   List<String> get calendarNames => _zh
       ? const <String>['手机日历', '邮箱日历', '订阅日历']
-      : const <String>['Phone calendar', 'Email calendar', 'Subscribed calendars'];
+      : const <String>[
+          'Phone calendar',
+          'Email calendar',
+          'Subscribed calendars',
+        ];
 
   List<String> get calendarSubtitles => _zh
       ? const <String>['读取设备上的日程', '工作或个人', '从链接订阅的日历']
@@ -485,9 +489,8 @@ class AppStrings {
     return m == 0 ? '${h}h' : '${h}h ${m}m';
   }
 
-  String dayRibbonMeeting(int count) => _zh
-      ? '$count 个会议'
-      : (count == 1 ? '1 meeting' : '$count meetings');
+  String dayRibbonMeeting(int count) =>
+      _zh ? '$count 个会议' : (count == 1 ? '1 meeting' : '$count meetings');
 
   String dayRibbonFocus(int minutes) {
     if (_zh) {
@@ -502,9 +505,8 @@ class AppStrings {
     return m == 0 ? '${h}h focus' : '${h}h ${m}m focus';
   }
 
-  String dayRibbonTasks(int count) => _zh
-      ? '$count 项任务'
-      : (count == 1 ? '1 task' : '$count tasks');
+  String dayRibbonTasks(int count) =>
+      _zh ? '$count 项任务' : (count == 1 ? '1 task' : '$count tasks');
 
   /// 时间条刻度：中文用 24 小时制，英文保留设计稿的 8 / 10 / 12 / 2。
   String dayRibbonHour(int hour) {
@@ -592,59 +594,94 @@ class AppStrings {
   // ── B03 早间简报（node 2009:574） ──────────────────────────────────────────
 
   String get briefTitle => _zh ? '早间简报' : 'Morning brief';
-  String get briefDateTime =>
-      _zh ? '11 月 12 日，星期三 · 7:45' : 'Wednesday, Nov 12 · 7:45 AM';
-  String get briefHeadline => _zh
-      ? '今天有 9 个任务、2 个会议和 3 小时 20 分空档。'
-      : '9 tasks, 2 meetings and 3h 20m of free time today.';
   String get briefStartWith => _zh ? '先从这里开始' : 'Start with';
   String get briefWhy => _zh
-      ? '它周五到期，还挡住了设计评审。你最清醒的时段是 10:30 到 12:00。'
-      : 'It is due Friday and blocks the design review. Your sharpest window is 10:30 to 12:00.';
+      ? '这是今天的首要任务，趁精力最好先推进它。'
+      : 'This is today’s top priority. Move it while your energy is highest.';
+  String briefHeadlineFor(int tasks, int overdue, int minutes) {
+    if (_zh) {
+      if (overdue > 0) return '今天有 $tasks 个任务，其中 $overdue 个已逾期。';
+      if (minutes > 0) return '今天有 $tasks 个任务，已专注 $minutes 分钟。';
+      return '今天有 $tasks 个任务，按自己的节奏开始吧。';
+    }
+    if (overdue > 0) {
+      return '$tasks tasks today, $overdue of them overdue.';
+    }
+    if (minutes > 0) {
+      return '$tasks tasks today, $minutes min focused already.';
+    }
+    return '$tasks tasks today. Start at your own pace.';
+  }
+
   String get briefOverdue => _zh ? '逾期' : 'Overdue';
   String get briefOverdueDetail =>
-      _zh ? '都来自昨天，两项都不超过 15 分钟' : 'From yesterday, both under 15 min';
-  String get briefMeetings => _zh ? '会议' : 'Meetings';
-  String get briefMeetingsDetail =>
-      _zh ? '站会 9:00，评审 3:30' : 'Standup 9:00, Review 3:30';
-  String get briefStreak => _zh ? '晨跑连续记录' : 'Morning run streak';
-  String get briefStreakDetail =>
-      _zh ? '11 天。8:30 前继续保持。' : '11 days. Keep it going before 8:30.';
+      _zh ? '从前几天顺延，尽快处理' : 'Slipped from earlier days';
+  String get briefToday => _zh ? '今天' : 'Today';
+  String briefTodayDetail(int remaining) =>
+      _zh ? '还剩 $remaining 项未完成' : '$remaining still open';
+  String get briefFocusStreak => _zh ? '专注连续记录' : 'Focus streak';
+  String briefFocusStreakDetail(int days) => days > 0
+      ? (_zh ? '$days 天。今天也保持住。' : '$days days. Keep it going today.')
+      : (_zh ? '今天完成第一次专注就会开始' : 'Finish a focus session to start');
+
+  // ── Today 场景入口 ────────────────────────────────────────────────────────
+
+  String get todayBriefEntry => _zh ? '早间简报' : 'Morning brief';
+  String briefEntrySubtitle(int overdue, int remaining) => _zh
+      ? '逾期 $overdue 项 · 今天还剩 $remaining 项'
+      : '$overdue overdue · $remaining left today';
+  String get todayOverdueEntry => _zh ? '有任务逾期' : 'Tasks overdue';
+  String get todayOverdueSubtitle =>
+      _zh ? '把它们挪到别的日子' : 'Move them to another day';
+  String get todayEveningEntry => _zh ? '晚间回顾' : 'Evening review';
+  String get todayEveningSubtitle =>
+      _zh ? '收个尾，顺便安排明天' : 'Close the day and line up tomorrow';
+  String get todayAllDoneEntry => _zh ? '今天的任务完成了' : 'All done for today';
+  String get todayAllDoneSubtitle =>
+      _zh ? '开始晚间回顾，收个尾' : 'Start your evening review';
 
   // ── B05 逾期重排 sheet（node 2010:551） ───────────────────────────────────
 
-  String overdueTitle(int n) =>
-      _zh ? '$n 项任务从昨天顺延' : '$n tasks slipped from yesterday';
-  String get overdueSubtitle =>
-      _zh ? '两项都很短。要把它们排进今天吗？' : 'Both are short. Want to fit them into today?';
+  String overdueTitle(int n) => _zh
+      ? '$n 项任务已逾期'
+      : (n == 1 ? '1 task is overdue' : '$n tasks are overdue');
+  String get overdueSubtitle => _zh
+      ? '把它们排进接下来的一天，别让清单越拖越长。'
+      : 'Fit them into an upcoming day before the list grows.';
   String get overdueYesterday => _zh ? '昨天' : 'Yesterday';
+  String overdueDaysLate(int days) => _zh
+      ? (days <= 1 ? '昨天' : '$days 天前')
+      : (days <= 1 ? 'Yesterday' : '$days days ago');
   String get overdueMoveTo => _zh ? '移到' : 'Move to';
   String get overdueWeekend => _zh ? '本周末' : 'This weekend';
   String get overduePickDate => _zh ? '选择日期' : 'Pick a date';
   String get overdueNotNow => _zh ? '暂不' : 'Not now';
   String overdueMove(int n) => _zh ? '把 $n 项移到今天' : 'Move $n to today';
+  String overdueMoveToDate(int n, String label) =>
+      _zh ? '把 $n 项移到$label' : 'Move $n to $label';
+  String overdueMoved(int n, String label) =>
+      _zh ? '已把 $n 项移到$label' : 'Moved $n to $label';
   String minutes(int n) => _zh ? '$n 分钟' : '$n min';
 
   // ── B07 全部完成（node 2010:913） ─────────────────────────────────────────
 
   String allDoneTitle(int n) => _zh ? '全部 $n 项完成。' : 'All $n done.';
   String get allDoneSubtitle => _zh
-      ? '这是星期三的一张干净清单。可以收尾，也可以安排明天。'
-      : 'That is a clean sheet for Wednesday. Close the day or line up tomorrow.';
+      ? '清单已经清空。可以收尾，也可以安排明天。'
+      : 'Your list is clear. Close the day or line up tomorrow.';
   String get focusLabel => _zh ? '专注' : 'Focus';
   String get streakDays => _zh ? '连续 · 天' : 'Streak · days';
   String tomorrowHas(int n) => _zh ? '明天有 $n 个任务' : 'Tomorrow has $n tasks';
-  String get tomorrowFirst =>
-      _zh ? '第一项：10:00 团队复盘' : 'First up: Team retro at 10:00 AM';
+  String tomorrowFirstTask(String title) =>
+      _zh ? '第一项：$title' : 'First up: $title';
+  String get tomorrowNothing => _zh ? '明天还没有安排' : 'Nothing planned yet';
   String get startEveningReview => _zh ? '开始晚间回顾' : 'Start evening review';
   String get planTomorrow => _zh ? '安排明天' : 'Plan tomorrow';
 
   // ── B08 晚间回顾（node 2010:1059） ────────────────────────────────────────
-  // 设计稿只画了 3 段进度条里的第 1 步；Step 2 / 3 是同一套 token 的延展，
-  // 文案集中在下面，方便产品随时替换。
+  // 设计稿只画了 3 段进度条里的第 1 步；Step 2 / 3 是同一套 token 的延展。
 
   String get eveningReviewTitle => _zh ? '晚间回顾' : 'Evening review';
-  String get eveningTime => '6:40 PM';
   String get feelTitle => _zh ? '今天感觉怎么样？' : 'How did today feel?';
   List<String> get feelOptions => _zh
       ? const <String>['糟糕', '还行', '不错', '很棒']
@@ -655,6 +692,11 @@ class AppStrings {
   String leftCount(int n) => _zh ? '还剩 $n 项' : '$n left';
   String get backLabel => _zh ? '返回' : 'Back';
   String get nextTomorrowLabel => _zh ? '下一步：明天' : 'Next: tomorrow';
+  String get eveningNothingDone =>
+      _zh ? '今天还没有完成的任务' : 'Nothing finished today yet';
+  String get eveningNothingCarry =>
+      _zh ? '今天没有未完成的任务' : 'Everything is wrapped up';
+  String get eveningSaved => _zh ? '明天已安排好' : 'Tomorrow is set';
 
   // Step 2 / 3：设计稿缺页，按同一设计语言补全。
   String get tomorrowTitle => _zh ? '明天先做什么？' : 'What comes first tomorrow?';
@@ -662,58 +704,26 @@ class AppStrings {
       _zh ? '挑出最想先完成的三件。' : 'Pick the three you want to start with.';
   String get nextWrapUpLabel => _zh ? '下一步：收尾' : 'Next: wrap up';
   String get wrapTitle => _zh ? '今天就到这里。' : "That's a wrap for today.";
-  String get wrapSubtitle => _zh
-      ? '明天已有 6 个任务，第一项是 10:00 的团队复盘。'
-      : 'Tomorrow has 6 tasks. First up: Team retro at 10:00 AM.';
+  String wrapSubtitleFor(int tasks, String? first) {
+    if (first == null) {
+      return _zh
+          ? '明天还没有安排，可以现在加几件。'
+          : 'Tomorrow is open. Add a few tasks if you like.';
+    }
+    return _zh
+        ? '明天有 $tasks 个任务，第一项是「$first」。'
+        : 'Tomorrow has $tasks tasks. First up: $first.';
+  }
+
   String get closeDayLabel => _zh ? '收尾今天' : 'Close the day';
-  String get carrySwitchLabel =>
-      _zh ? '把 2 项带到明天' : 'Carry 2 tasks to tomorrow';
-  List<String> get carryDetails => _zh
-      ? const <String>['工作室 · P2', '家 · 11 月 15 日到期']
-      : const <String>['Studio · P2', 'Home · Due Nov 15'];
 
-  /// 明天预览里的三条任务（B07 的 Tomorrow 卡与 B08 Step 2 共用）。
-  List<List<String>> get tomorrowTasks => _zh
-      ? const <List<String>>[
-          <String>['团队复盘', '10:00 · 工作室'],
-          <String>['起草发布说明', '11:30 · Q4 发布'],
-          <String>['和 Sam 一对一', '2:00 · 工作室'],
-        ]
-      : const <List<String>>[
-          <String>['Team retro', '10:00 AM · Studio'],
-          <String>['Draft release notes', '11:30 AM · Q4 Launch'],
-          <String>['1:1 with Sam', '2:00 PM · Studio'],
-        ];
+  // ── M · States（M02 网络异常，node 2008:14） ──────────────────────────────
 
-  // ── M · States（M01 / M02 / M03，node 2008:14） ───────────────────────────
-
-  String get offlineTitle => _zh ? '当前离线' : 'You are offline';
-  String get offlineDescription => _zh
-      ? '改动会先保存在本机，重新连上后自动同步。'
-      : 'Changes are saved here and sync when you reconnect.';
   String get networkErrorTitle =>
       _zh ? '网络异常，请稍后重试' : 'Network error. Try again.';
   String get networkErrorDescription => _zh
       ? '没能连上服务器。检查网络后再试一次。'
       : 'Could not reach the server. Check your connection and try again.';
-  String get syncingLabel => _zh ? '正在同步你的一天' : 'Syncing your day';
-
-  /// 开发预览入口的标题与条目，不属于设计稿内容。
-  String get flowPreviewTitle => _zh ? '流程预览' : 'Flow preview';
-  String get flowPreviewNote => _zh
-      ? '长按底部「今天」打开 · 仅用于预览，不属于设计稿'
-      : 'Long-press Today to open · Preview only, not in the design spec';
-  List<String> get flowPreviewItems => _zh
-      ? const <String>['早间简报', '逾期重排', '全部完成', '晚间回顾', '离线', '网络异常', '加载中']
-      : const <String>[
-          'Morning brief',
-          'Overdue reschedule',
-          'All done',
-          'Evening review',
-          'Offline',
-          'Network error',
-          'Loading',
-        ];
 
   // ── L · Profile, Settings & Pro（node 2008:13 / 2044:14273） ───────────────
   // 设计稿里的品牌名写作 Docket / Docket Pro；按产品约定统一改为
@@ -881,10 +891,12 @@ class AppStrings {
   String get securityDeleteWarning => _zh
       ? '账号、任务、习惯、专注记录与项目数据都会被永久删除，无法恢复。'
       : 'Your account, tasks, habits, focus history and projects are permanently deleted.';
-  String get securityDeletePasswordLabel => _zh ? '输入登录密码确认' : 'Enter your password';
+  String get securityDeletePasswordLabel =>
+      _zh ? '输入登录密码确认' : 'Enter your password';
   String get securityDeleteSendCode => _zh ? '发送验证码确认' : 'Send a code';
-  String get securityDeleteFailed =>
-      _zh ? '注销失败，请检查验证信息' : 'Could not delete the account. Check your credentials.';
+  String get securityDeleteFailed => _zh
+      ? '注销失败，请检查验证信息'
+      : 'Could not delete the account. Check your credentials.';
 
   String deviceLastSeen(DateTime at) {
     final DateTime local = at.toLocal();
@@ -894,6 +906,7 @@ class AppStrings {
         ? '最近活跃 ${local.month}/${local.day} $hh:$mm'
         : 'Last active ${local.month}/${local.day} $hh:$mm';
   }
+
   String get personalName => _zh ? '昵称' : 'Name';
   String get personalEmail => _zh ? '邮箱' : 'Email';
   String get personalSignUp => _zh ? '注册时间' : 'Signed up';
@@ -984,7 +997,9 @@ class AppStrings {
     final int at = email.indexOf('@');
     if (at <= 0) return email;
     final String head = email.substring(0, at);
-    final String visible = head.length <= 2 ? head.substring(0, 1) : head.substring(0, 2);
+    final String visible = head.length <= 2
+        ? head.substring(0, 1)
+        : head.substring(0, 2);
     return '$visible***${email.substring(at)}';
   }
 
@@ -1222,9 +1237,8 @@ class AppStrings {
   String get browsePriorityOne => _zh ? '优先级 1' : 'Priority 1';
   String get browseAssigned => _zh ? '分配给我' : 'Assigned to me';
   String get browseProjects => _zh ? '项目' : 'Projects';
-  String get browseNoProjects => _zh
-      ? '还没有项目，点右上角 + 新建一个。'
-      : 'No projects yet. Tap + to create one.';
+  String get browseNoProjects =>
+      _zh ? '还没有项目，点右上角 + 新建一个。' : 'No projects yet. Tap + to create one.';
   String get browseEdit => _zh ? '编辑' : 'Edit';
 
   // D04 / D05 项目页
@@ -2441,8 +2455,7 @@ class AppStrings {
   /// 固定文案统一走 [assistantText]（与 C07 的 [taskDetailText] 同一做法），
   /// 带数量的行内文案单独给方法 —— 中英文的复数规则不一样，不能拼字符串。
   String get assistantTitle => _zh ? '询问 Docket' : 'Ask Docket';
-  String get assistantHomeTitle =>
-      _zh ? '想理清什么？' : 'What should we sort out?';
+  String get assistantHomeTitle => _zh ? '想理清什么？' : 'What should we sort out?';
   String get assistantHomeSubtitle => _zh
       ? '我能看到你的任务、日历和习惯。你确认之前不会改动任何东西。'
       : 'I can see your tasks, calendar and habits. '
@@ -2486,8 +2499,7 @@ class AppStrings {
       _zh ? '昨天 $n 项' : '$n from yesterday';
   String assistantChipFocus(int n) =>
       _zh ? '$n 个专注块' : (n == 1 ? '1 focus block' : '$n focus blocks');
-  String assistantDuration(int minutes) =>
-      _zh ? '$minutes 分钟' : '$minutes min';
+  String assistantDuration(int minutes) => _zh ? '$minutes 分钟' : '$minutes min';
   String assistantPlanningDay(DateTime day) => _zh
       ? '正在规划${weekdayShort(day)}'
       : 'Planning ${_weekdayLongEn(day.weekday)}';
@@ -2538,8 +2550,7 @@ class AppStrings {
     'time_tue' => _zh ? '周二' : 'Tue',
     'planning_wed' => _zh ? '正在规划周三' : 'Planning Wednesday',
     'about_seconds' => _zh ? '大约 5 秒' : 'About 5 seconds',
-    'step_calendar' =>
-      _zh ? '读取今天的工作时间' : 'Read your working hours',
+    'step_calendar' => _zh ? '读取今天的工作时间' : 'Read your working hours',
     'step_tasks' =>
       _zh ? '检查今天的任务与优先级' : 'Checked today’s tasks and priorities',
     'step_focus' => _zh ? '正在寻找最佳专注时段' : 'Finding your best focus window',
@@ -2699,7 +2710,8 @@ class AppStrings {
   String get captureNewCommentHint => _zh ? '写下评论' : 'Write a comment';
   String get captureOpenFile => _zh ? '正在打开文件' : 'Opening file';
   String get captureFileSizeHint => _zh ? '最大 20 MB' : 'Up to 20 MB';
-  String get captureAttachmentUploading => _zh ? '正在上传附件…' : 'Uploading attachment…';
+  String get captureAttachmentUploading =>
+      _zh ? '正在上传附件…' : 'Uploading attachment…';
   String get captureAttachmentFailed =>
       _zh ? '附件上传失败，请重试' : 'Upload failed, please retry';
   String get captureActivityLoadFailed =>
@@ -2713,10 +2725,9 @@ class AppStrings {
       _zh ? '正在准备附件…' : 'Preparing attachment…';
   String captureAttachmentMeta(int bytes, String? uploader) {
     final String size = _fileSize(bytes);
-    return uploader == null || uploader.isEmpty
-        ? size
-        : '$size · $uploader';
+    return uploader == null || uploader.isEmpty ? size : '$size · $uploader';
   }
+
   String get captureDoneTasks => _zh ? '任务已完成' : 'Task completed';
 
   /// 其他任务没有设计稿里的完整示例内容时，详情页不画空段落。

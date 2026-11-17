@@ -2,18 +2,23 @@ import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/features/today/today_scenarios.dart';
 import 'package:anchor_app/features/today/widgets/review_stat_card.dart';
 import 'package:anchor_app/widgets/anchor_actions.dart';
 
 /// B08 Evening review（node 2010:1059 / 2044:6517）的 3 步流程。
 ///
 /// 设计稿只画了 3 段进度条里的第 1 步「How did today feel?」：
-/// 情绪四选（默认 Good）、Wins、Carry to tomorrow 两条开关、Back / Next。
+/// 情绪四选（默认 Good）、Wins、Carry to tomorrow、Back / Next。
 /// 第 2 / 3 步在设计稿中缺页，这里按同一套颜色 / 圆角 / 字号 / 组件补全
-/// （明天先做什么 → 收尾），文案全部集中在 AppStrings，产品可随时替换。
+/// （明天先做什么 → 收尾），文案全部集中在 AppStrings。
+///
+/// 完成时通过 `Navigator.pop` 返回 [EveningReviewResult]：
+/// 勾选了顺延的任务 id，以及明天前三项的任务 id。
 class EveningReviewPage extends StatefulWidget {
   const EveningReviewPage({
     super.key,
+    required this.data,
     this.initialStep = 0,
     this.onClose,
     this.onFinish,
@@ -23,10 +28,12 @@ class EveningReviewPage extends StatefulWidget {
   static const Key backKey = Key('evening_back');
   static const Key nextKey = Key('evening_next');
 
-  /// 预览 / 深链用：0 = 今天感受，1 = 明天，2 = 收尾。
+  final EveningReviewData data;
+
+  /// 深链用：0 = 今天感受，1 = 明天，2 = 收尾。
   final int initialStep;
   final VoidCallback? onClose;
-  final VoidCallback? onFinish;
+  final ValueChanged<EveningReviewResult>? onFinish;
 
   @override
   State<EveningReviewPage> createState() => _EveningReviewPageState();
@@ -40,21 +47,16 @@ class _EveningReviewPageState extends State<EveningReviewPage> {
     Icons.sentiment_satisfied,
     Icons.bolt_outlined,
   ];
-  static const List<String> _winKeys = <String>[
-    'draft_q4',
-    'review_homepage',
-    'book_dentist',
-  ];
-  static const List<String> _carryKeys = <String>[
-    'send_invoice',
-    'pay_electricity',
-  ];
 
   late int _step = widget.initialStep.clamp(0, _stepCount - 1);
   int _mood = 2; // 设计稿默认选中 Good
-  final List<bool> _carry = <bool>[true, false];
-  final List<bool> _picks = <bool>[true, true, false];
-  bool _carryEnabled = true;
+  late final List<bool> _carry = List<bool>.filled(
+    widget.data.carry.length,
+    true,
+  );
+  late final List<bool> _picks = <bool>[
+    for (int i = 0; i < widget.data.tomorrow.length; i++) i < 3,
+  ];
 
   void _close() {
     if (widget.onClose != null) {
@@ -72,13 +74,36 @@ class _EveningReviewPageState extends State<EveningReviewPage> {
     }
   }
 
+  EveningReviewResult _result() => EveningReviewResult(
+    carryTaskIds: <String>[
+      for (int i = 0; i < _carry.length; i++)
+        if (_carry[i]) widget.data.carry[i].id,
+    ],
+    topThreeTaskIds: <String>[
+      for (int i = 0; i < _picks.length; i++)
+        if (_picks[i]) widget.data.tomorrow[i].id,
+    ],
+  );
+
+  void _finish() {
+    if (widget.onFinish != null) {
+      widget.onFinish!(_result());
+    } else {
+      Navigator.of(context).pop(_result());
+    }
+  }
+
   void _next() {
     if (_step < _stepCount - 1) {
       setState(() => _step++);
-    } else if (widget.onFinish != null) {
-      widget.onFinish!();
     } else {
-      Navigator.of(context).maybePop();
+      _finish();
+    }
+  }
+
+  void _togglePick(int index) {
+    if (_picks[index] || _picks.where((bool v) => v).length < 3) {
+      setState(() => _picks[index] = !_picks[index]);
     }
   }
 
@@ -98,6 +123,10 @@ class _EveningReviewPageState extends State<EveningReviewPage> {
       1 => s.nextWrapUpLabel,
       _ => s.closeDayLabel,
     };
+    final List<String> pickedTitles = <String>[
+      for (int i = 0; i < _picks.length; i++)
+        if (_picks[i]) widget.data.tomorrow[i].title,
+    ];
 
     return Material(
       color: c.bgCanvas,
@@ -111,7 +140,12 @@ class _EveningReviewPageState extends State<EveningReviewPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            _TopBar(strings: s, colors: c, onClose: _close),
+            _TopBar(
+              strings: s,
+              colors: c,
+              timeLabel: widget.data.timeLabel,
+              onClose: _close,
+            ),
             const SizedBox(height: 12),
             FlowStepBar(total: _stepCount, current: _step),
             const SizedBox(height: 20),
@@ -121,6 +155,7 @@ class _EveningReviewPageState extends State<EveningReviewPage> {
                   0 => _FeelStep(
                     strings: s,
                     colors: c,
+                    data: widget.data,
                     mood: _mood,
                     carry: _carry,
                     onMood: (int i) => setState(() => _mood = i),
@@ -129,13 +164,17 @@ class _EveningReviewPageState extends State<EveningReviewPage> {
                   1 => _TomorrowStep(
                     strings: s,
                     colors: c,
+                    data: widget.data,
                     picks: _picks,
-                    carryEnabled: _carryEnabled,
-                    onPick: (int i, bool v) => setState(() => _picks[i] = v),
-                    onCarryEnabled: (bool v) =>
-                        setState(() => _carryEnabled = v),
+                    onPick: _togglePick,
                   ),
-                  _ => _WrapStep(strings: s, colors: c),
+                  _ => _WrapStep(
+                    strings: s,
+                    colors: c,
+                    data: widget.data,
+                    tomorrowCount: pickedTitles.length,
+                    first: pickedTitles.isEmpty ? null : pickedTitles.first,
+                  ),
                 },
               ),
             ),
@@ -171,16 +210,18 @@ class _EveningReviewPageState extends State<EveningReviewPage> {
   }
 }
 
-/// 顶栏：左关闭、居中标题、右时间（设计稿 6:40 PM）。
+/// 顶栏：左关闭、居中标题、右时间。
 class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.strings,
     required this.colors,
+    required this.timeLabel,
     required this.onClose,
   });
 
   final AppStrings strings;
   final AppSemanticColors colors;
+  final String timeLabel;
   final VoidCallback onClose;
 
   @override
@@ -219,7 +260,7 @@ class _TopBar extends StatelessWidget {
         Align(
           alignment: Alignment.centerRight,
           child: Text(
-            strings.eveningTime,
+            timeLabel,
             style: AppTextStyles.bodySmallRegular.copyWith(
               color: colors.textSecondary,
             ),
@@ -230,11 +271,12 @@ class _TopBar extends StatelessWidget {
   );
 }
 
-/// Step 1：严格照设计稿（Mood / Wins / Carry to tomorrow）。
+/// Step 1：Mood / Wins / Carry to tomorrow。
 class _FeelStep extends StatelessWidget {
   const _FeelStep({
     required this.strings,
     required this.colors,
+    required this.data,
     required this.mood,
     required this.carry,
     required this.onMood,
@@ -243,6 +285,7 @@ class _FeelStep extends StatelessWidget {
 
   final AppStrings strings;
   final AppSemanticColors colors;
+  final EveningReviewData data;
   final int mood;
   final List<bool> carry;
   final ValueChanged<int> onMood;
@@ -297,7 +340,7 @@ class _FeelStep extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  strings.doneCount(7),
+                  strings.doneCount(data.doneCount),
                   style: AppTextStyles.bodySmallRegular.copyWith(
                     color: colors.textSecondary,
                   ),
@@ -305,28 +348,35 @@ class _FeelStep extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
-            for (final String key
-                in _EveningReviewPageState._winKeys) ...<Widget>[
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  children: <Widget>[
-                    _SmallCheck(colors: colors),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        strings.taskTitle(key),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.bodySmallRegular.copyWith(
-                          color: colors.textPrimary,
+            if (data.wins.isEmpty)
+              Text(
+                strings.eveningNothingDone,
+                style: AppTextStyles.bodySmallRegular.copyWith(
+                  color: colors.textSecondary,
+                ),
+              )
+            else
+              for (final String title in data.wins) ...<Widget>[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: <Widget>[
+                      _SmallCheck(colors: colors),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.bodySmallRegular.copyWith(
+                            color: colors.textPrimary,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
           ],
         ),
       ),
@@ -350,7 +400,7 @@ class _FeelStep extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  strings.leftCount(2),
+                  strings.leftCount(data.leftCount),
                   style: AppTextStyles.bodySmallRegular.copyWith(
                     color: colors.textSecondary,
                   ),
@@ -358,46 +408,55 @@ class _FeelStep extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            for (int i = 0; i < 2; i++) ...<Widget>[
-              if (i > 0) Container(height: 1, color: colors.borderSubtle),
+            if (data.carry.isEmpty)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            strings.taskTitle(
-                              _EveningReviewPageState._carryKeys[i],
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.bodyMediumRegular.copyWith(
-                              color: colors.textPrimary,
-                            ),
-                          ),
-                          Text(
-                            strings.carryDetails[i],
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.bodyMediumRegular.copyWith(
-                              color: colors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    _AnchorSwitch(
-                      colors: colors,
-                      value: carry[i],
-                      onChanged: (bool v) => onCarry(i, v),
-                    ),
-                  ],
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  strings.eveningNothingCarry,
+                  style: AppTextStyles.bodySmallRegular.copyWith(
+                    color: colors.textSecondary,
+                  ),
                 ),
-              ),
-            ],
+              )
+            else
+              for (int i = 0; i < data.carry.length; i++) ...<Widget>[
+                if (i > 0) Container(height: 1, color: colors.borderSubtle),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              data.carry[i].title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.bodyMediumRegular.copyWith(
+                                color: colors.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              data.carry[i].detail,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.bodyMediumRegular.copyWith(
+                                color: colors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      _AnchorSwitch(
+                        colors: colors,
+                        value: carry[i],
+                        onChanged: (bool v) => onCarry(i, v),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
           ],
         ),
       ),
@@ -405,23 +464,21 @@ class _FeelStep extends StatelessWidget {
   );
 }
 
-/// Step 2 / 3：设计稿缺页，按同一套 token 补全。
+/// Step 2：明天先做什么（最多三项）。
 class _TomorrowStep extends StatelessWidget {
   const _TomorrowStep({
     required this.strings,
     required this.colors,
+    required this.data,
     required this.picks,
-    required this.carryEnabled,
     required this.onPick,
-    required this.onCarryEnabled,
   });
 
   final AppStrings strings;
   final AppSemanticColors colors;
+  final EveningReviewData data;
   final List<bool> picks;
-  final bool carryEnabled;
-  final void Function(int, bool) onPick;
-  final ValueChanged<bool> onCarryEnabled;
+  final ValueChanged<int> onPick;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -446,20 +503,22 @@ class _TomorrowStep extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Text(
-              strings.tomorrowHas(6),
+              data.tomorrow.isEmpty
+                  ? strings.tomorrowNothing
+                  : strings.tomorrowHas(data.tomorrow.length),
               style: AppTextStyles.headingH5.copyWith(
                 color: colors.textPrimary,
               ),
             ),
             const SizedBox(height: 12),
-            for (int i = 0; i < strings.tomorrowTasks.length; i++) ...<Widget>[
+            for (int i = 0; i < data.tomorrow.length; i++) ...<Widget>[
               if (i > 0) Container(height: 1, color: colors.borderSubtle),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 child: Row(
                   children: <Widget>[
                     GestureDetector(
-                      onTap: () => onPick(i, !picks[i]),
+                      onTap: () => onPick(i),
                       child: _SmallCheck(colors: colors, checked: picks[i]),
                     ),
                     const SizedBox(width: 10),
@@ -468,13 +527,17 @@ class _TomorrowStep extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
-                            strings.tomorrowTasks[i][0],
+                            data.tomorrow[i].title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: AppTextStyles.bodyMediumMedium.copyWith(
                               color: colors.textPrimary,
                             ),
                           ),
                           Text(
-                            strings.tomorrowTasks[i][1],
+                            data.tomorrow[i].detail,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: AppTextStyles.bodySmallRegular.copyWith(
                               color: colors.textSecondary,
                             ),
@@ -489,36 +552,24 @@ class _TomorrowStep extends StatelessWidget {
           ],
         ),
       ),
-      const SizedBox(height: 16),
-      _WhiteCard(
-        colors: colors,
-        child: Row(
-          children: <Widget>[
-            Expanded(
-              child: Text(
-                strings.carrySwitchLabel,
-                style: AppTextStyles.bodyMediumMedium.copyWith(
-                  color: colors.textPrimary,
-                ),
-              ),
-            ),
-            _AnchorSwitch(
-              colors: colors,
-              value: carryEnabled,
-              onChanged: onCarryEnabled,
-            ),
-          ],
-        ),
-      ),
     ],
   );
 }
 
 class _WrapStep extends StatelessWidget {
-  const _WrapStep({required this.strings, required this.colors});
+  const _WrapStep({
+    required this.strings,
+    required this.colors,
+    required this.data,
+    required this.tomorrowCount,
+    required this.first,
+  });
 
   final AppStrings strings;
   final AppSemanticColors colors;
+  final EveningReviewData data;
+  final int tomorrowCount;
+  final String? first;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -531,7 +582,11 @@ class _WrapStep extends StatelessWidget {
       ),
       const SizedBox(height: 20),
       ReviewStatRow(
-        values: const <String>['2h 10m', '3/3', '12'],
+        values: <String>[
+          strings.focusMinutesShort(data.focusMinutes),
+          '${data.topThreeDone}/${data.topThreeTotal}',
+          '${data.streak}',
+        ],
         labels: <String>[
           strings.focusLabel,
           strings.topThreeLabel,
@@ -542,7 +597,7 @@ class _WrapStep extends StatelessWidget {
       _WhiteCard(
         colors: colors,
         child: Text(
-          strings.wrapSubtitle,
+          strings.wrapSubtitleFor(tomorrowCount, first),
           style: AppTextStyles.bodyMediumRegular.copyWith(
             color: colors.textSecondary,
           ),

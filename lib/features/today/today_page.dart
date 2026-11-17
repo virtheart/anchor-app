@@ -23,7 +23,12 @@ import 'package:anchor_app/features/capture/task_detail_page.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/features/profile/profile_page.dart';
 import 'package:anchor_app/features/search/notifications_page.dart';
+import 'package:anchor_app/features/today/all_done_page.dart';
+import 'package:anchor_app/features/today/evening_review_page.dart';
+import 'package:anchor_app/features/today/morning_brief_page.dart';
+import 'package:anchor_app/features/today/overdue_reschedule_sheet.dart';
 import 'package:anchor_app/features/today/today_data.dart';
+import 'package:anchor_app/features/today/today_scenarios.dart';
 import 'package:anchor_app/features/today/today_task.dart';
 import 'package:anchor_app/features/today/widgets/day_ribbon.dart';
 import 'package:anchor_app/features/today/widgets/day_ribbon_data.dart';
@@ -50,7 +55,6 @@ class TodayPage extends StatefulWidget {
   const TodayPage({
     super.key,
     this.initialTasks,
-    this.banner,
     this.onAvatar,
     this.inboxStore,
     this.calendarStore,
@@ -58,10 +62,6 @@ class TodayPage extends StatefulWidget {
   });
 
   final List<TodayTask>? initialTasks;
-
-  /// M01 Offline 预览用：插在 Header 与 Today 标题之间的状态横幅。
-  /// 正常页面不传，设计稿 B01 本身没有这一条。
-  final Widget? banner;
 
   /// 点击头像进入 L01 Profile；不传就用默认路由，方便主页面与预览共用。
   final VoidCallback? onAvatar;
@@ -404,6 +404,350 @@ class _TodayPageState extends State<TodayPage> {
     );
   }
 
+  static DateTime _dateOnly(DateTime value) =>
+      DateTime(value.year, value.month, value.day);
+
+  static List<TaskData> _sortedByTime(Iterable<TaskData> tasks) {
+    final List<TaskData> list = tasks.toList();
+    list.sort((TaskData a, TaskData b) {
+      final int byTime = (a.scheduledTime ?? '99:99').compareTo(
+        b.scheduledTime ?? '99:99',
+      );
+      return byTime != 0 ? byTime : a.position.compareTo(b.position);
+    });
+    return list;
+  }
+
+  String _timeLabel(BuildContext context, DateTime at) =>
+      MaterialLocalizations.of(context)
+          .formatTimeOfDay(TimeOfDay.fromDateTime(at));
+
+  /// 计划在今天之前、仍未完成的任务。
+  List<OverdueTaskItem> _overdueItems() {
+    final TaskStore? store = _store;
+    if (store == null) return const <OverdueTaskItem>[];
+    final List<OverdueTaskItem> items = <OverdueTaskItem>[];
+    for (final TaskData task in store.tasks) {
+      final DateTime? scheduled = task.scheduledOn;
+      if (task.done || scheduled == null) continue;
+      final DateTime day = _dateOnly(scheduled);
+      if (!day.isBefore(store.today)) continue;
+      items.add(
+        OverdueTaskItem(
+          id: task.id,
+          title: task.title,
+          daysLate: store.today.difference(day).inDays,
+          projectName: task.projectName,
+          minutes: task.durationMinutes ?? 30,
+        ),
+      );
+    }
+    items.sort(
+      (OverdueTaskItem a, OverdueTaskItem b) =>
+          b.daysLate.compareTo(a.daysLate),
+    );
+    return items;
+  }
+
+  MorningBriefData _morningBriefData(
+    BuildContext context,
+    AppStrings s,
+    List<TodayTask> todayTasks,
+  ) {
+    final TaskStore? store = _store;
+    final DateTime now = store?.now ?? DateTime.now();
+    final DateTime today = store?.today ?? _dateOnly(now);
+    final FocusSummaryData? summary = _focus?.summary;
+    final List<TodayTask> open = <TodayTask>[
+      for (final TodayTask task in todayTasks)
+        if (!task.done) task,
+    ];
+    final TodayTask startTask = store == null
+        ? open.first
+        : _todayTaskFromData(
+            _sortedByTime(store.todayTasks).firstWhere((TaskData t) => !t.done),
+          );
+    final int overdue = _overdueItems().length;
+    return MorningBriefData(
+      dateTimeLabel:
+          '${s.insightsDayLabel(now, today)} · ${_timeLabel(context, now)}',
+      headline: s.briefHeadlineFor(
+        todayTasks.length,
+        overdue,
+        summary?.focusMinutesToday ?? 0,
+      ),
+      startTask: startTask,
+      overdueCount: overdue,
+      remainingCount: open.length,
+      focusStreak: summary?.dayStreak ?? 0,
+    );
+  }
+
+  AllDoneData _allDoneData(BuildContext context, AppStrings s) {
+    final TaskStore? store = _store;
+    final FocusSummaryData? summary = _focus?.summary;
+    final List<TodayTask> todayTasks = store == null
+        ? _tasks
+        : store.todayTasks.map(_todayTaskFromData).toList(growable: false);
+    final List<TodayTask> done = <TodayTask>[
+      for (final TodayTask task in todayTasks)
+        if (task.done) task,
+    ];
+    final List<TodayTask> top = <TodayTask>[
+      for (final TodayTask task in todayTasks)
+        if (task.group == TodayGroup.top3) task,
+    ];
+    int tomorrowCount = 0;
+    String? tomorrowFirst;
+    if (store != null) {
+      final DateTime tomorrow = store.today.add(const Duration(days: 1));
+      final List<TaskData> upcoming = _sortedByTime(
+        store.tasks.where(
+          (TaskData task) => !task.done && task.isScheduledOn(tomorrow),
+        ),
+      );
+      tomorrowCount = upcoming.length;
+      tomorrowFirst = upcoming.isEmpty ? null : upcoming.first.title;
+    }
+    return AllDoneData(
+      completedTitles: <String>[
+        for (final TodayTask task in done) s.taskTitle(task.titleKey),
+      ],
+      total: todayTasks.length,
+      focusMinutes: summary?.focusMinutesToday ?? 0,
+      topThreeDone: done
+          .where((TodayTask t) => t.group == TodayGroup.top3)
+          .length,
+      topThreeTotal: top.length,
+      streak: summary?.dayStreak ?? 0,
+      tomorrowCount: tomorrowCount,
+      tomorrowFirst: tomorrowFirst,
+    );
+  }
+
+  static String _metaFor(TaskData task, AppStrings s) {
+    final List<String> parts = <String>[
+      if (task.scheduledTime != null) task.scheduledTime!,
+      if (task.durationMinutes != null) s.minutes(task.durationMinutes!),
+      if (task.projectName != null) task.projectName!,
+    ];
+    return parts.isEmpty ? s.briefToday : parts.join(' · ');
+  }
+
+  EveningReviewData _eveningReviewData(BuildContext context, AppStrings s) {
+    final TaskStore? store = _store;
+    final FocusSummaryData? summary = _focus?.summary;
+    final DateTime now = store?.now ?? DateTime.now();
+    final String timeLabel = _timeLabel(context, now);
+
+    if (store == null) {
+      final List<TodayTask> open = <TodayTask>[
+        for (final TodayTask task in _tasks)
+          if (!task.done) task,
+      ];
+      final List<TodayTask> done = <TodayTask>[
+        for (final TodayTask task in _tasks)
+          if (task.done) task,
+      ];
+      final List<TodayTask> top = <TodayTask>[
+        for (final TodayTask task in _tasks)
+          if (task.group == TodayGroup.top3) task,
+      ];
+      return EveningReviewData(
+        timeLabel: timeLabel,
+        wins: <String>[
+          for (final TodayTask task in done) s.taskTitle(task.titleKey),
+        ],
+        doneCount: done.length,
+        carry: <CarryTaskItem>[
+          for (final TodayTask task in open)
+            CarryTaskItem(
+              id: task.id,
+              title: s.taskTitle(task.titleKey),
+              detail: s.projectName(task.project.key),
+            ),
+        ],
+        leftCount: open.length,
+        tomorrow: <TomorrowPickItem>[
+          for (final TodayTask task in open)
+            TomorrowPickItem(
+              id: task.id,
+              title: s.taskTitle(task.titleKey),
+              detail: s.projectName(task.project.key),
+            ),
+        ],
+        focusMinutes: summary?.focusMinutesToday ?? 0,
+        topThreeDone: done
+            .where((TodayTask t) => t.group == TodayGroup.top3)
+            .length,
+        topThreeTotal: top.length,
+        streak: summary?.dayStreak ?? 0,
+      );
+    }
+
+    final List<TaskData> todayTasks = store.todayTasks;
+    final List<TaskData> done = <TaskData>[
+      for (final TaskData task in todayTasks)
+        if (task.done) task,
+    ];
+    final List<TaskData> open = _sortedByTime(
+      todayTasks.where((TaskData task) => !task.done),
+    );
+    final DateTime tomorrowDate = store.today.add(const Duration(days: 1));
+    final Set<String> openIds = <String>{
+      for (final TaskData task in open) task.id,
+    };
+    final List<TaskData> candidates = <TaskData>[
+      ...open,
+      for (final TaskData task in _sortedByTime(
+        store.tasks.where(
+          (TaskData t) => !t.done && t.isScheduledOn(tomorrowDate),
+        ),
+      ))
+        if (!openIds.contains(task.id)) task,
+    ];
+    final List<TaskData> top = <TaskData>[
+      for (final TaskData task in todayTasks)
+        if (task.todayGroup == 'top3') task,
+    ];
+    return EveningReviewData(
+      timeLabel: timeLabel,
+      wins: <String>[for (final TaskData task in done) task.title],
+      doneCount: done.length,
+      carry: <CarryTaskItem>[
+        for (final TaskData task in open)
+          CarryTaskItem(
+            id: task.id,
+            title: task.title,
+            detail: _metaFor(task, s),
+          ),
+      ],
+      leftCount: open.length,
+      tomorrow: <TomorrowPickItem>[
+        for (final TaskData task in candidates)
+          TomorrowPickItem(
+            id: task.id,
+            title: task.title,
+            detail: _metaFor(task, s),
+          ),
+      ],
+      focusMinutes: summary?.focusMinutesToday ?? 0,
+      topThreeDone: done.where((TaskData t) => t.todayGroup == 'top3').length,
+      topThreeTotal: top.length,
+      streak: summary?.dayStreak ?? 0,
+    );
+  }
+
+  Future<void> _openMorningBrief(MorningBriefData data) =>
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (BuildContext route) => MorningBriefPage(
+            data: data,
+            onStart: () {
+              Navigator.of(route).pop();
+              unawaited(_openDetail(data.startTask));
+            },
+          ),
+        ),
+      );
+
+  Future<void> _openAllDone(AllDoneData data) =>
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (BuildContext route) => AllDonePage(
+            data: data,
+            onStartReview: () {
+              Navigator.of(route).pop();
+              unawaited(
+                _openEveningReview(
+                  _eveningReviewData(context, AppStrings.of(context)),
+                ),
+              );
+            },
+            onPlanTomorrow: () {
+              Navigator.of(route).pop();
+              unawaited(
+                _openEveningReview(
+                  _eveningReviewData(context, AppStrings.of(context)),
+                  initialStep: 1,
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+  Future<void> _openEveningReview(
+    EveningReviewData data, {
+    int initialStep = 0,
+  }) async {
+    final EveningReviewResult? result = await Navigator.of(context)
+        .push<EveningReviewResult>(
+          MaterialPageRoute<EveningReviewResult>(
+            builder: (_) =>
+                EveningReviewPage(data: data, initialStep: initialStep),
+          ),
+        );
+    if (!mounted || result == null) return;
+    final TaskStore? store = _store;
+    if (store == null) return;
+    final DateTime tomorrow = store.today.add(const Duration(days: 1));
+    try {
+      for (final String id in result.carryTaskIds) {
+        await store.updateTask(id, <String, dynamic>{
+          'scheduled_on': formatApiDate(tomorrow),
+        });
+      }
+      for (final String id in result.topThreeTaskIds) {
+        await store.updateTask(id, <String, dynamic>{'priority': 1});
+      }
+    } catch (_) {
+      _showSyncError();
+      return;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(AppStrings.of(context).eveningSaved),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _openOverdueReschedule(List<OverdueTaskItem> items) async {
+    final AppStrings s = AppStrings.of(context);
+    final DateTime? target = await OverdueRescheduleSheet.show(
+      context,
+      strings: s,
+      tasks: items,
+    );
+    if (!mounted || target == null) return;
+    final TaskStore? store = _store;
+    if (store != null) {
+      try {
+        for (final OverdueTaskItem item in items) {
+          await store.updateTask(item.id, <String, dynamic>{
+            'scheduled_on': formatApiDate(target),
+          });
+        }
+      } catch (_) {
+        _showSyncError();
+        return;
+      }
+    }
+    if (!mounted) return;
+    final String label = MaterialLocalizations.of(context)
+        .formatMediumDate(target);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(s.overdueMoved(items.length, label)),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
   List<Widget> _cards(List<TodayTask> tasks, AppStrings s) => <Widget>[
     for (int i = 0; i < tasks.length; i++) ...<Widget>[
       SwipeableTaskCard(
@@ -439,10 +783,9 @@ class _TodayPageState extends State<TodayPage> {
     final AuthRepository? auth = AuthScope.maybeOf(context);
     final int unreadNotifications =
         NotificationsScope.maybeOf(context)?.unreadCount ?? 0;
-    final DateTime now = DateTime.now();
-    final String dateLabel = MaterialLocalizations.of(
-      context,
-    ).formatFullDate(now);
+    final DateTime now = store?.now ?? DateTime.now();
+    final String dateLabel = MaterialLocalizations.of(context)
+        .formatFullDate(now);
     final String greetingLabel = auth == null
         ? s.greetingByHour(now.hour)
         : s.todayGreetingFor(auth.displayName, now.hour);
@@ -452,9 +795,11 @@ class _TodayPageState extends State<TodayPage> {
       now: now,
       tasks: store?.tasks ?? const <TaskData>[],
       focusSessions: _focus?.todaySessions ?? const <FocusSessionData>[],
-      workStart: parseClockTime(auth?.profile?.workStart) ??
+      workStart:
+          parseClockTime(auth?.profile?.workStart) ??
           const TimeOfDay(hour: 9, minute: 0),
-      workEnd: parseClockTime(auth?.profile?.workEnd) ??
+      workEnd:
+          parseClockTime(auth?.profile?.workEnd) ??
           const TimeOfDay(hour: 18, minute: 0),
     );
 
@@ -492,6 +837,51 @@ class _TodayPageState extends State<TodayPage> {
         if (t.group == TodayGroup.later && !t.done) t,
     ].length;
 
+    // 场景入口：逾期优先；全部完成 / 晚间（18:00 后）/ 早间（12:00 前）三选一。
+    final List<OverdueTaskItem> overdueItems = _overdueItems();
+    final bool allDone = tasks.isNotEmpty && done == tasks.length;
+    final List<TodayTask> openTasks = <TodayTask>[
+      for (final TodayTask t in tasks)
+        if (!t.done) t,
+    ];
+    final List<Widget> scenarioEntries = <Widget>[
+      if (overdueItems.isNotEmpty)
+        _TodayEntryCard(
+          key: const Key('today_overdue_entry'),
+          icon: Icons.error_outline,
+          title: s.todayOverdueEntry,
+          subtitle: s.todayOverdueSubtitle,
+          onTap: () => unawaited(_openOverdueReschedule(overdueItems)),
+        ),
+      if (allDone)
+        _TodayEntryCard(
+          key: const Key('today_all_done_entry'),
+          icon: Icons.check_circle_outline,
+          title: s.todayAllDoneEntry,
+          subtitle: s.todayAllDoneSubtitle,
+          onTap: () => unawaited(_openAllDone(_allDoneData(context, s))),
+        )
+      else if (openTasks.isNotEmpty && now.hour >= 18)
+        _TodayEntryCard(
+          key: const Key('today_evening_entry'),
+          icon: Icons.nightlight_round,
+          title: s.todayEveningEntry,
+          subtitle: s.todayEveningSubtitle,
+          onTap: () =>
+              unawaited(_openEveningReview(_eveningReviewData(context, s))),
+        )
+      else if (openTasks.isNotEmpty && now.hour < 12)
+        _TodayEntryCard(
+          key: const Key('today_brief_entry'),
+          icon: Icons.wb_sunny_outlined,
+          title: s.todayBriefEntry,
+          subtitle: s.briefEntrySubtitle(overdueItems.length, openTasks.length),
+          onTap: () => unawaited(
+            _openMorningBrief(_morningBriefData(context, s, tasks)),
+          ),
+        ),
+    ];
+
     return ColoredBox(
       color: c.bgCanvas,
       child: ListView(
@@ -524,14 +914,17 @@ class _TodayPageState extends State<TodayPage> {
                 ),
               ),
             ),
-            if (widget.banner != null) ...<Widget>[
-              const SizedBox(height: 16),
-              widget.banner!,
-            ],
             const SizedBox(height: 16),
             TodayTitleRow(strings: s, done: done, total: tasks.length),
             const SizedBox(height: 16),
             DayRibbon(strings: s, data: ribbon),
+            if (scenarioEntries.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 16),
+              for (int i = 0; i < scenarioEntries.length; i++) ...<Widget>[
+                if (i > 0) const SizedBox(height: 8),
+                scenarioEntries[i],
+              ],
+            ],
             const SizedBox(height: 16),
             TopThreeHeader(strings: s),
             const SizedBox(height: 16),
@@ -553,6 +946,83 @@ class _TodayPageState extends State<TodayPage> {
             SwipeHint(strings: s),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Today 顶部的场景入口卡（早间简报 / 逾期 / 全部完成 / 晚间回顾）。
+class _TodayEntryCard extends StatelessWidget {
+  const _TodayEntryCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    return Material(
+      color: c.bgSurface,
+      borderRadius: BorderRadius.circular(AppRadius.xl),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        child: Container(
+          height: 64,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.xl),
+            border: Border.all(color: c.borderSubtle),
+          ),
+          child: Row(
+            children: <Widget>[
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: c.bgCanvas,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, size: 20, color: c.textPrimary),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.bodyMediumMedium.copyWith(
+                        color: c.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.bodySmallRegular.copyWith(
+                        color: c.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, size: 20, color: c.textSecondary),
+            ],
+          ),
+        ),
       ),
     );
   }

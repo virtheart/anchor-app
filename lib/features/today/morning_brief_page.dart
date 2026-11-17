@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/features/today/today_scenarios.dart';
 import 'package:anchor_app/features/today/today_task.dart';
 import 'package:anchor_app/features/today/widgets/task_card.dart';
 import 'package:anchor_app/widgets/anchor_actions.dart';
@@ -13,27 +14,21 @@ import 'package:anchor_app/widgets/anchor_actions.dart';
 /// 按 2026-11-15 的产品决策，设计稿的 `Plan my day` 改为 `Start my day`，
 /// 次要按钮 `Just show my list` 直接删掉（只有 B01 一种视图）。
 class MorningBriefPage extends StatelessWidget {
-  const MorningBriefPage({super.key, this.onStart, this.onClose});
+  const MorningBriefPage({
+    super.key,
+    required this.data,
+    this.onStart,
+    this.onClose,
+  });
 
   static const Key closeKey = Key('morning_brief_close');
   static const Key primaryKey = Key('morning_brief_primary');
 
+  final MorningBriefData data;
+
   /// 「Start my day」的回调；不传就关闭本页。
   final VoidCallback? onStart;
   final VoidCallback? onClose;
-
-  /// 设计稿 Start with 里那张任务卡（1:00 PM · Q4 Launch · 2/4 · P1）。
-  static const TodayTask startTask = TodayTask(
-    id: 'brief_start',
-    titleKey: 'draft_q4',
-    group: TodayGroup.top3,
-    time: TimeOfDay(hour: 13, minute: 0),
-    project: TodayProject.q4Launch,
-    priority: TodayPriority.p1,
-    highlighted: true,
-    metaKind: TodayMetaKind.subtasks,
-    metaValue: '2/4',
-  );
 
   @override
   Widget build(BuildContext context) {
@@ -126,20 +121,20 @@ class MorningBriefPage extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
                     Text(
-                      s.briefDateTime,
+                      data.dateTimeLabel,
                       style: AppTextStyles.bodyMediumRegular.copyWith(
                         color: c.textSecondary,
                       ),
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      s.briefHeadline,
+                      data.headline,
                       style: AppTextStyles.headingH3.copyWith(
                         color: c.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 16),
-                    _StartWithCard(strings: s, colors: c),
+                    _StartWithCard(strings: s, colors: c, task: data.startTask),
                     const SizedBox(height: 16),
                     Row(
                       children: <Widget>[
@@ -148,7 +143,7 @@ class MorningBriefPage extends StatelessWidget {
                             strings: s,
                             colors: c,
                             icon: Icons.schedule,
-                            value: '2',
+                            value: '${data.overdueCount}',
                             label: s.briefOverdue,
                             detail: s.briefOverdueDetail,
                           ),
@@ -159,15 +154,19 @@ class MorningBriefPage extends StatelessWidget {
                             strings: s,
                             colors: c,
                             icon: Icons.calendar_today_outlined,
-                            value: '2',
-                            label: s.briefMeetings,
-                            detail: s.briefMeetingsDetail,
+                            value: '${data.remainingCount}',
+                            label: s.briefToday,
+                            detail: s.briefTodayDetail(data.remainingCount),
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 16),
-                    _BriefStreakCard(strings: s, colors: c),
+                    _BriefStreakCard(
+                      strings: s,
+                      colors: c,
+                      days: data.focusStreak,
+                    ),
                   ],
                 ),
               ),
@@ -188,10 +187,15 @@ class MorningBriefPage extends StatelessWidget {
 
 /// Start with 白卡：复用 B01 的 TaskCard，下面接一句为什么先做它。
 class _StartWithCard extends StatelessWidget {
-  const _StartWithCard({required this.strings, required this.colors});
+  const _StartWithCard({
+    required this.strings,
+    required this.colors,
+    required this.task,
+  });
 
   final AppStrings strings;
   final AppSemanticColors colors;
+  final TodayTask task;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -216,11 +220,7 @@ class _StartWithCard extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        TaskCard(
-          task: MorningBriefPage.startTask,
-          strings: strings,
-          onToggle: () {},
-        ),
+        TaskCard(task: task, strings: strings, onToggle: () {}),
         const SizedBox(height: 12),
         Text(
           strings.briefWhy,
@@ -299,10 +299,15 @@ class _BriefStatCard extends StatelessWidget {
 
 /// 连续记录行：左侧闪电图标 + 两行说明，右侧大数字。
 class _BriefStreakCard extends StatelessWidget {
-  const _BriefStreakCard({required this.strings, required this.colors});
+  const _BriefStreakCard({
+    required this.strings,
+    required this.colors,
+    required this.days,
+  });
 
   final AppStrings strings;
   final AppSemanticColors colors;
+  final int days;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -332,14 +337,14 @@ class _BriefStreakCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                strings.briefStreak,
+                strings.briefFocusStreak,
                 maxLines: 1,
                 style: AppTextStyles.bodySmallMedium.copyWith(
                   color: colors.textPrimary,
                 ),
               ),
               Text(
-                strings.briefStreakDetail,
+                strings.briefFocusStreakDetail(days),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppTextStyles.bodySmallRegular.copyWith(
@@ -350,7 +355,7 @@ class _BriefStreakCard extends StatelessWidget {
           ),
         ),
         Text(
-          '11',
+          '$days',
           style: AppTextStyles.numberMedium.copyWith(color: colors.textPrimary),
         ),
       ],

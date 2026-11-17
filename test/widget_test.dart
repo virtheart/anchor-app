@@ -88,15 +88,13 @@ import 'package:anchor_app/features/splash/splash_page.dart';
 import 'package:anchor_app/features/splash/widgets/splash_logo.dart';
 import 'package:anchor_app/features/today/all_done_page.dart';
 import 'package:anchor_app/features/today/evening_review_page.dart';
-import 'package:anchor_app/features/today/loading_state_page.dart';
 import 'package:anchor_app/features/today/morning_brief_page.dart';
 import 'package:anchor_app/features/today/overdue_reschedule_sheet.dart';
 import 'package:anchor_app/features/today/today_data.dart';
-import 'package:anchor_app/features/today/today_flow_preview.dart';
 import 'package:anchor_app/features/today/today_page.dart';
+import 'package:anchor_app/features/today/today_scenarios.dart';
 import 'package:anchor_app/features/today/today_task.dart';
 import 'package:anchor_app/features/today/widgets/day_ribbon.dart';
-import 'package:anchor_app/features/today/widgets/offline_banner.dart';
 import 'package:anchor_app/features/today/widgets/swipeable_task_card.dart';
 import 'package:anchor_app/features/today/widgets/task_card.dart';
 import 'package:anchor_app/features/today/widgets/today_header.dart';
@@ -517,7 +515,10 @@ class _FakeCollaborationApi implements CollaborationApi {
       id: 'comment-${_sequence++}',
       taskId: taskId,
       body: body,
-      author: const CommentAuthorData(id: 'user-1', displayName: 'Riley Carter'),
+      author: const CommentAuthorData(
+        id: 'user-1',
+        displayName: 'Riley Carter',
+      ),
       createdAt: DateTime(2026, 3, 2, 10, 30),
     );
     comments.add(comment);
@@ -558,7 +559,9 @@ class _FakeCollaborationApi implements CollaborationApi {
 
   @override
   Future<void> deleteAttachment(String attachmentId) async {
-    attachments.removeWhere((TaskAttachmentData item) => item.id == attachmentId);
+    attachments.removeWhere(
+      (TaskAttachmentData item) => item.id == attachmentId,
+    );
   }
 
   @override
@@ -2513,23 +2516,104 @@ void main() {
 
   // ── B03 早间简报 ────────────────────────────────────────────────────────
 
+  MorningBriefData briefData() => const MorningBriefData(
+    dateTimeLabel: 'Wednesday, Nov 12 · 7:45 AM',
+    headline: '9 tasks today, 2 of them overdue.',
+    startTask: TodayTask(
+      id: 'brief-start',
+      titleKey: 'draft_q4',
+      group: TodayGroup.top3,
+      project: TodayProject.q4Launch,
+      priority: TodayPriority.p1,
+      time: TimeOfDay(hour: 9, minute: 30),
+    ),
+    overdueCount: 2,
+    remainingCount: 7,
+    focusStreak: 12,
+  );
+
+  AllDoneData allDoneData() => const AllDoneData(
+    completedTitles: <String>[
+      'Draft Q4 launch brief',
+      'Review homepage copy',
+      'Book dentist checkup',
+    ],
+    total: 9,
+    focusMinutes: 130,
+    topThreeDone: 3,
+    topThreeTotal: 3,
+    streak: 12,
+    tomorrowCount: 6,
+    tomorrowFirst: 'Team retro',
+  );
+
+  EveningReviewData eveningData() => const EveningReviewData(
+    timeLabel: '6:40 PM',
+    wins: <String>[
+      'Draft Q4 launch brief',
+      'Review homepage copy',
+      'Book dentist checkup',
+    ],
+    doneCount: 7,
+    carry: <CarryTaskItem>[
+      CarryTaskItem(
+        id: 'send_invoice',
+        title: 'Send invoice to Northwind',
+        detail: 'Studio · P2',
+      ),
+      CarryTaskItem(
+        id: 'pay_electricity',
+        title: 'Pay electricity bill',
+        detail: 'Home · Due Nov 15',
+      ),
+    ],
+    leftCount: 2,
+    tomorrow: <TomorrowPickItem>[
+      TomorrowPickItem(
+        id: 'retro',
+        title: 'Team retro',
+        detail: 'Studio · 10:00 AM',
+      ),
+      TomorrowPickItem(
+        id: 'send_invoice',
+        title: 'Send invoice to Northwind',
+        detail: 'Studio · P2',
+      ),
+      TomorrowPickItem(
+        id: 'pay_electricity',
+        title: 'Pay electricity bill',
+        detail: 'Home · Due Nov 15',
+      ),
+      TomorrowPickItem(
+        id: 'extra',
+        title: 'Stretch for 10 minutes',
+        detail: 'Health',
+      ),
+    ],
+    focusMinutes: 130,
+    topThreeDone: 3,
+    topThreeTotal: 3,
+    streak: 12,
+  );
+
   testWidgets('B03 早间简报结构齐全，只剩一颗 Start my day 主按钮', (
     WidgetTester tester,
   ) async {
     bool started = false;
-    await _pumpDesign(tester, MorningBriefPage(onStart: () => started = true));
+    await _pumpDesign(
+      tester,
+      MorningBriefPage(data: briefData(), onStart: () => started = true),
+    );
 
     expect(find.text('Morning brief'), findsOneWidget);
     expect(find.text('Wednesday, Nov 12 · 7:45 AM'), findsOneWidget);
-    expect(
-      find.text('9 tasks, 2 meetings and 3h 20m of free time today.'),
-      findsOneWidget,
-    );
+    expect(find.text('9 tasks today, 2 of them overdue.'), findsOneWidget);
     expect(find.text('Start with'), findsOneWidget);
-    expect(find.textContaining('sharpest window'), findsOneWidget);
+    expect(find.textContaining('top priority'), findsOneWidget);
     expect(find.text('Overdue'), findsOneWidget);
-    expect(find.text('Meetings'), findsOneWidget);
-    expect(find.text('Morning run streak'), findsOneWidget);
+    expect(find.text('Today'), findsWidgets);
+    expect(find.text('Focus streak'), findsOneWidget);
+    expect(find.text('12'), findsOneWidget);
     expect(find.text('Start my day'), findsOneWidget);
     expect(find.text('Just show my list'), findsNothing);
     expect(find.text('Plan my day'), findsNothing);
@@ -2542,7 +2626,7 @@ void main() {
   testWidgets('B03 中文与深色：文案切换，主按钮随主题反色', (WidgetTester tester) async {
     await _pumpDesign(
       tester,
-      const MorningBriefPage(),
+      MorningBriefPage(data: briefData()),
       locale: const Locale('zh'),
       brightness: Brightness.dark,
     );
@@ -2571,26 +2655,45 @@ void main() {
       tester,
       const AnchorSheet(
         height: 520,
-        child: OverdueRescheduleSheet(strings: AppStrings(Locale('en'))),
+        child: OverdueRescheduleSheet(
+          strings: AppStrings(Locale('en')),
+          tasks: <OverdueTaskItem>[
+            OverdueTaskItem(
+              id: 'renew_parking',
+              title: 'Renew parking permit',
+              daysLate: 1,
+              projectName: 'Home',
+              minutes: 10,
+            ),
+            OverdueTaskItem(
+              id: 'reply_jonah',
+              title: 'Reply to Jonah about Friday',
+              daysLate: 3,
+              projectName: 'Personal',
+              minutes: 5,
+            ),
+          ],
+        ),
       ),
     );
 
     expect(find.byType(OverdueRescheduleSheet), findsOneWidget);
-    expect(find.text('2 tasks slipped from yesterday'), findsOneWidget);
+    expect(find.text('2 tasks are overdue'), findsOneWidget);
     expect(
-      find.text('Both are short. Want to fit them into today?'),
+      find.text('Fit them into an upcoming day before the list grows.'),
       findsOneWidget,
     );
     expect(find.text('Renew parking permit'), findsOneWidget);
     expect(find.text('Reply to Jonah about Friday'), findsOneWidget);
-    expect(find.text('Yesterday'), findsNWidgets(2));
+    expect(find.text('Yesterday'), findsOneWidget);
+    expect(find.text('3 days ago'), findsOneWidget);
     expect(find.text('Move to'), findsOneWidget);
     expect(find.text('Today'), findsOneWidget);
     expect(find.text('Tomorrow'), findsOneWidget);
     expect(find.text('This weekend'), findsOneWidget);
     expect(find.text('Pick a date'), findsOneWidget);
     expect(find.text('Not now'), findsOneWidget);
-    expect(find.text('Move 2 to today'), findsOneWidget);
+    expect(find.text('Move 2 to Today'), findsOneWidget);
 
     expect(
       tester
@@ -2618,41 +2721,49 @@ void main() {
           .selected,
       isTrue,
     );
+    expect(find.text('Move 2 to Tomorrow'), findsOneWidget);
   });
 
   // ── B07 全部完成 ────────────────────────────────────────────────────────
 
   testWidgets('B07 全完成：9/9 徽标、统计卡、明天预览、两个动作', (WidgetTester tester) async {
-    await _pumpDesign(tester, const AllDonePage());
+    await _pumpDesign(tester, AllDonePage(data: allDoneData()));
 
     expect(find.text('9/9'), findsOneWidget);
     expect(find.text('All 9 done.'), findsOneWidget);
-    expect(find.textContaining('clean sheet for Wednesday'), findsOneWidget);
-    expect(find.text('2h 10m'), findsOneWidget);
+    expect(find.textContaining('Your list is clear'), findsOneWidget);
+    expect(find.text('130 min'), findsOneWidget);
     expect(find.text('3/3'), findsOneWidget);
     expect(find.text('12'), findsOneWidget);
     expect(find.text('Focus'), findsOneWidget);
     expect(find.text('Top 3'), findsOneWidget);
     expect(find.text('Streak · days'), findsOneWidget);
     expect(find.text('Tomorrow has 6 tasks'), findsOneWidget);
-    expect(find.text('First up: Team retro at 10:00 AM'), findsOneWidget);
+    expect(find.text('First up: Team retro'), findsOneWidget);
     expect(find.text('Start evening review'), findsOneWidget);
     expect(find.text('Plan tomorrow'), findsOneWidget);
   });
 
-  testWidgets('B07 主按钮进 B08 第 1 步，次按钮进第 2 步', (WidgetTester tester) async {
-    await _pumpDesign(tester, const AllDonePage());
+  testWidgets('B07 主按钮与次按钮分别回调', (WidgetTester tester) async {
+    bool review = false;
+    bool tomorrow = false;
+    await _pumpDesign(
+      tester,
+      AllDonePage(
+        data: allDoneData(),
+        onStartReview: () => review = true,
+        onPlanTomorrow: () => tomorrow = true,
+      ),
+    );
 
     await tester.tap(find.byKey(AllDonePage.primaryKey));
     await tester.pumpAndSettle();
-    expect(find.byType(EveningReviewPage), findsOneWidget);
-    expect(find.byKey(const Key('evening_step_0')), findsOneWidget);
+    expect(review, isTrue);
+    expect(tomorrow, isFalse);
 
-    await tester.tap(find.byKey(EveningReviewPage.closeKey));
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(AllDonePage.secondaryKey));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('evening_step_1')), findsOneWidget);
+    expect(tomorrow, isTrue);
   });
 
   // ── B08 晚间回顾 3 步 ───────────────────────────────────────────────────
@@ -2660,7 +2771,7 @@ void main() {
   testWidgets('B08 第 1 步严格照稿：进度条 / 情绪四选 / Wins / Carry 开关', (
     WidgetTester tester,
   ) async {
-    await _pumpDesign(tester, const EveningReviewPage());
+    await _pumpDesign(tester, EveningReviewPage(data: eveningData()));
 
     expect(find.byType(FlowStepBar), findsOneWidget);
     expect(find.text('Evening review'), findsOneWidget);
@@ -2675,7 +2786,6 @@ void main() {
       expect(find.text(mood), findsOneWidget);
     }
 
-    // 设计稿默认选中 Good（深色实心块）。
     final Container goodTile = tester.widget<Container>(
       find
           .ancestor(of: find.text('Good'), matching: find.byType(Container))
@@ -2713,7 +2823,7 @@ void main() {
   testWidgets('B08 三步流程：Next 前进、Back 后退，Step 2/3 是同一套设计延展', (
     WidgetTester tester,
   ) async {
-    await _pumpDesign(tester, const EveningReviewPage());
+    await _pumpDesign(tester, EveningReviewPage(data: eveningData()));
     expect(find.byKey(const Key('evening_step_0')), findsOneWidget);
 
     await tester.tap(find.byKey(EveningReviewPage.nextKey));
@@ -2721,13 +2831,13 @@ void main() {
     expect(find.byKey(const Key('evening_step_1')), findsOneWidget);
     expect(find.text('What comes first tomorrow?'), findsOneWidget);
     expect(find.text('Team retro'), findsOneWidget);
-    expect(find.text('Carry 2 tasks to tomorrow'), findsOneWidget);
+    expect(find.text('Tomorrow has 4 tasks'), findsOneWidget);
 
     await tester.tap(find.byKey(EveningReviewPage.nextKey));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('evening_step_2')), findsOneWidget);
     expect(find.text("That's a wrap for today."), findsOneWidget);
-    expect(find.text('2h 10m'), findsOneWidget);
+    expect(find.text('130 min'), findsOneWidget);
     expect(find.text('Close the day'), findsOneWidget);
 
     await tester.tap(find.byKey(EveningReviewPage.backKey));
@@ -2738,7 +2848,7 @@ void main() {
   testWidgets('B08 中文与深色：文案切换、步骤条取当前主题色', (WidgetTester tester) async {
     await _pumpDesign(
       tester,
-      const EveningReviewPage(),
+      EveningReviewPage(data: eveningData()),
       locale: const Locale('zh'),
       brightness: Brightness.dark,
     );
@@ -2750,95 +2860,38 @@ void main() {
     expect(find.text('返回'), findsOneWidget);
   });
 
-  // ── M · States 与隐藏预览入口 ───────────────────────────────────────────
+  // ── Today 场景入口 ──────────────────────────────────────────────────────
 
-  testWidgets('长按 Today 打开流程预览，7 个入口齐全', (WidgetTester tester) async {
-    await _pumpDesign(tester, const HomePage());
-    await tester.longPress(find.byKey(AnchorTabItem.keyFor(0)));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(TodayFlowPreview), findsOneWidget);
-    expect(find.text('Flow preview'), findsOneWidget);
-    for (final String item in const AppStrings(Locale('en')).flowPreviewItems) {
-      expect(find.text(item), findsOneWidget);
-    }
-    expect(find.byKey(TodayFlowPreview.keyFor(6)), findsOneWidget);
-  });
-
-  testWidgets('预览入口能打开 B05 逾期重排 sheet，Not now 关闭', (WidgetTester tester) async {
-    await _pumpDesign(tester, const HomePage());
-    await tester.longPress(find.byKey(AnchorTabItem.keyFor(0)));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(TodayFlowPreview.keyFor(1)));
-    await tester.pumpAndSettle();
-    await tester.pumpAndSettle();
-
-    expect(find.byType(OverdueRescheduleSheet), findsOneWidget);
-    await tester.tap(find.text('Not now'));
-    await tester.pumpAndSettle();
-    expect(find.byType(OverdueRescheduleSheet), findsNothing);
-  });
-
-  testWidgets('M01 Offline：B01 上加固定反色离线横幅', (WidgetTester tester) async {
-    await _pumpDesign(tester, const HomePage());
-    await tester.longPress(find.byKey(AnchorTabItem.keyFor(0)));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(TodayFlowPreview.keyFor(4)));
-    await tester.pumpAndSettle();
-    await tester.pumpAndSettle();
-
-    expect(find.byType(OfflineBanner), findsOneWidget);
-    expect(find.text('You are offline'), findsOneWidget);
-    expect(find.textContaining('Changes are saved here'), findsOneWidget);
-    final Container banner = tester.widget<Container>(
-      find.byKey(OfflineBanner.bannerKey),
+  testWidgets('B01 全部完成时出现场景入口，点击进入 B07', (WidgetTester tester) async {
+    await _pumpDesign(
+      tester,
+      const TodayPage(
+        initialTasks: <TodayTask>[
+          TodayTask(
+            id: 'done-a',
+            titleKey: 'draft_q4',
+            group: TodayGroup.top3,
+            project: TodayProject.q4Launch,
+            done: true,
+          ),
+          TodayTask(
+            id: 'done-b',
+            titleKey: 'review_homepage',
+            group: TodayGroup.later,
+            project: TodayProject.studio,
+            done: true,
+          ),
+        ],
+      ),
     );
-    expect(
-      (banner.decoration! as BoxDecoration).color,
-      AppSemanticColors.light.bgContrast,
-      reason: 'M01 横幅 Light 用 bg/contrast，不整套反色',
-    );
-  });
 
-  testWidgets('M02 Network error：同一套对话框，非破坏性主按钮用 bgPrimary', (
-    WidgetTester tester,
-  ) async {
-    await _pumpDesign(tester, const HomePage());
-    await tester.longPress(find.byKey(AnchorTabItem.keyFor(0)));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(TodayFlowPreview.keyFor(5)));
-    await tester.pumpAndSettle();
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('today_all_done_entry')), findsOneWidget);
+    expect(find.text('All done for today'), findsOneWidget);
 
-    expect(find.byType(AnchorDialog), findsOneWidget);
-    expect(find.text('Network error. Try again.'), findsOneWidget);
-    expect(find.textContaining('Could not reach the server'), findsOneWidget);
-    expect(find.text('Try again'), findsOneWidget);
-    expect(find.text('Not now'), findsOneWidget);
-
-    final GestureDetector primary = tester.widget<GestureDetector>(
-      find.byKey(AnchorDialog.primaryKey),
-    );
-    expect(
-      ((primary.child! as Container).decoration! as BoxDecoration).color,
-      AppSemanticColors.light.bgPrimary,
-    );
-  });
-
-  testWidgets('M03 Loading：骨架屏 + Syncing your day 胶囊，没有真实文案', (
-    WidgetTester tester,
-  ) async {
-    await _pumpDesign(tester, const HomePage());
-    await tester.longPress(find.byKey(AnchorTabItem.keyFor(0)));
+    await tester.tap(find.byKey(const Key('today_all_done_entry')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(TodayFlowPreview.keyFor(6)));
-    await tester.pumpAndSettle();
-    await tester.pumpAndSettle();
-
-    expect(find.byType(LoadingStatePage), findsOneWidget);
-    expect(find.text('Syncing your day'), findsOneWidget);
-    expect(find.text('Today'), findsNothing, reason: '骨架屏不显示真实文案');
-    expect(find.text('Ask'), findsNothing);
+    expect(find.byType(AllDonePage), findsOneWidget);
+    expect(find.text('2/2'), findsOneWidget);
   });
 
   // ── L · Profile, Settings & Pro（node 2008:13 / 2044:14273） ───────────────
@@ -3459,7 +3512,10 @@ void main() {
 
     await tester.tap(find.byKey(DeleteAccountPage.sendCodeKey));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(DeleteAccountPage.codeInputKey), '999999');
+    await tester.enterText(
+      find.byKey(DeleteAccountPage.codeInputKey),
+      '999999',
+    );
     await tester.tap(find.byKey(DeleteAccountPage.submitKey));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(AnchorDialog.primaryKey));
@@ -4153,8 +4209,7 @@ void main() {
             id: 'a1',
             taskId: task.id,
             name: 'launch-brief.docx',
-            contentType:
-                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
             sizeBytes: 2048,
             downloadPath: '/app/attachments/a1',
             createdAt: DateTime(2026, 3, 2, 9),
@@ -4240,10 +4295,7 @@ void main() {
           ),
         ],
       );
-      await _pumpDesign(
-        tester,
-        TaskActivityPage(task: task, api: api),
-      );
+      await _pumpDesign(tester, TaskActivityPage(task: task, api: api));
       await tester.pumpAndSettle();
 
       expect(find.text('Activity'), findsOneWidget);
@@ -4267,10 +4319,7 @@ void main() {
       final TodayTask task = todaySampleTasks().first;
       await _pumpDesign(
         tester,
-        TaskActivityPage(
-          task: task,
-          api: _FakeCollaborationApi(),
-        ),
+        TaskActivityPage(task: task, api: _FakeCollaborationApi()),
       );
 
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);

@@ -2,29 +2,35 @@ import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/features/today/today_scenarios.dart';
 import 'package:anchor_app/widgets/anchor_actions.dart';
 import 'package:anchor_app/widgets/anchor_sheet.dart';
 
 /// B05 Overdue reschedule（node 2010:551 / 2044:6336）。
 ///
 /// 外壳复用 [AnchorSheet]（Scrim @45%、402×520、圆角 28、Grabber）。
-/// 内容是标题 + 两条昨天顺延的任务 + Move to 选项 + 两颗动作按钮。
-/// 选中结果通过 `Navigator.pop` 以字符串返回：today / tomorrow /
-/// weekend / pick_date；点 Not now 返回 null。
+/// 内容是标题 + 逾期任务列表 + Move to 选项 + 两颗动作按钮。
+/// 点 Move 返回具体目标日期；点 Not now 返回 null。
 class OverdueRescheduleSheet extends StatefulWidget {
-  const OverdueRescheduleSheet({super.key, required this.strings});
+  const OverdueRescheduleSheet({
+    super.key,
+    required this.strings,
+    required this.tasks,
+  });
 
   static const Key primaryKey = Key('overdue_move');
   static const Key secondaryKey = Key('overdue_not_now');
 
   final AppStrings strings;
+  final List<OverdueTaskItem> tasks;
 
-  static Future<String?> show(
+  static Future<DateTime?> show(
     BuildContext context, {
     required AppStrings strings,
-  }) => AnchorSheet.show<String>(
+    required List<OverdueTaskItem> tasks,
+  }) => AnchorSheet.show<DateTime>(
     context,
-    child: OverdueRescheduleSheet(strings: strings),
+    child: OverdueRescheduleSheet(strings: strings, tasks: tasks),
   );
 
   @override
@@ -32,12 +38,64 @@ class OverdueRescheduleSheet extends StatefulWidget {
 }
 
 class _OverdueRescheduleSheetState extends State<OverdueRescheduleSheet> {
-  String _target = 'today';
+  static const String _today = 'today';
+  static const String _tomorrow = 'tomorrow';
+  static const String _weekend = 'weekend';
+  static const String _picked = 'picked';
+
+  String _target = _today;
+  DateTime? _pickedDate;
+
+  DateTime get _todayDate {
+    final DateTime now = DateTime.now();
+    return DateTime(now.year, now.month, now.day);
+  }
+
+  DateTime _targetDate() {
+    final DateTime today = _todayDate;
+    return switch (_target) {
+      _tomorrow => DateTime(today.year, today.month, today.day + 1),
+      _weekend => _upcomingSaturday(today),
+      _picked => _pickedDate ?? today,
+      _ => today,
+    };
+  }
+
+  static DateTime _upcomingSaturday(DateTime today) {
+    final int delta = (DateTime.saturday - today.weekday + 7) % 7;
+    return DateTime(today.year, today.month, today.day + delta);
+  }
+
+  Future<void> _pickDate() async {
+    final DateTime today = _todayDate;
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate:
+          _pickedDate ?? DateTime(today.year, today.month, today.day + 1),
+      firstDate: today,
+      lastDate: DateTime(today.year, today.month, today.day + 365),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _pickedDate = picked;
+      _target = _picked;
+    });
+  }
+
+  String _targetLabel(BuildContext context) => switch (_target) {
+    _tomorrow => widget.strings.actionTomorrow,
+    _weekend => widget.strings.overdueWeekend,
+    _picked => MaterialLocalizations.of(
+      context,
+    ).formatMediumDate(_targetDate()),
+    _ => widget.strings.todayTag,
+  };
 
   @override
   Widget build(BuildContext context) {
     final AppStrings s = widget.strings;
     final AppSemanticColors c = AppSemanticColors.of(context);
+    final int count = widget.tasks.length;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 34),
@@ -50,7 +108,7 @@ class _OverdueRescheduleSheetState extends State<OverdueRescheduleSheet> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   Text(
-                    s.overdueTitle(2),
+                    s.overdueTitle(count),
                     style: AppTextStyles.headingH4.copyWith(
                       color: c.textPrimary,
                     ),
@@ -63,21 +121,10 @@ class _OverdueRescheduleSheetState extends State<OverdueRescheduleSheet> {
                     ),
                   ),
                   const SizedBox(height: 20),
-                  _OverdueRow(
-                    strings: s,
-                    colors: c,
-                    titleKey: 'renew_parking',
-                    projectKey: 'home',
-                    minutes: 10,
-                  ),
-                  const SizedBox(height: 8),
-                  _OverdueRow(
-                    strings: s,
-                    colors: c,
-                    titleKey: 'reply_jonah',
-                    projectKey: 'personal',
-                    minutes: 5,
-                  ),
+                  for (int i = 0; i < widget.tasks.length; i++) ...<Widget>[
+                    if (i > 0) const SizedBox(height: 8),
+                    _OverdueRow(strings: s, colors: c, task: widget.tasks[i]),
+                  ],
                   const SizedBox(height: 20),
                   Text(
                     s.overdueMoveTo,
@@ -93,26 +140,28 @@ class _OverdueRescheduleSheetState extends State<OverdueRescheduleSheet> {
                       AnchorChoiceChip(
                         label: s.todayTag,
                         icon: Icons.wb_sunny_outlined,
-                        selected: _target == 'today',
-                        onTap: () => setState(() => _target = 'today'),
+                        selected: _target == _today,
+                        onTap: () => setState(() => _target = _today),
                       ),
                       AnchorChoiceChip(
                         label: s.actionTomorrow,
                         icon: Icons.upload_outlined,
-                        selected: _target == 'tomorrow',
-                        onTap: () => setState(() => _target = 'tomorrow'),
+                        selected: _target == _tomorrow,
+                        onTap: () => setState(() => _target = _tomorrow),
                       ),
                       AnchorChoiceChip(
                         label: s.overdueWeekend,
                         icon: Icons.calendar_month_outlined,
-                        selected: _target == 'weekend',
-                        onTap: () => setState(() => _target = 'weekend'),
+                        selected: _target == _weekend,
+                        onTap: () => setState(() => _target = _weekend),
                       ),
                       AnchorChoiceChip(
-                        label: s.overduePickDate,
+                        label: _target == _picked
+                            ? _targetLabel(context)
+                            : s.overduePickDate,
                         icon: Icons.event_outlined,
-                        selected: _target == 'pick_date',
-                        onTap: () => setState(() => _target = 'pick_date'),
+                        selected: _target == _picked,
+                        onTap: _pickDate,
                       ),
                     ],
                   ),
@@ -122,10 +171,12 @@ class _OverdueRescheduleSheetState extends State<OverdueRescheduleSheet> {
           ),
           const SizedBox(height: 12),
           AnchorSheetActions(
+            secondaryKey: OverdueRescheduleSheet.secondaryKey,
+            primaryKey: OverdueRescheduleSheet.primaryKey,
             secondaryLabel: s.overdueNotNow,
-            primaryLabel: s.overdueMove(2),
+            primaryLabel: s.overdueMoveToDate(count, _targetLabel(context)),
             onSecondary: () => Navigator.of(context).pop(),
-            onPrimary: () => Navigator.of(context).pop(_target),
+            onPrimary: () => Navigator.of(context).pop(_targetDate()),
           ),
         ],
       ),
@@ -133,21 +184,17 @@ class _OverdueRescheduleSheetState extends State<OverdueRescheduleSheet> {
   }
 }
 
-/// 单条逾期任务：黑底实心勾 + 标题 + 红色 Yesterday + 项目 + 用时。
+/// 单条逾期任务：黑底实心勾 + 标题 + 红色逾期天数 + 项目 + 用时。
 class _OverdueRow extends StatelessWidget {
   const _OverdueRow({
     required this.strings,
     required this.colors,
-    required this.titleKey,
-    required this.projectKey,
-    required this.minutes,
+    required this.task,
   });
 
   final AppStrings strings;
   final AppSemanticColors colors;
-  final String titleKey;
-  final String projectKey;
-  final int minutes;
+  final OverdueTaskItem task;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -177,7 +224,7 @@ class _OverdueRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                strings.taskTitle(titleKey),
+                task.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppTextStyles.bodyMediumMedium.copyWith(
@@ -189,7 +236,7 @@ class _OverdueRow extends StatelessWidget {
                 children: <Widget>[
                   Flexible(
                     child: Text(
-                      strings.overdueYesterday,
+                      strings.overdueDaysLate(task.daysLate),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.bodySmallRegular.copyWith(
@@ -197,27 +244,29 @@ class _OverdueRow extends StatelessWidget {
                       ),
                     ),
                   ),
-                  Flexible(
-                    child: Text(
-                      ' · ${strings.projectName(projectKey)}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.bodySmallRegular.copyWith(
-                        color: colors.textSecondary,
+                  if (task.projectName != null)
+                    Flexible(
+                      child: Text(
+                        ' · ${task.projectName}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.bodySmallRegular.copyWith(
+                          color: colors.textSecondary,
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ],
           ),
         ),
-        Text(
-          strings.minutes(minutes),
-          style: AppTextStyles.bodySmallRegular.copyWith(
-            color: colors.textSecondary,
+        if (task.minutes > 0)
+          Text(
+            strings.minutes(task.minutes),
+            style: AppTextStyles.bodySmallRegular.copyWith(
+              color: colors.textSecondary,
+            ),
           ),
-        ),
       ],
     ),
   );

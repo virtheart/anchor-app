@@ -73,19 +73,23 @@ class AnchorSheetActions extends StatelessWidget {
     required this.primaryLabel,
     required this.onSecondary,
     required this.onPrimary,
+    this.secondaryKey = const Key('anchor_sheet_secondary'),
+    this.primaryKey = const Key('anchor_sheet_primary'),
   });
 
   final String secondaryLabel;
   final String primaryLabel;
   final VoidCallback onSecondary;
   final VoidCallback onPrimary;
+  final Key secondaryKey;
+  final Key primaryKey;
 
   @override
   Widget build(BuildContext context) => Row(
     children: <Widget>[
       Expanded(
         child: AnchorActionButton(
-          key: const Key('anchor_sheet_secondary'),
+          key: secondaryKey,
           label: secondaryLabel,
           outlined: true,
           onTap: onSecondary,
@@ -94,7 +98,7 @@ class AnchorSheetActions extends StatelessWidget {
       const SizedBox(width: 10),
       Expanded(
         child: AnchorActionButton(
-          key: const Key('anchor_sheet_primary'),
+          key: primaryKey,
           label: primaryLabel,
           onTap: onPrimary,
         ),
