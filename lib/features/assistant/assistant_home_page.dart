@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/assistant_api.dart';
@@ -25,6 +26,7 @@ class AssistantHomePage extends StatefulWidget {
     required this.day,
     this.inboxStore,
     this.assistantApi,
+    this.recent,
   });
 
   final AppStrings strings;
@@ -38,6 +40,9 @@ class AssistantHomePage extends StatefulWidget {
   /// 测试注入；真机上 H02 从 AuthScope 构造 Dio 实现。
   final AssistantApi? assistantApi;
 
+  /// 测试注入；真机从 AppSettings 读取本地对话历史。
+  final List<AssistantRecentEntry>? recent;
+
   static const Key planKey = Key('assistant_action_plan');
   static const Key breakdownKey = Key('assistant_action_breakdown');
   static const Key brainDumpKey = Key('assistant_action_brain_dump');
@@ -50,6 +55,7 @@ class AssistantHomePage extends StatefulWidget {
     required DateTime day,
     InboxStore? inboxStore,
     AssistantApi? assistantApi,
+    List<AssistantRecentEntry>? recent,
   }) => Navigator.of(context).push<AssistantOutcome>(
     MaterialPageRoute<AssistantOutcome>(
       builder: (BuildContext _) => AssistantHomePage(
@@ -57,6 +63,7 @@ class AssistantHomePage extends StatefulWidget {
         day: day,
         inboxStore: inboxStore,
         assistantApi: assistantApi,
+        recent: recent,
       ),
     ),
   );
@@ -105,6 +112,9 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
   }
 
   Future<void> _openChat(String question, {bool rich = false}) {
+    AppSettingsScope.maybeOf(
+      context,
+    )?.recordAssistantRecent(question, rich: rich);
     return Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (BuildContext _) => AssistantChatPage(
@@ -118,22 +128,21 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
     );
   }
 
-  void _showTodaySummary() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(widget.strings.assistantText('plan_summary')),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+  void _openOverview() {
+    _openChat(widget.strings.assistantText('overview_question'));
   }
 
   @override
   Widget build(BuildContext context) {
     final AppStrings s = widget.strings;
     final AppSemanticColors c = AppSemanticColors.of(context);
-    final List<AssistantRecent> recents = _showAllRecents
-        ? assistantRecents
-        : assistantRecents.take(2).toList();
+    final List<AssistantRecentEntry> recents =
+        widget.recent ??
+        AppSettingsScope.maybeOf(context)?.assistantRecents ??
+        const <AssistantRecentEntry>[];
+    final List<AssistantRecentEntry> visibleRecents = _showAllRecents
+        ? recents
+        : recents.take(2).toList(growable: false);
 
     return Scaffold(
       backgroundColor: c.bgCanvas,
@@ -147,7 +156,7 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
                 label: s.focusToday,
                 size: 40,
                 iconSize: 20,
-                onTap: _showTodaySummary,
+                onTap: _openOverview,
               ),
             ),
             Expanded(
@@ -196,39 +205,42 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    height: 20,
-                    child: Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            s.assistantText('recent'),
-                            style: AppTextStyles.headingH5.copyWith(
-                              color: c.textPrimary,
+                  if (recents.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      height: 20,
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              s.assistantText('recent'),
+                              style: AppTextStyles.headingH5.copyWith(
+                                color: c.textPrimary,
+                              ),
                             ),
                           ),
-                        ),
-                        GestureDetector(
-                          key: AssistantHomePage.seeAllKey,
-                          onTap: () => setState(
-                            () => _showAllRecents = !_showAllRecents,
-                          ),
-                          child: Text(
-                            _showAllRecents
-                                ? s.assistantShowLess
-                                : s.assistantSeeAll,
-                            style: AppTextStyles.bodyMediumMedium.copyWith(
-                              color: c.textPrimary,
+                          if (recents.length > 2)
+                            GestureDetector(
+                              key: AssistantHomePage.seeAllKey,
+                              onTap: () => setState(
+                                () => _showAllRecents = !_showAllRecents,
+                              ),
+                              child: Text(
+                                _showAllRecents
+                                    ? s.assistantShowLess
+                                    : s.assistantSeeAll,
+                                style: AppTextStyles.bodyMediumMedium.copyWith(
+                                  color: c.textPrimary,
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 20),
-                  for (final AssistantRecent recent in recents)
-                    _recentRow(recent, s, c),
+                    const SizedBox(height: 20),
+                    for (final AssistantRecentEntry recent in visibleRecents)
+                      _recentRow(recent, s, c),
+                  ],
                 ],
               ),
             ),
@@ -312,7 +324,11 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
     );
   }
 
-  Widget _recentRow(AssistantRecent recent, AppStrings s, AppSemanticColors c) {
+  Widget _recentRow(
+    AssistantRecentEntry recent,
+    AppStrings s,
+    AppSemanticColors c,
+  ) {
     return SizedBox(
       height: 40,
       child: Row(
@@ -325,16 +341,13 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
           const SizedBox(width: 12),
           Expanded(
             child: GestureDetector(
-              onTap: () => _openChat(
-                s.assistantText(recent.questionKey),
-                rich: recent.rich,
-              ),
+              onTap: () => _openChat(recent.question, rich: recent.rich),
               behavior: HitTestBehavior.opaque,
               child: Row(
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      s.assistantText(recent.questionKey),
+                      recent.question,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.bodyLargeRegular.copyWith(
@@ -344,7 +357,7 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
                   ),
                   const SizedBox(width: 12),
                   Text(
-                    s.assistantText(recent.timeKey),
+                    s.recentTimeLabel(recent.at),
                     style: AppTextStyles.bodyMediumRegular.copyWith(
                       color: c.textSecondary,
                     ),

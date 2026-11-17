@@ -1614,6 +1614,20 @@ class AppStrings {
           'Sun',
         ][date.weekday - 1];
 
+  /// H01 最近对话的时间标签：今天 / 昨天 / 周几 / 月日。
+  String recentTimeLabel(DateTime at, {DateTime? now}) {
+    final DateTime current = (now ?? DateTime.now()).toLocal();
+    final int days = DateTime(current.year, current.month, current.day)
+        .difference(DateTime(at.year, at.month, at.day))
+        .inDays;
+    if (days <= 0) return _zh ? '今天' : 'Today';
+    if (days == 1) return _zh ? '昨天' : 'Yesterday';
+    if (days < 7) return weekdayShort(at);
+    return _zh
+        ? '${at.month} 月 ${at.day} 日'
+        : '${_monthsEnShort[at.month - 1]} ${at.day}';
+  }
+
   // G02 New habit
   String get newHabitTitle => _zh ? '新习惯' : 'New habit';
   String get newHabitHowOften => _zh ? '频率' : 'How often';
@@ -2569,14 +2583,8 @@ class AppStrings {
     'action_rebalance' => _zh ? '重新平衡' : 'Rebalance',
     'action_rebalance_sub' => _zh ? '修复过载的一天' : 'Fix an overloaded day',
     'recent' => _zh ? '最近' : 'Recent',
-    'history_push' => _zh ? '哪些可以推到下周？' : 'What can I push to next week?',
-    'history_plan' => _zh ? '围绕牙医安排周五' : 'Plan Friday around the dentist',
-    'history_move' => _zh ? '把站会移到 10 点' : 'Move standup to 10',
-    'history_finished' => _zh ? '这周完成了什么？' : 'What did I finish this week?',
-    'time_yesterday' => _zh ? '昨天' : 'Yesterday',
-    'time_mon' => _zh ? '周一' : 'Mon',
-    'time_wed' => _zh ? '周三' : 'Wed',
-    'time_tue' => _zh ? '周二' : 'Tue',
+    'overview_question' =>
+      _zh ? '帮我看看今天的情况，最该先做什么？' : 'Look at my day — what should I do first?',
     'planning_wed' => _zh ? '正在规划周三' : 'Planning Wednesday',
     'about_seconds' => _zh ? '大约 5 秒' : 'About 5 seconds',
     'step_calendar' => _zh ? '读取今天的工作时间' : 'Read your working hours',

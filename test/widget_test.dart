@@ -4683,7 +4683,7 @@ void main() {
       expect(find.byType(AssistantHomePage), findsOneWidget);
     }
 
-    testWidgets('B01 Ask 打开 H01：四张动作卡、最近对话与 See all 展开', (
+    testWidgets('B01 Ask 打开 H01：四张动作卡，无历史时不显示最近对话', (
       WidgetTester tester,
     ) async {
       await _pumpDesign(tester, const HomePage());
@@ -4694,17 +4694,42 @@ void main() {
       expect(find.byKey(AssistantHomePage.breakdownKey), findsOneWidget);
       expect(find.byKey(AssistantHomePage.brainDumpKey), findsOneWidget);
       expect(find.byKey(AssistantHomePage.rebalanceKey), findsOneWidget);
-      expect(find.text('What can I push to next week?'), findsOneWidget);
-      expect(find.text('Move standup to 10'), findsNothing);
+      expect(find.byKey(AssistantHomePage.seeAllKey), findsNothing);
+      expect(find.text('Recent'), findsNothing);
+    });
+
+    testWidgets('H01 最近对话来自真实历史，发问后追加并支持展开', (
+      WidgetTester tester,
+    ) async {
+      final AppSettings settings = AppSettings();
+      for (int i = 0; i < 3; i++) {
+        settings.recordAssistantRecent('Earlier question $i');
+      }
+      await _pumpDesign(tester, const HomePage(), settings: settings);
+      await openAssistant(tester);
+
+      // 默认只展示最近 2 条，且最新的在前。
+      expect(find.text('Earlier question 2'), findsOneWidget);
+      expect(find.text('Earlier question 1'), findsOneWidget);
+      expect(find.text('Earlier question 0'), findsNothing);
 
       await tester.tap(find.byKey(AssistantHomePage.seeAllKey));
       await tester.pumpAndSettle();
-      expect(find.text('Move standup to 10'), findsOneWidget);
+      expect(find.text('Earlier question 0'), findsOneWidget);
       expect(find.text('Show less'), findsOneWidget);
 
-      await tester.tap(find.byKey(AssistantHomePage.seeAllKey));
+      // 从底部输入条发一个新问题，返回后它出现在最前面。
+      await tester.enterText(
+        find.byType(TextField).last,
+        'What should I focus on?',
+      );
+      await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
       await tester.pumpAndSettle();
-      expect(find.text('Move standup to 10'), findsNothing);
+      await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+      await tester.pumpAndSettle();
+
+      expect(settings.assistantRecents.first.question, 'What should I focus on?');
+      expect(find.text('What should I focus on?'), findsOneWidget);
     });
 
     testWidgets('H02 调接口生成计划，接受后写回 Today', (WidgetTester tester) async {
@@ -4834,7 +4859,12 @@ void main() {
     });
 
     testWidgets('H07 对话：Move to Monday 与继续提问', (WidgetTester tester) async {
-      await _pumpDesign(tester, const HomePage());
+      final AppSettings settings = AppSettings();
+      settings.recordAssistantRecent(
+        'What can I push to next week?',
+        rich: true,
+      );
+      await _pumpDesign(tester, const HomePage(), settings: settings);
       await openAssistant(tester);
 
       await tester.tap(find.text('What can I push to next week?'));

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -43,6 +45,47 @@ String? timeZoneKeyForIana(String iana) {
     if (entry.value == iana) return entry.key;
   }
   return null;
+}
+
+/// H01 的一条最近对话：用户问过的问题、是否走富回复、发起时间。
+class AssistantRecentEntry {
+  const AssistantRecentEntry({
+    required this.question,
+    required this.at,
+    this.rich = false,
+  });
+
+  final String question;
+  final bool rich;
+  final DateTime at;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'q': question,
+    'rich': rich,
+    'at': at.toIso8601String(),
+  };
+
+  static AssistantRecentEntry? fromJson(Object? raw) {
+    if (raw is! String) return null;
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final Object? question = decoded['q'];
+      final Object? at = decoded['at'];
+      if (question is! String || question.trim().isEmpty || at is! String) {
+        return null;
+      }
+      final DateTime? time = DateTime.tryParse(at);
+      if (time == null) return null;
+      return AssistantRecentEntry(
+        question: question,
+        at: time,
+        rich: decoded['rich'] == true,
+      );
+    } on FormatException {
+      return null;
+    }
+  }
 }
 
 /// L · Profile, Settings & Pro 的共享设置状态。
@@ -109,6 +152,10 @@ class AppSettings extends ChangeNotifier {
   // ── 搜索历史（K01 Recent，最近 5 条，最新在前） ───────────────────────────
   List<String> _recentSearches = const <String>[];
 
+  // ── 助手最近对话（H01 Recent，最近 6 条，最新在前） ───────────────────────
+  List<AssistantRecentEntry> _assistantRecents =
+      const <AssistantRecentEntry>[];
+
   // ── getters ───────────────────────────────────────────────────────────────
   AppThemePreference get theme => _theme;
   ThemeMode get themeMode => switch (_theme) {
@@ -145,6 +192,8 @@ class AppSettings extends ChangeNotifier {
   bool get locationReminders => _locationReminders;
   List<String> get recentSearches =>
       List<String>.unmodifiable(_recentSearches);
+  List<AssistantRecentEntry> get assistantRecents =>
+      List<AssistantRecentEntry>.unmodifiable(_assistantRecents);
 
   // ── setters ───────────────────────────────────────────────────────────────
   void _update(void Function() mutate) {
@@ -204,6 +253,18 @@ class AppSettings extends ChangeNotifier {
     _update(() => _recentSearches = const <String>[]);
   }
 
+  /// 记录一次助手对话；同一问题只保留最新一条，最多 6 条。
+  void recordAssistantRecent(String question, {bool rich = false}) {
+    final String value = question.trim();
+    if (value.isEmpty) return;
+    final List<AssistantRecentEntry> next = <AssistantRecentEntry>[
+      AssistantRecentEntry(question: value, rich: rich, at: DateTime.now()),
+      for (final AssistantRecentEntry entry in _assistantRecents)
+        if (entry.question != value) entry,
+    ].take(6).toList(growable: false);
+    _update(() => _assistantRecents = next);
+  }
+
   // ── 本地持久化 ────────────────────────────────────────────────────────────
   void _load() {
     final SharedPreferences? p = prefs;
@@ -252,6 +313,15 @@ class AppSettings extends ChangeNotifier {
 
     _recentSearches =
         p.getStringList('${_prefix}recent_searches') ?? const <String>[];
+
+    final List<AssistantRecentEntry> recents = <AssistantRecentEntry>[];
+    for (final String raw
+        in p.getStringList('${_prefix}assistant_recents') ??
+            const <String>[]) {
+      final AssistantRecentEntry? entry = AssistantRecentEntry.fromJson(raw);
+      if (entry != null) recents.add(entry);
+    }
+    _assistantRecents = List<AssistantRecentEntry>.unmodifiable(recents);
   }
 
   /// 写盘串行化：每次 `_update` 都会排一次写入，如果并发跑（拨开关、切主题
@@ -295,6 +365,10 @@ class AppSettings extends ChangeNotifier {
     await p.setBool('${_prefix}usage_analytics', _usageAnalytics);
     await p.setBool('${_prefix}location_reminders', _locationReminders);
     await p.setStringList('${_prefix}recent_searches', _recentSearches);
+    await p.setStringList('${_prefix}assistant_recents', <String>[
+      for (final AssistantRecentEntry entry in _assistantRecents)
+        jsonEncode(entry.toJson()),
+    ]);
   }
 
   static TimeOfDay _minutesToTime(int minutes) =>
@@ -389,8 +463,9 @@ class AppSettingsScope extends InheritedNotifier<AppSettings> {
   }) : super(notifier: settings);
 
   static AppSettings of(BuildContext context) =>
-      context
-          .dependOnInheritedWidgetOfExactType<AppSettingsScope>()
-          ?.notifier ??
-      AppSettings.fallback;
+      maybeOf(context) ?? AppSettings.fallback;
+
+  static AppSettings? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<AppSettingsScope>()
+      ?.notifier;
 }

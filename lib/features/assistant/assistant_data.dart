@@ -58,21 +58,7 @@ extension AssistantActionTypeX on AssistantActionType {
   };
 }
 
-/// H01 的最近对话：问题 key + 时间 key + 是否走 H07 的完整示例回复。
-class AssistantRecent {
-  const AssistantRecent(this.questionKey, this.timeKey, {this.rich = false});
-
-  final String questionKey;
-  final String timeKey;
-  final bool rich;
-}
-
-const List<AssistantRecent> assistantRecents = <AssistantRecent>[
-  AssistantRecent('history_push', 'time_yesterday', rich: true),
-  AssistantRecent('history_plan', 'time_mon'),
-  AssistantRecent('history_move', 'time_wed'),
-  AssistantRecent('history_finished', 'time_tue'),
-];
+/// H01 的最近对话见 [AssistantRecentEntry]，由 AppSettings 本地持久化。
 
 /// H05 识别出的任务行。
 class AssistantDumpTask {
