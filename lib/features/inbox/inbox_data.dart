@@ -14,22 +14,24 @@ import 'package:anchor_app/core/task_store.dart';
 /// `AppStrings` 现场解析 —— 切语言时页面重建，State 里的完成态与 triage
 /// 进度都不会丢。
 
-enum InboxPriority { p1, p2, p3 }
+enum InboxPriority { p1, p2, p3, p4 }
 
 extension InboxPriorityX on InboxPriority {
   String get label => switch (this) {
     InboxPriority.p1 => 'P1',
     InboxPriority.p2 => 'P2',
     InboxPriority.p3 => 'P3',
+    InboxPriority.p4 => 'P4',
   };
 
-  /// 只有 P1 用实心黑标签，P2/P3 是灰底 —— 与 D01 的三条卡一致。
+  /// P4 是「无优先级」，不参与 D01 的实心强调。
   bool get strong => this == InboxPriority.p1;
 
   int get rank => switch (this) {
     InboxPriority.p1 => 1,
     InboxPriority.p2 => 2,
     InboxPriority.p3 => 3,
+    InboxPriority.p4 => 4,
   };
 }
 
@@ -531,7 +533,7 @@ class InboxStore extends ChangeNotifier {
     InboxPriority.p1 => PriorityQuadrant.doFirst,
     InboxPriority.p2 =>
       t.dueKey != null ? PriorityQuadrant.schedule : PriorityQuadrant.delegate,
-    InboxPriority.p3 => PriorityQuadrant.later,
+    InboxPriority.p3 || InboxPriority.p4 => PriorityQuadrant.later,
   };
 
   Future<void> toggleDone(String id) async {
@@ -929,7 +931,8 @@ class InboxStore extends ChangeNotifier {
     priority: switch (task.priority) {
       1 => InboxPriority.p1,
       2 => InboxPriority.p2,
-      _ => InboxPriority.p3,
+      3 => InboxPriority.p3,
+      _ => InboxPriority.p4,
     },
     bucket: task.scheduledOn == null
         ? InboxBucket.someday

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/features/capture/task_detail_data.dart';
+import 'package:anchor_app/widgets/priority_badge.dart';
 
 /// C07 的属性卡：日期、时长、提醒、优先级、标签。
 ///
@@ -50,6 +51,9 @@ class TaskPropertiesCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppSemanticColors c = AppSemanticColors.of(context);
+    final int priorityValueInt = detail.priority.index + 1;
+    final Color priorityAccent = priorityAccentColor(priorityValueInt, c);
+    final Color prioritySoft = prioritySoftColor(priorityValueInt, c);
     final String priorityValue =
         '${detail.priority.label} ${strings.taskDetailText(detail.priority.nameKey)}';
 
@@ -110,8 +114,11 @@ class TaskPropertiesCard extends StatelessWidget {
                     height: 30,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
-                      color: c.bgPrimary,
+                      color: prioritySoft,
                       borderRadius: BorderRadius.circular(AppRadius.full),
+                      border: Border.all(
+                        color: priorityAccent.withValues(alpha: 0.34),
+                      ),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -119,13 +126,13 @@ class TaskPropertiesCard extends StatelessWidget {
                         Icon(
                           Icons.flag_outlined,
                           size: 14,
-                          color: c.textOnPrimary,
+                          color: priorityAccent,
                         ),
                         const SizedBox(width: 5),
                         Text(
                           priorityValue,
                           style: AppTextStyles.bodySmallMedium.copyWith(
-                            color: c.textOnPrimary,
+                            color: priorityAccent,
                           ),
                         ),
                       ],

@@ -12,6 +12,7 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.PowerManager
 import android.os.Process
 import android.provider.OpenableColumns
@@ -23,6 +24,30 @@ import java.util.Locale
 
 class MainActivity : FlutterActivity() {
     private var pendingResult: MethodChannel.Result? = null
+    private var launchChannel: MethodChannel? = null
+    private var pendingLaunch: Map<String, Any?>? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // 冷启动时先把提醒 payload 收好，Dart 初始化完成后主动来取。
+        pendingLaunch = readLaunchIntent(intent)
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val launch = readLaunchIntent(intent) ?: return
+        val channel = launchChannel
+        if (channel != null) {
+            channel.invokeMethod("launchReminder", launch)
+        } else {
+            pendingLaunch = launch
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -48,6 +73,10 @@ class MainActivity : FlutterActivity() {
                     "openBackgroundPopupSettings" -> result.success(
                         openBackgroundPopupSettings()
                     )
+                    "overlayStatus" -> result.success(canDrawOverlays())
+                    "openOverlaySettings" -> result.success(
+                        openOverlaySettings()
+                    )
                     "fullScreenStatus" -> result.success(canUseFullScreenIntent())
                     "openFullScreenIntentSettings" -> result.success(
                         openFullScreenIntentSettings()
@@ -67,6 +96,67 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        val reminders = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "anchor_app/reminder_launch"
+        )
+        launchChannel = reminders
+        reminders.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "consumePendingLaunch" -> {
+                    val pending = pendingLaunch
+                    pendingLaunch = null
+                    result.success(pending)
+                }
+                "scheduleLaunchAlarm" -> {
+                    val id = call.argument<Int>("id")
+                    val whenMillis = call.argument<Number>("when")?.toLong()
+                    val payload = call.argument<String>("payload")
+                    if (id != null && whenMillis != null && !payload.isNullOrEmpty()) {
+                        ReminderLaunchScheduler.scheduleAt(this, id, whenMillis, payload)
+                    }
+                    result.success(true)
+                }
+                "scheduleLaunchAlarms" -> {
+                    ReminderLaunchScheduler.scheduleAll(this, alarmsFrom(call.arguments))
+                    result.success(true)
+                }
+                "cancelAllLaunchAlarms" -> {
+                    ReminderLaunchScheduler.cancelAll(this)
+                    result.success(true)
+                }
+                "cancelLaunchAlarm" -> {
+                    call.argument<Int>("id")?.let {
+                        ReminderLaunchScheduler.cancelOne(this, it)
+                    }
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun readLaunchIntent(intent: Intent?): Map<String, Any?>? {
+        if (intent == null) return null
+        val payload = intent.getStringExtra(ReminderLaunchScheduler.EXTRA_PAYLOAD)
+        if (payload.isNullOrEmpty()) return null
+        val id = intent.getIntExtra(ReminderLaunchScheduler.EXTRA_ID, 0)
+        // 消费掉再移除，避免 Activity 重建时同一条提醒又弹一次。
+        intent.removeExtra(ReminderLaunchScheduler.EXTRA_PAYLOAD)
+        intent.removeExtra(ReminderLaunchScheduler.EXTRA_ID)
+        return mapOf("payload" to payload, "id" to id)
+    }
+
+    private fun alarmsFrom(arguments: Any?): List<Map<String, Any?>> {
+        val raw = (arguments as? Map<*, *>)?.get("alarms") as? List<*> ?: return emptyList()
+        return raw.mapNotNull { item ->
+            val map = item as? Map<*, *> ?: return@mapNotNull null
+            map.entries
+                .mapNotNull { entry ->
+                    (entry.key as? String)?.let { key -> key to entry.value }
+                }
+                .toMap()
+        }
     }
 
     // ── 后台自启动 / 电池优化引导 ─────────────────────────────────────────────
@@ -84,8 +174,25 @@ class MainActivity : FlutterActivity() {
             "autostartAllowed" to isMiuiOpAllowed(MIUI_AUTO_START_OP),
             "lockScreenAllowed" to isMiuiOpAllowed(MIUI_SHOW_ON_LOCK_OP),
             "backgroundPopupAllowed" to isMiuiOpAllowed(MIUI_BACKGROUND_POPUP_OP),
+            "overlayAllowed" to canDrawOverlays(),
             "sdkInt" to Build.VERSION.SDK_INT,
         )
+    }
+
+    /// 「显示在其他应用上层」是 Android 允许后台启动 Activity 的公开豁免；
+    /// 没有它，桌面 / 其他 App 上的提醒只能退化成通知。
+    private fun canDrawOverlays(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        return Settings.canDrawOverlays(this)
+    }
+
+    private fun openOverlaySettings(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
+        val direct = Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:$packageName")
+        )
+        return startFirstActivity(listOf(direct, appDetailsIntent()))
     }
 
     /// MIUI / HyperOS 把「自启动 / 锁屏显示 / 后台弹出界面」存在自定义

@@ -146,6 +146,7 @@ class MorningBriefPage extends StatelessWidget {
                             value: '${data.overdueCount}',
                             label: s.briefOverdue,
                             detail: s.briefOverdueDetail,
+                            accent: data.overdueCount > 0 ? c.textDanger : null,
                           ),
                         ),
                         const SizedBox(width: 16),
@@ -242,6 +243,7 @@ class _BriefStatCard extends StatelessWidget {
     required this.value,
     required this.label,
     required this.detail,
+    this.accent,
   });
 
   final AppStrings strings;
@@ -251,50 +253,58 @@ class _BriefStatCard extends StatelessWidget {
   final String label;
   final String detail;
 
+  /// 需要强调的指标（当前为「超时未处理」）用突出色。
+  final Color? accent;
+
   @override
-  Widget build(BuildContext context) => Container(
-    height: 176,
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: colors.bgSurface,
-      borderRadius: BorderRadius.circular(AppRadius.xl),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: colors.bgSurface,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(color: colors.borderDefault),
+  Widget build(BuildContext context) {
+    final Color foreground = accent ?? colors.textPrimary;
+    return Container(
+      height: 176,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colors.bgSurface,
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: accent == null ? colors.bgSurface : colors.bgDangerSubtle,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(
+                color: accent == null ? colors.borderDefault : accent!,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, size: 20, color: foreground),
           ),
-          alignment: Alignment.center,
-          child: Icon(icon, size: 20, color: colors.textPrimary),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          value,
-          style: AppTextStyles.numberMedium.copyWith(color: colors.textPrimary),
-        ),
-        Text(
-          label,
-          style: AppTextStyles.bodySmallRegular.copyWith(
-            color: colors.textSecondary,
+          const SizedBox(height: 8),
+          Text(
+            value,
+            style: AppTextStyles.numberMedium.copyWith(color: foreground),
           ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          detail,
-          maxLines: 2,
-          style: AppTextStyles.bodySmallRegular.copyWith(
-            color: colors.textSecondary,
+          Text(
+            label,
+            style: AppTextStyles.bodySmallRegular.copyWith(
+              color: accent ?? colors.textSecondary,
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+          const SizedBox(height: 8),
+          Text(
+            detail,
+            maxLines: 2,
+            style: AppTextStyles.bodySmallRegular.copyWith(
+              color: colors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// 连续记录行：左侧闪电图标 + 两行说明，右侧大数字。

@@ -114,6 +114,16 @@ const int localReminderLimit = 50;
 const int defaultQuietHoursStart = 22;
 const int defaultQuietHoursEnd = 8;
 
+/// 原生“拉起提醒页”闹钟（Android）：全屏通知在解锁状态只会出现 heads-up，
+/// 需要同一时刻再从原生侧直接 startActivity。
+const MethodChannel _launchChannel = MethodChannel(
+  'anchor_app/reminder_launch',
+);
+
+/// 原生拉起与通知兜底错开 3 秒：页面先弹出并撤掉通知；拉起被系统拦截时
+/// 通知仍会作为兜底出现，最多晚 3 秒。
+const Duration _notificationFallbackDelay = Duration(seconds: 3);
+
 /// 把绝对提醒时刻换算成本地墙钟时间；落在免打扰时段就顺延到时段结束。
 ///
 /// 支持跨午夜（22:00–08:00）与同一天内的窗口，和后端 `quiet_shift` 同语义。
@@ -349,6 +359,7 @@ class LocalNotificationService extends ChangeNotifier {
       _loadSnoozes();
       _soundUri = prefs?.getString(_soundKey) ?? '';
       _ready = true;
+      _launchChannel.setMethodCallHandler(_handleLaunchCall);
       // 全屏提醒会把 App 从冷启动拉起；普通点按也可能走到这里。
       final NotificationAppLaunchDetails? launch = await _plugin
           .getNotificationAppLaunchDetails();
@@ -356,9 +367,43 @@ class LocalNotificationService extends ChangeNotifier {
       if (launch?.didNotificationLaunchApp == true && response != null) {
         _handleTap(response.payload, response.id);
       }
+      await _consumePendingLaunch();
     } catch (error) {
       // widget test / 缺少插件实现时静默降级，不影响 App 主流程。
       debugPrint('LocalNotificationService.initialize failed: $error');
+    }
+  }
+
+  bool get _android =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  Future<void> _handleLaunchCall(MethodCall call) async {
+    if (call.method != 'launchReminder') return;
+    final Object? arguments = call.arguments;
+    if (arguments is! Map) return;
+    final Object? payload = arguments['payload'];
+    final Object? id = arguments['id'];
+    if (payload is String && payload.isNotEmpty) {
+      _handleTap(payload, id is int ? id : 0);
+    }
+  }
+
+  /// 冷启动由原生闹钟拉起时，payload 存在 Activity 里，初始化后主动取走。
+  Future<void> _consumePendingLaunch() async {
+    if (!_android) return;
+    try {
+      final Map<String, Object?>? pending = await _launchChannel
+          .invokeMapMethod<String, Object?>('consumePendingLaunch');
+      if (pending == null) return;
+      final Object? payload = pending['payload'];
+      final Object? id = pending['id'];
+      if (payload is String && payload.isNotEmpty) {
+        _handleTap(payload, id is int ? id : 0);
+      }
+    } on MissingPluginException {
+      // 非 Android 或测试环境没有原生实现。
+    } on PlatformException catch (error) {
+      debugPrint('LocalNotificationService.consume pending failed: $error');
     }
   }
 
@@ -402,6 +447,7 @@ class LocalNotificationService extends ChangeNotifier {
     } catch (error) {
       debugPrint('LocalNotificationService.cancelAll failed: $error');
     }
+    await _cancelAllNativeLaunches();
   }
 
   /// 待响的稍后提醒；前台提醒调度与系统排期共用同一份数据。
@@ -434,6 +480,7 @@ class LocalNotificationService extends ChangeNotifier {
     } catch (error) {
       debugPrint('LocalNotificationService.reset failed: $error');
     }
+    await _cancelAllNativeLaunches();
   }
 
   Future<void> sync({
@@ -456,6 +503,7 @@ class LocalNotificationService extends ChangeNotifier {
     try {
       _loadSnoozes();
       await _plugin.cancelAll();
+      await _cancelAllNativeLaunches();
 
       final DateTime localNow = now.toLocal();
       final Map<String, TaskData> tasksById = <String, TaskData>{
@@ -517,6 +565,40 @@ class LocalNotificationService extends ChangeNotifier {
       if (_snoozes.length != snoozeCount) notifyListeners();
     } catch (error) {
       debugPrint('LocalNotificationService.sync failed: $error');
+    }
+  }
+
+  /// 设置页「测试全屏提醒」：走与真实提醒完全相同的排期路径，
+  /// 用户点完回到桌面即可验证解锁 / 其他 App 下是否能拉起页面。
+  Future<bool> scheduleTest({
+    required String title,
+    required String body,
+    Duration delay = const Duration(minutes: 1),
+  }) async {
+    await initialize();
+    if (!_ready) return false;
+    _loadSnoozes();
+    final DateTime when = DateTime.now().add(delay);
+    final LocalReminder reminder = LocalReminder(
+      id: localReminderId('test:${when.microsecondsSinceEpoch}'),
+      when: when,
+      title: title,
+      body: body,
+    );
+    // 测试提醒也要跨过退到后台时的 sync（sync 会先撤掉所有排期）。
+    // 用没有任务 / 习惯 id 的“稍后提醒”承载，并在开始前清掉旧测试。
+    _snoozes.removeWhere(
+      (LocalReminder item) => item.taskId == null && item.habitId == null,
+    );
+    _snoozes.add(reminder);
+    await _persistSnoozes();
+    notifyListeners();
+    try {
+      await _schedule(reminder);
+      return true;
+    } catch (error) {
+      debugPrint('LocalNotificationService.scheduleTest failed: $error');
+      return false;
     }
   }
 
@@ -608,6 +690,10 @@ class LocalNotificationService extends ChangeNotifier {
     } catch (error) {
       debugPrint('LocalNotificationService.dismiss failed: $error');
     }
+    await _cancelNativeLaunch(reminder.id);
+    for (final LocalReminder item in snoozes) {
+      if (item.id != reminder.id) await _cancelNativeLaunch(item.id);
+    }
   }
 
   /// 只撤掉当前这条通知，保留这条提醒的稍后排期（稍后提醒按钮用）。
@@ -621,10 +707,51 @@ class LocalNotificationService extends ChangeNotifier {
     }
   }
 
+  Future<void> _scheduleNativeLaunch(LocalReminder reminder) async {
+    if (!_android) return;
+    try {
+      await _launchChannel.invokeMethod<void>('scheduleLaunchAlarm', <String, Object?>{
+        'id': reminder.id,
+        'when': reminder.when.millisecondsSinceEpoch,
+        'payload': reminder.payload,
+      });
+    } on MissingPluginException {
+      // 测试环境 / 旧安装包里没有原生实现。
+    } on PlatformException catch (error) {
+      debugPrint('LocalNotificationService.schedule launch failed: $error');
+    }
+  }
+
+  Future<void> _cancelNativeLaunch(int id) async {
+    if (!_android) return;
+    try {
+      await _launchChannel.invokeMethod<void>('cancelLaunchAlarm', <String, Object?>{
+        'id': id,
+      });
+    } on MissingPluginException {
+      // 同上。
+    } on PlatformException catch (error) {
+      debugPrint('LocalNotificationService.cancel launch failed: $error');
+    }
+  }
+
+  Future<void> _cancelAllNativeLaunches() async {
+    if (!_android) return;
+    try {
+      await _launchChannel.invokeMethod<void>('cancelAllLaunchAlarms');
+    } on MissingPluginException {
+      // 同上。
+    } on PlatformException catch (error) {
+      debugPrint('LocalNotificationService.cancel launches failed: $error');
+    }
+  }
+
   Future<void> _schedule(LocalReminder reminder) async {
     final AndroidScheduleMode mode = _exact
         ? AndroidScheduleMode.exactAllowWhileIdle
         : AndroidScheduleMode.inexactAllowWhileIdle;
+    // 原生闹钟负责“解锁 / 其他 App”时拉起页面；通知晚 3 秒作为兜底。
+    await _scheduleNativeLaunch(reminder);
     // 提醒一律走全屏通道：用户只要给了全屏 / 自启动 / 无限制电源等权限，
     // 到点就直接亮屏弹出提醒页；系统不允许时 Android 会自动降级成
     // heads-up 通知，不需要 App 再排一条普通通知。
@@ -647,9 +774,12 @@ class LocalNotificationService extends ChangeNotifier {
       autoCancel: true,
     );
     try {
+      final DateTime notifyAt = _android
+          ? reminder.when.add(_notificationFallbackDelay)
+          : reminder.when;
       await _plugin.zonedSchedule(
         id: reminder.id,
-        scheduledDate: tz.TZDateTime.from(reminder.when, tz.local),
+        scheduledDate: tz.TZDateTime.from(notifyAt, tz.local),
         title: reminder.title,
         body: reminder.body,
         payload: reminder.payload,

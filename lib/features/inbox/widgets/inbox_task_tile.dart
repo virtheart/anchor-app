@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
+import 'package:anchor_app/widgets/priority_badge.dart';
 
 /// D 分区的任务行（设计稿 `Task Item` 362×72、圆角 20）。
 ///
@@ -69,7 +70,7 @@ class InboxTaskTile extends StatelessWidget {
               ),
               if (showPriority) ...<Widget>[
                 const SizedBox(width: 8),
-                _PriorityTag(task: task, colors: c),
+                _PriorityTag(task: task),
               ],
             ],
           ),
@@ -315,28 +316,13 @@ class _Meta extends StatelessWidget {
 }
 
 class _PriorityTag extends StatelessWidget {
-  const _PriorityTag({required this.task, required this.colors});
+  const _PriorityTag({required this.task});
 
   final InboxTask task;
-  final AppSemanticColors colors;
 
   @override
-  Widget build(BuildContext context) {
-    final bool strong = task.priority.strong && !task.done;
-    return Container(
-      width: 31,
-      height: 22,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: strong ? colors.bgPrimary : colors.bgSubtle,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-      ),
-      child: Text(
-        task.priority.label,
-        style: AppTextStyles.numberXSmall.copyWith(
-          color: strong ? colors.textOnPrimary : colors.textSecondary,
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => PriorityBadge(
+    priority: task.priority.rank,
+    style: AppTextStyles.numberXSmall,
+  );
 }

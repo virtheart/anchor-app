@@ -122,8 +122,9 @@ void main() {
     expect(_hourOf(auth.profile!.workStart), 8);
     expect(_hourOf(auth.profile!.workEnd), 20);
     await tester.pumpAndSettle();
-    expect(_ribbon(tester).windowStart.hour, 8);
-    expect(_ribbon(tester).windowEnd.hour, 20);
+    // 工作时间是默认范围；当天已有超出范围的任务时窗口会向外扩张。
+    expect(_ribbon(tester).windowStart.hour, lessThanOrEqualTo(8));
+    expect(_ribbon(tester).windowEnd.hour, greaterThanOrEqualTo(20));
 
     // 2) 会议标签的任务 → 会议块（真实 API 落库）。
     final DateTime today = tasks.today;

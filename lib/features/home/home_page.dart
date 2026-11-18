@@ -43,6 +43,10 @@ class _HomePageState extends State<HomePage> {
   /// 在规划页里点 Fix 挪过的任务，切回日历不会失真。
   final CalendarStore _calendar = CalendarStore();
 
+  /// 根页面侧滑返回的防误触：第一次只提示，[_exitWindow] 内再滑一次才退出。
+  static const Duration _exitWindow = Duration(seconds: 2);
+  DateTime? _lastBackAt;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -69,6 +73,27 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _select(int index) => setState(() => _index = index);
+
+  /// 首页是根路由，系统返回默认直接结束应用。边缘右滑很容易误触，
+  /// 所以第一次只提示，短时间内再次返回才退出。
+  void _handleBack(AppStrings s) {
+    final DateTime now = DateTime.now();
+    final DateTime? last = _lastBackAt;
+    if (last != null && now.difference(last) <= _exitWindow) {
+      SystemNavigator.pop();
+      return;
+    }
+    _lastBackAt = now;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(s.exitConfirm),
+          duration: _exitWindow,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
 
   /// C01 记录卡：浮在页面上、底边贴着键盘。提交后落到 Inbox（或用户选的项目），
   /// Inbox Tab 立刻能看到 —— 与设计稿 C01 的 `Inbox` 目的地胶囊一致。
@@ -126,11 +151,12 @@ class _HomePageState extends State<HomePage> {
     ].join(' · ');
   }
 
-  /// 设计稿 C06 的 P4 就是 `None`，所以 4 与未指定都落到 p3。
+  /// 后端 priority 1–4；未指定时与 C06 一致落到 P4（None）。
   static InboxPriority _priority(int? value) => switch (value) {
     1 => InboxPriority.p1,
     2 => InboxPriority.p2,
-    _ => InboxPriority.p3,
+    3 => InboxPriority.p3,
+    _ => InboxPriority.p4,
   };
 
   @override
@@ -157,64 +183,72 @@ class _HomePageState extends State<HomePage> {
     // 状态栏和悬浮胶囊各压一层渐变模糊：贴边最实、向内淡出到透明，
     // 高度只比系统栏多一点，避免吃掉页面内容。
     final double topScrimHeight = systemTop > 0 ? systemTop + 10 : 0;
-    final double bottomScrimHeight =
-        bottomInset + AppTabBarMetrics.height + 18;
+    final double bottomScrimHeight = bottomInset + AppTabBarMetrics.height + 18;
 
     // Splash 是固定深色画面（浅色状态栏图标），进入主页面后必须按当前主题
     // 重新声明，否则浅色 bg/canvas 上会留下一排看不清的白色状态栏图标。
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppSystemUi.of(context),
-      child: Scaffold(
-        body: Stack(
-          children: <Widget>[
-            Positioned.fill(
-              child: IndexedStack(
-                index: _index,
-                children: <Widget>[
-                  for (final HomeDestination d in destinations) d.page(context),
-                ],
+      child: PopScope(
+        // 根路由不直接响应返回，交给 _handleBack 判断是否要退出。
+        canPop: false,
+        onPopInvokedWithResult: (bool didPop, Object? _) {
+          if (didPop) return;
+          _handleBack(s);
+        },
+        child: Scaffold(
+          body: Stack(
+            children: <Widget>[
+              Positioned.fill(
+                child: IndexedStack(
+                  index: _index,
+                  children: <Widget>[
+                    for (final HomeDestination d in destinations)
+                      d.page(context),
+                  ],
+                ),
               ),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: bottomScrimHeight,
-              child: AnchorEdgeScrim(color: c.bgCanvas, fromTop: false),
-            ),
-            if (topScrimHeight > 0)
               Positioned(
                 left: 0,
                 right: 0,
-                top: 0,
-                height: topScrimHeight,
-                child: AnchorEdgeScrim(color: c.bgCanvas),
+                bottom: 0,
+                height: bottomScrimHeight,
+                child: AnchorEdgeScrim(color: c.bgCanvas, fromTop: false),
               ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: bottomInset,
-              height: AppTabBarMetrics.height,
-              child: Center(
-                child: AnchorTabBar(
-                  tabs: <AnchorTabSpec>[
-                    for (final HomeDestination d in destinations) d.tab,
-                  ],
-                  index: _index,
-                  onSelect: _select,
-                  onCapture: () => _openCapture(s),
-                  captureLabel: s.captureTitle,
+              if (topScrimHeight > 0)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  height: topScrimHeight,
+                  child: AnchorEdgeScrim(color: c.bgCanvas),
+                ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: bottomInset,
+                height: AppTabBarMetrics.height,
+                child: Center(
+                  child: AnchorTabBar(
+                    tabs: <AnchorTabSpec>[
+                      for (final HomeDestination d in destinations) d.tab,
+                    ],
+                    index: _index,
+                    onSelect: _select,
+                    onCapture: () => _openCapture(s),
+                    captureLabel: s.captureTitle,
+                  ),
                 ),
               ),
-            ),
-            if (tasks != null && (tasks.offline || tasks.pendingChanges > 0))
-              Positioned(
-                left: 16,
-                right: 16,
-                bottom: bottomInset + AppTabBarMetrics.height + 10,
-                child: _SyncBanner(tasks: tasks),
-              ),
-          ],
+              if (tasks != null && (tasks.offline || tasks.pendingChanges > 0))
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: bottomInset + AppTabBarMetrics.height + 10,
+                  child: _SyncBanner(tasks: tasks),
+                ),
+            ],
+          ),
         ),
       ),
     );

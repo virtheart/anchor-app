@@ -6,6 +6,8 @@ import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/background_guard.dart';
+import 'package:anchor_app/core/local_notifications.dart';
+import 'package:anchor_app/core/local_reminder_scope.dart';
 import 'package:anchor_app/features/profile/widgets/settings_kit.dart';
 
 /// L04 系统区的「全屏提醒」状态行。
@@ -29,6 +31,7 @@ class _FullScreenReminderSettingState extends State<FullScreenReminderSetting>
     with WidgetsBindingObserver {
   bool? _allowed;
   bool? _exactAllowed;
+  bool? _overlayAllowed;
 
   @override
   void initState() {
@@ -51,17 +54,22 @@ class _FullScreenReminderSettingState extends State<FullScreenReminderSetting>
   Future<void> _refresh() async {
     final bool? allowed = await widget.guard.fullScreenAllowed();
     final bool? exact = await widget.guard.exactAlarmAllowed();
+    final BackgroundStatus? status = await widget.guard.status();
     if (!mounted) return;
     setState(() {
       _allowed = allowed;
       _exactAllowed = exact;
+      _overlayAllowed = status?.overlayAllowed;
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
-    final bool denied = _allowed == false || _exactAllowed == false;
+    final bool denied =
+        _allowed == false ||
+        _exactAllowed == false ||
+        _overlayAllowed == false;
 
     return SettingsRow(
       key: const Key('settings_full_screen_row'),
@@ -108,6 +116,7 @@ class _FullScreenGuideSheetState extends State<_FullScreenGuideSheet>
   bool? _batteryOptimized;
   bool? _lockScreenAllowed;
   bool? _backgroundPopupAllowed;
+  bool? _overlayAllowed;
   bool? _backgroundRestricted;
   String _manufacturer = '';
   bool _busy = false;
@@ -141,6 +150,7 @@ class _FullScreenGuideSheetState extends State<_FullScreenGuideSheet>
       _batteryOptimized = status?.batteryOptimized;
       _lockScreenAllowed = status?.lockScreenAllowed;
       _backgroundPopupAllowed = status?.backgroundPopupAllowed;
+      _overlayAllowed = status?.overlayAllowed;
       _backgroundRestricted = status?.backgroundRestricted;
       _manufacturer = status?.manufacturer ?? '';
     });
@@ -166,6 +176,33 @@ class _FullScreenGuideSheetState extends State<_FullScreenGuideSheet>
     }
     onOpened?.call();
     unawaited(_refresh());
+  }
+
+  Future<void> _scheduleTest() async {
+    if (_busy) return;
+    final LocalNotificationService? service = LocalReminderScope.maybeOf(
+      context,
+    );
+    final AppStrings s = AppStrings.of(context);
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    final bool scheduled =
+        await service?.scheduleTest(
+          title: s.fullScreenTestTitle,
+          body: s.fullScreenTestBody,
+        ) ??
+        false;
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (scheduled) Navigator.of(context).pop();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          scheduled ? s.fullScreenTestScheduled : s.fullScreenTestFailed,
+        ),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   Widget _permissionRow(
@@ -284,6 +321,20 @@ class _FullScreenGuideSheetState extends State<_FullScreenGuideSheet>
               allowed: allowed,
               open: widget.guard.openFullScreenIntentSettings,
             ),
+            if (_overlayAllowed != null) ...<Widget>[
+              const SizedBox(height: 10),
+              _permissionRow(
+                context,
+                key: const Key('overlay_guide_allow'),
+                icon: Icons.layers_outlined,
+                title: s.overlayGuideRow,
+                subtitle: _overlayAllowed == true
+                    ? s.fullScreenGuideAllowed
+                    : s.overlayGuideSub,
+                allowed: _overlayAllowed == true,
+                open: widget.guard.openOverlaySettings,
+              ),
+            ],
             if (_exactAllowed != null) ...<Widget>[
               const SizedBox(height: 10),
               _permissionRow(
@@ -368,6 +419,23 @@ class _FullScreenGuideSheetState extends State<_FullScreenGuideSheet>
                 allowed: oemPopupDone,
                 open: widget.guard.openBackgroundPopupSettings,
                 onOpened: settings.markBackgroundPopupGuideOpened,
+              ),
+            ],
+            if (LocalReminderScope.maybeOf(context) != null) ...<Widget>[
+              const SizedBox(height: 12),
+              Center(
+                child: TextButton.icon(
+                  key: const Key('full_screen_test_reminder'),
+                  onPressed: _busy ? null : _scheduleTest,
+                  icon: const Icon(
+                    Icons.notifications_active_outlined,
+                    size: 18,
+                  ),
+                  label: Text(s.fullScreenTestAction),
+                  style: TextButton.styleFrom(
+                    foregroundColor: c.accentOrange,
+                  ),
+                ),
               ),
             ],
             const SizedBox(height: 18),

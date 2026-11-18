@@ -567,6 +567,12 @@ class AppStrings {
     return '$value';
   }
 
+  /// 刻度文字：整点只显示小时，带分钟时补全 `HH:mm`。
+  String dayRibbonClock(TimeOfDay at) {
+    if (at.minute == 0) return dayRibbonHour(at.hour);
+    return '${dayRibbonHour(at.hour)}:${at.minute.toString().padLeft(2, '0')}';
+  }
+
   String get topThreeLabel => 'Top 3';
   String get topThreeHint => _zh ? '决定今天走向的三件事' : 'that move the day';
   String get editLabel => _zh ? '编辑' : 'Edit';
@@ -652,7 +658,7 @@ class AppStrings {
       : 'This is today’s top priority. Move it while your energy is highest.';
   String briefHeadlineFor(int tasks, int overdue, int minutes) {
     if (_zh) {
-      if (overdue > 0) return '今天有 $tasks 个任务，其中 $overdue 个已逾期。';
+      if (overdue > 0) return '今天有 $tasks 个任务，其中 $overdue 个超时未处理。';
       if (minutes > 0) return '今天有 $tasks 个任务，已专注 $minutes 分钟。';
       return '今天有 $tasks 个任务，按自己的节奏开始吧。';
     }
@@ -665,7 +671,7 @@ class AppStrings {
     return '$tasks tasks today. Start at your own pace.';
   }
 
-  String get briefOverdue => _zh ? '逾期' : 'Overdue';
+  String get briefOverdue => _zh ? '超时未处理' : 'Overdue';
   String get briefOverdueDetail =>
       _zh ? '从前几天顺延，尽快处理' : 'Slipped from earlier days';
   String get briefToday => _zh ? '今天' : 'Today';
@@ -679,10 +685,13 @@ class AppStrings {
   // ── Today 场景入口 ────────────────────────────────────────────────────────
 
   String get todayBriefEntry => _zh ? '早间简报' : 'Morning brief';
-  String briefEntrySubtitle(int overdue, int remaining) => _zh
-      ? '逾期 $overdue 项 · 今天还剩 $remaining 项'
-      : '$overdue overdue · $remaining left today';
-  String get todayOverdueEntry => _zh ? '有任务逾期' : 'Tasks overdue';
+  String briefEntryOverdue(int overdue) =>
+      _zh ? '未处理 $overdue 项' : '$overdue overdue';
+  String briefEntryRemaining(int remaining) =>
+      _zh ? '今天还剩 $remaining 项' : '$remaining left today';
+  String briefEntrySubtitle(int overdue, int remaining) =>
+      '${briefEntryOverdue(overdue)} · ${briefEntryRemaining(remaining)}';
+  String get todayOverdueEntry => _zh ? '有任务超时未处理' : 'Tasks overdue';
   String get todayOverdueSubtitle =>
       _zh ? '把它们挪到别的日子' : 'Move them to another day';
   String get todayEveningEntry => _zh ? '晚间回顾' : 'Evening review';
@@ -695,7 +704,7 @@ class AppStrings {
   // ── B05 逾期重排 sheet（node 2010:551） ───────────────────────────────────
 
   String overdueTitle(int n) => _zh
-      ? '$n 项任务已逾期'
+      ? '$n 项任务超时未处理'
       : (n == 1 ? '1 task is overdue' : '$n tasks are overdue');
   String get overdueSubtitle => _zh
       ? '把它们排进接下来的一天，别让清单越拖越长。'
@@ -743,6 +752,9 @@ class AppStrings {
   String get carryLabel => _zh ? '顺延到明天' : 'Carry to tomorrow';
   String leftCount(int n) => _zh ? '还剩 $n 项' : '$n left';
   String get backLabel => _zh ? '返回' : 'Back';
+
+  /// 根页面误触返回：第一次只提示，短时间内再滑一次才真正退出。
+  String get exitConfirm => _zh ? '再滑一次退出应用' : 'Swipe back again to exit';
   String get nextTomorrowLabel => _zh ? '下一步：明天' : 'Next: tomorrow';
   String get eveningNothingDone =>
       _zh ? '今天还没有完成的任务' : 'Nothing finished today yet';
@@ -1222,6 +1234,23 @@ class AppStrings {
       ? '允许后，任务到点会直接点亮屏幕并全屏展示，方便像接电话一样处理。这个权限由系统设置管理，需要你手动允许，App 不会自动修改。'
       : 'When allowed, a due reminder wakes the screen and opens full screen, so you can act on it like a call. Android manages this permission, so you allow it yourself; the app never changes it.';
   String get fullScreenGuideAllowed => _zh ? '已允许' : 'Allowed';
+  String get overlayGuideRow => _zh ? '允许在其他应用上层显示' : 'Display over other apps';
+  String get overlayGuideSub => _zh
+      ? '解锁或在其他 App 里时，也能直接弹出提醒页'
+      : 'Open the reminder page even when the phone is unlocked or in another app';
+  String get fullScreenTestAction =>
+      _zh ? '发送测试提醒（1 分钟后）' : 'Send test reminder (in 1 minute)';
+  String get fullScreenTestTitle =>
+      _zh ? '这是一条测试提醒' : 'This is a test reminder';
+  String get fullScreenTestBody => _zh
+      ? '页面自动弹出，说明全屏提醒已生效'
+      : 'If this page opens by itself, full-screen reminders work';
+  String get fullScreenTestScheduled => _zh
+      ? '已安排 1 分钟后提醒，请回到桌面或打开其他 App 等待'
+      : 'Test reminder set for 1 minute. Go to the home screen or another app and wait.';
+  String get fullScreenTestFailed => _zh
+      ? '测试提醒发送失败，请先检查通知权限'
+      : 'Could not schedule the test reminder. Check notification permission first.';
   String get exactAlarmGuideRow => _zh ? '允许准时提醒' : 'Allow precise reminders';
   String get exactAlarmGuideSub => _zh
       ? '未允许时提醒可能延迟最多一小时'
@@ -2609,6 +2638,10 @@ class AppStrings {
       _zh ? '每次休息 $minutes 分钟' : '$minutes min after each';
   String get focusStart => _zh ? '开始专注' : 'Start focus';
   String get focusSilenced => _zh ? '已静音' : 'Silenced';
+  String get focusNotificationsOn => _zh ? '通知开启' : 'Notifications on';
+  String get focusHoldToStop => _zh ? '长按停止' : 'Hold to stop';
+  String get focusLockedHint =>
+      _zh ? '专注进行中，长按停止后才能退出' : 'Focus in progress. Hold stop to end it.';
   String focusSoundVolume(String sound, int percent) => '$sound $percent%';
   String get focusNextSubtask => _zh ? '下一项子任务' : 'Next subtask';
   String get focusBreakTitle => _zh ? '休息' : 'Break';

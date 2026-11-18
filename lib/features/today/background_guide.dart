@@ -96,6 +96,7 @@ class _BackgroundGuideCardState extends State<BackgroundGuideCard>
     return _notificationsAllowed == false ||
         status.batteryOptimized ||
         status.backgroundRestricted == true ||
+        status.overlayAllowed == false ||
         autostartBlocked ||
         oemPopupBlocked ||
         status.lockScreenAllowed == false ||
@@ -376,6 +377,18 @@ class _BackgroundGuideSheetState extends State<_BackgroundGuideSheet>
                           : backgroundGuard.openBatterySettings,
                     ),
             ),
+            if (status?.overlayAllowed == false) ...<Widget>[
+              const SizedBox(height: 8),
+              _BackgroundOption(
+                key: const Key('background_guide_sheet_overlay'),
+                icon: Icons.layers_outlined,
+                title: s.overlayGuideRow,
+                subtitle: s.overlayGuideSub,
+                onTap: _busy
+                    ? null
+                    : () => _open(backgroundGuard.openOverlaySettings),
+              ),
+            ],
             if (_fullScreenAllowed == false) ...<Widget>[
               const SizedBox(height: 8),
               _BackgroundOption(

@@ -136,10 +136,61 @@ void main() {
     await tester.tap(find.byKey(FocusFlowPage.startKey));
     await tester.pump();
     await tester.pump(const Duration(seconds: 61));
+
+    // 普通点击不会停止，必须按住直到进度圈走满。
     await tester.tap(find.byKey(FocusFlowPage.stopKey));
+    await tester.pump();
+    expect(find.byKey(FocusFlowPage.completeDoneKey), findsNothing);
+
+    final TestGesture gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(FocusFlowPage.stopKey)),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await tester.pump(FocusFlowPage.stopHoldDuration);
+    await gesture.up();
     await tester.pumpAndSettle();
 
     expect(api.calls.single.minutes, 1);
     expect(find.byKey(FocusFlowPage.completeDoneKey), findsOneWidget);
+  });
+
+  testWidgets('专注进行中禁止返回，静音与声音胶囊可点击', (WidgetTester tester) async {
+    final _FakeFocusApi api = _FakeFocusApi(_summary());
+    final FocusStore store = FocusStore(api: api);
+    store.bindUser('user-1');
+    await store.refresh();
+    await _pumpFlow(tester, store);
+
+    expect(
+      tester
+          .widget<PopScope<Object?>>(find.byKey(FocusFlowPage.rootGuardKey))
+          .canPop,
+      isTrue,
+      reason: '设置页允许正常返回',
+    );
+
+    await tester.tap(find.byKey(FocusFlowPage.startKey));
+    await tester.pump();
+
+    expect(
+      tester
+          .widget<PopScope<Object?>>(find.byKey(FocusFlowPage.rootGuardKey))
+          .canPop,
+      isFalse,
+      reason: '专注中系统返回被拦截',
+    );
+
+    expect(find.text('Silenced'), findsOneWidget);
+    expect(find.text('Rain 40%'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('focus_silence_pill')));
+    await tester.pump();
+    expect(find.text('Notifications on'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('focus_sound_pill')));
+    await tester.pumpAndSettle();
+    expect(find.text('Focus sound'), findsOneWidget);
   });
 }

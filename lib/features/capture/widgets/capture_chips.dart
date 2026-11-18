@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/features/capture/capture_parser.dart';
+import 'package:anchor_app/widgets/priority_badge.dart';
 
 /// C01 的「已识别」chip 行（设计稿 316×30，胶囊 30 高、描边 `border/default`）。
 ///
@@ -26,6 +27,7 @@ class CaptureChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppSemanticColors c = AppSemanticColors.of(context);
     final List<Widget> chips = <Widget>[
       if (draft.date != null || draft.time != null)
         CaptureChip(
@@ -46,6 +48,8 @@ class CaptureChips extends StatelessWidget {
           key: const Key('capture_chip_priority'),
           icon: Icons.flag_outlined,
           label: 'P${draft.priority}',
+          color: priorityAccentColor(draft.priority!, c),
+          background: prioritySoftColor(draft.priority!, c),
         ),
       if (draft.project != null)
         CaptureChip(
@@ -95,6 +99,8 @@ class CaptureChip extends StatelessWidget {
     required this.icon,
     required this.label,
     this.onTap,
+    this.color,
+    this.background,
   });
 
   static const double height = 30;
@@ -102,6 +108,10 @@ class CaptureChip extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
+
+  /// 前景色（图标 + 文字）；优先级 chip 用对应档位主色。
+  final Color? color;
+  final Color? background;
 
   @override
   Widget build(BuildContext context) {
@@ -116,18 +126,23 @@ class CaptureChip extends StatelessWidget {
           height: height,
           padding: const EdgeInsets.only(left: 8, right: 10, top: 6, bottom: 6),
           decoration: BoxDecoration(
+            color: background,
             borderRadius: BorderRadius.circular(AppRadius.full),
-            border: Border.all(color: c.borderDefault),
+            border: Border.all(
+              color: color?.withValues(alpha: 0.34) ?? c.borderDefault,
+            ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(icon, size: 16, color: c.textPrimary),
+              Icon(icon, size: 16, color: color ?? c.textPrimary),
               const SizedBox(width: 6),
               Text(
                 label,
                 maxLines: 1,
-                style: AppTextStyles.labelSmall.copyWith(color: c.textPrimary),
+                style: AppTextStyles.labelSmall.copyWith(
+                  color: color ?? c.textPrimary,
+                ),
               ),
             ],
           ),

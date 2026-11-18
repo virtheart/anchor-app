@@ -219,9 +219,7 @@ class TaskDetailStore {
       time: task.time,
       durationMinutes: 60,
       reminder: ReminderOption.atTime,
-      priority: task.priority == TodayPriority.p1
-          ? TaskPriority.p1
-          : TaskPriority.p2,
+      priority: TaskPriority.values[task.priority.index],
       labels: isQ4 ? const <String>['deep-work', 'writing'] : const <String>[],
       subtasks: isQ4
           ? const <TaskSubtask>[

@@ -34,9 +34,6 @@ class DayRibbon extends StatelessWidget {
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
           final double width = constraints.maxWidth;
-          final int spanHours = data.windowEnd
-              .difference(data.windowStart)
-              .inHours;
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -126,17 +123,30 @@ class DayRibbon extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 6),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: <Widget>[
-                  for (int i = 0; i <= spanHours; i += 2)
-                    Text(
-                      strings.dayRibbonHour(data.windowStart.hour + i),
-                      style: AppTextStyles.captionRegular.copyWith(
-                        color: c.textTertiary,
+              SizedBox(
+                height: 16,
+                child: Stack(
+                  children: <Widget>[
+                    for (final DateTime tick in data.tickMarks)
+                      Positioned.fill(
+                        child: Align(
+                          alignment: Alignment(
+                            data.fractionOf(tick) * 2 - 1,
+                            0,
+                          ),
+                          child: Text(
+                            strings.dayRibbonClock(
+                              TimeOfDay.fromDateTime(tick),
+                            ),
+                            maxLines: 1,
+                            style: AppTextStyles.captionRegular.copyWith(
+                              color: c.textTertiary,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
               const SizedBox(height: 8),
               _Legend(strings: strings, data: data, colors: c),

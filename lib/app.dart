@@ -395,6 +395,10 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
         if (alarm == null || _alarmOpen) return;
         _pendingAlarm = null;
         _alarmOpen = true;
+        // 原生闹钟先拉起了页面，撤掉 3 秒后的通知兜底；普通点按也是幂等撤除。
+        unawaited(
+          _localNotifications.cancelShown(alarm.toLocalReminder()),
+        );
         await navigator.push(
           MaterialPageRoute<void>(
             fullscreenDialog: true,

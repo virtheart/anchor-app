@@ -119,7 +119,7 @@ TodayTask todayTaskFromData(
     projectName: data.projectName,
     projectColor: data.projectColor,
     time: data.scheduledAt,
-    priority: data.priority == 1 ? TodayPriority.p1 : TodayPriority.p2,
+    priority: TodayPriority.values[(data.priority - 1).clamp(0, 3)],
     done: data.done,
     highlighted: data.isHighlighted,
     metaKind: subtaskTotal > 0

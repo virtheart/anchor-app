@@ -7,7 +7,12 @@ import 'package:anchor_app/core/app_theme.dart';
 /// B02 List view 的 Morning / Afternoon 分组已按产品决策删除，不要再加回来。
 enum TodayGroup { top3, later }
 
-enum TodayPriority { p1, p2 }
+enum TodayPriority { p1, p2, p3, p4 }
+
+extension TodayPriorityX on TodayPriority {
+  /// 后端 priority 字段的 1–4。
+  int get value => index + 1;
+}
 
 /// 项目色点：色值一律取自设计稿 accent/* 语义色，Light / Dark 各自取值。
 enum TodayProject { q4Launch, studio, personal, home, health, inbox }
@@ -76,12 +81,6 @@ class TodayTask {
   final bool highlighted;
   final TodayMetaKind? metaKind;
   final String? metaValue;
-
-  /// P1 黑底强调只出现在 Top 3 中未完成的任务上（B01 第一张卡）。
-  bool get emphasis =>
-      priority == TodayPriority.p1 && group == TodayGroup.top3 && !done;
-
-  String get priorityLabel => priority == TodayPriority.p1 ? 'P1' : 'P2';
 
   String get projectLabel => projectName ?? project.key;
 

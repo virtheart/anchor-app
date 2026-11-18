@@ -1810,6 +1810,35 @@ void main() {
     expect(find.text('自然输入：明天、!1、#项目'), findsOneWidget);
   });
 
+  testWidgets('首页根路由防误触：第一次返回只提示，2 秒内再返回才退出', (WidgetTester tester) async {
+    final List<String> platformCalls = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (MethodCall call) async {
+        platformCalls.add(call.method);
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+
+    await _pumpDesign(tester, const HomePage(), locale: const Locale('zh'));
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('再滑一次退出应用'), findsOneWidget);
+    expect(platformCalls, isNot(contains('SystemNavigator.pop')));
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(platformCalls, contains('SystemNavigator.pop'));
+  });
+
   testWidgets('记录卡识别日期 / 优先级 / 项目，发送后落到 Inbox 列表', (WidgetTester tester) async {
     await _pumpDesign(tester, const HomePage());
 

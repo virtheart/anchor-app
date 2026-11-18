@@ -10,6 +10,7 @@ class BackgroundStatus {
     this.autostartAllowed,
     this.lockScreenAllowed,
     this.backgroundPopupAllowed,
+    this.overlayAllowed,
     this.backgroundRestricted,
   });
 
@@ -31,6 +32,9 @@ class BackgroundStatus {
   /// 「后台弹出界面」真实状态；只有 MIUI / HyperOS 能读取，其余 ROM 为 null。
   final bool? backgroundPopupAllowed;
 
+  /// 「显示在其他应用上层」是否已允许；Android 6 以下为 null。
+  final bool? overlayAllowed;
+
   /// AOSP「限制后台运行」是否开启；Android 9 以下或读取失败为 null。
   /// OPPO / vivo 等没有公开自启动状态的 ROM 也能用它读到一项真实限制。
   final bool? backgroundRestricted;
@@ -48,6 +52,7 @@ class BackgroundStatus {
     final Object? autostartAllowed = raw['autostartAllowed'];
     final Object? lockScreenAllowed = raw['lockScreenAllowed'];
     final Object? backgroundPopupAllowed = raw['backgroundPopupAllowed'];
+    final Object? overlayAllowed = raw['overlayAllowed'];
     final Object? backgroundRestricted = raw['backgroundRestricted'];
     return BackgroundStatus(
       manufacturer: manufacturer,
@@ -58,6 +63,7 @@ class BackgroundStatus {
       backgroundPopupAllowed: backgroundPopupAllowed is bool
           ? backgroundPopupAllowed
           : null,
+      overlayAllowed: overlayAllowed is bool ? overlayAllowed : null,
       backgroundRestricted: backgroundRestricted is bool
           ? backgroundRestricted
           : null,
@@ -101,6 +107,8 @@ class BackgroundGuard {
 
   Future<bool> openBackgroundPopupSettings() =>
       _open('openBackgroundPopupSettings');
+
+  Future<bool> openOverlaySettings() => _open('openOverlaySettings');
 
   /// Android 14+ 是否允许使用全屏提醒；更早版本与无法判断时返回 null，
   /// 调用方按「允许」处理。

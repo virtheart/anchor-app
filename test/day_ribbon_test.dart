@@ -106,7 +106,7 @@ void main() {
     expect(data.freeMinutes, 7 * 60 - 40);
   });
 
-  test('工作时间外的任务被裁掉或忽略', () {
+  test('任务超出工作时间时窗口自动扩展，块全部保留', () {
     final DayRibbonData data = buildDayRibbon(
       now: DateTime(2026, 11, 17, 9, 30),
       tasks: <TaskData>[
@@ -119,10 +119,50 @@ void main() {
       workEnd: const TimeOfDay(hour: 18, minute: 0),
     );
 
-    expect(data.blocks, hasLength(1));
-    expect(data.blocks.single.end, DateTime(2026, 11, 17, 18));
-    // 空档从 9:30 到下班，扣掉 17:40–18:00 的 20 分钟。
-    expect(data.freeMinutes, 8 * 60 + 30 - 20);
+    expect(data.windowStart, DateTime(2026, 11, 17, 6));
+    expect(data.windowEnd, DateTime(2026, 11, 17, 20, 30));
+    expect(data.blocks, hasLength(3));
+    expect(data.taskCount, 3);
+    // 空档从 9:30 到最晚任务结束 20:30，扣掉 17:40–18:40 与 20:00–20:30。
+    expect(data.freeMinutes, 11 * 60 - 60 - 30);
+  });
+
+  test('早上 4 点与晚上 11 点的任务都会把窗口撑开', () {
+    final DayRibbonData data = buildDayRibbon(
+      now: DateTime(2026, 11, 17, 10),
+      tasks: <TaskData>[
+        _task('dawn', scheduledTime: '04:00', durationMinutes: 60),
+        _task('night', scheduledTime: '23:00', durationMinutes: 30),
+      ],
+      focusSessions: const <FocusSessionData>[],
+      workStart: const TimeOfDay(hour: 9, minute: 0),
+      workEnd: const TimeOfDay(hour: 20, minute: 0),
+    );
+
+    expect(data.windowStart, DateTime(2026, 11, 17, 4));
+    expect(data.windowEnd, DateTime(2026, 11, 17, 23, 30));
+    expect(data.blocks.map((DayRibbonBlock b) => b.start), <DateTime>[
+      DateTime(2026, 11, 17, 4),
+      DateTime(2026, 11, 17, 23),
+    ]);
+    expect(data.taskCount, 2);
+  });
+
+  test('刻度一定包含结束时间（9–20 点不会只到 19 点）', () {
+    final DayRibbonData data = buildDayRibbon(
+      now: DateTime(2026, 11, 17, 10),
+      tasks: const <TaskData>[],
+      focusSessions: const <FocusSessionData>[],
+      workStart: const TimeOfDay(hour: 9, minute: 0),
+      workEnd: const TimeOfDay(hour: 20, minute: 0),
+    );
+
+    expect(data.tickMarks.first, DateTime(2026, 11, 17, 9));
+    expect(data.tickMarks.last, DateTime(2026, 11, 17, 20));
+    expect(
+      data.tickMarks.map((DateTime tick) => tick.hour),
+      containsAll(<int>[9, 11, 13, 15, 17, 19, 20]),
+    );
   });
 
   test('日历时间轴跟随档案工作时间，至少显示 8 小时', () {

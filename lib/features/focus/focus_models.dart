@@ -22,7 +22,7 @@ class FocusTask {
     this.highlighted = false,
     this.timeLabel = '',
     this.projectLabel = '',
-    this.priorityLabel,
+    this.priority,
     this.nextSubtask,
     this.subtaskProgress = '',
   });
@@ -34,7 +34,8 @@ class FocusTask {
   final bool highlighted;
   final String timeLabel;
   final String projectLabel;
-  final String? priorityLabel;
+  /// 1–4；P4（None）不显示。
+  final int? priority;
   final String? nextSubtask;
 
   /// `3/4`，F04 任务卡第三段。

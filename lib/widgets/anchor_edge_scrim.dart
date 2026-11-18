@@ -19,6 +19,10 @@ class AnchorEdgeScrim extends StatelessWidget {
   /// true：从顶部实色向下淡出；false：从底部实色向上淡出。
   final bool fromTop;
 
+  /// 顶部起点的额外加深量：状态栏图标附近保持完全不透明，
+  /// 避免下面的内容透上来和系统图标叠在一起。
+  static const double _deepen = 0.06;
+
   static const double blurSigma = 16;
 
   @override
@@ -29,6 +33,12 @@ class AnchorEdgeScrim extends StatelessWidget {
     final Alignment fadeTo = fromTop
         ? Alignment.bottomCenter
         : Alignment.topCenter;
+    final Color edge = fromTop
+        ? Color.alphaBlend(
+            const Color(0xFF000000).withValues(alpha: _deepen),
+            color,
+          )
+        : color;
 
     return IgnorePointer(
       // BackdropFilter 本身不认渐变，用 ShaderMask 把「模糊 + 底色」一起
@@ -40,11 +50,11 @@ class AnchorEdgeScrim extends StatelessWidget {
           end: fadeTo,
           colors: <Color>[
             Colors.white,
-            Colors.white.withValues(alpha: 0.8),
+            Colors.white,
             Colors.white.withValues(alpha: 0.35),
             Colors.white.withValues(alpha: 0),
           ],
-          stops: const <double>[0, 0.35, 0.75, 1],
+          stops: const <double>[0, 0.6, 0.88, 1],
         ).createShader(rect),
         child: ClipRect(
           child: BackdropFilter(
@@ -52,7 +62,7 @@ class AnchorEdgeScrim extends StatelessWidget {
               sigmaX: blurSigma,
               sigmaY: blurSigma,
             ),
-            child: ColoredBox(color: color),
+            child: ColoredBox(color: edge),
           ),
         ),
       ),

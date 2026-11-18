@@ -5,6 +5,7 @@ import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/local_notifications.dart';
 import 'package:anchor_app/core/local_reminder_scope.dart';
 import 'package:anchor_app/features/today/today_task.dart';
+import 'package:anchor_app/widgets/priority_badge.dart';
 
 /// B01 / B04 共用的 Task Item（组件 `2005:4202 / 4221 / 4241`）：
 /// 362×72、圆角 20，三态 Default / Highlighted / Done。
@@ -75,21 +76,7 @@ class TaskCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Container(
-            width: 31,
-            height: 22,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: task.emphasis ? c.bgPrimary : c.bgSubtle,
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-            ),
-            child: Text(
-              task.priorityLabel,
-              style: AppTextStyles.labelSmallSemiBold.copyWith(
-                color: task.emphasis ? c.textOnPrimary : c.textSecondary,
-              ),
-            ),
-          ),
+          PriorityBadge(priority: task.priority.value),
         ],
       ),
     );

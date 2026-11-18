@@ -169,6 +169,7 @@ class AnchorPageTopBar extends StatelessWidget {
     required this.title,
     this.onBack,
     this.leadingIcon = Icons.arrow_back,
+    this.showLeading = true,
     this.trailing = const <Widget>[],
     this.trailingText,
   });
@@ -176,6 +177,9 @@ class AnchorPageTopBar extends StatelessWidget {
   final String title;
   final VoidCallback? onBack;
   final IconData leadingIcon;
+
+  /// 专注进行中等不可返回的页面把它设为 false，左侧留空保持标题居中。
+  final bool showLeading;
 
   /// 右侧按钮组（1–2 个 [AnchorRoundIconButton]）。
   final List<Widget> trailing;
@@ -190,11 +194,14 @@ class AnchorPageTopBar extends StatelessWidget {
       height: 52,
       child: Row(
         children: <Widget>[
-          AnchorRoundIconButton(
-            icon: leadingIcon,
-            label: MaterialLocalizations.of(context).backButtonTooltip,
-            onTap: onBack ?? () => Navigator.of(context).maybePop(),
-          ),
+          if (showLeading)
+            AnchorRoundIconButton(
+              icon: leadingIcon,
+              label: MaterialLocalizations.of(context).backButtonTooltip,
+              onTap: onBack ?? () => Navigator.of(context).maybePop(),
+            )
+          else
+            const SizedBox(width: 48),
           Expanded(
             child: Center(
               child: Text(

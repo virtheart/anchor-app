@@ -63,26 +63,71 @@ class DayRibbonData {
 
   bool get isEmpty => blocks.isEmpty;
 
-  /// 现在在时间条里的位置（0–1）；不在工作时间范围内时为 null。
+  int get _totalMinutes => windowEnd.difference(windowStart).inMinutes;
+
+  /// 现在在时间条里的位置（0–1）；不在时间条范围内时为 null。
   double? get nowFraction {
-    final int total = windowEnd.difference(windowStart).inMinutes;
+    final int total = _totalMinutes;
     if (total <= 0) return null;
     if (now.isBefore(windowStart) || now.isAfter(windowEnd)) return null;
     return now.difference(windowStart).inMinutes / total;
   }
 
   double fractionOf(DateTime moment) {
-    final int total = windowEnd.difference(windowStart).inMinutes;
+    final int total = _totalMinutes;
     if (total <= 0) return 0;
     return moment.difference(windowStart).inMinutes / total;
   }
+
+  /// 时间条刻度：起点 + 按步长取的整点 + 终点。
+  ///
+  /// 终点一定会出现，避免出现「工作时间到 20 点，刻度却只到 19」的问题。
+  List<DateTime> get tickMarks {
+    final int total = _totalMinutes;
+    if (total <= 0) return <DateTime>[windowStart];
+
+    final int hours = (total / 60).ceil();
+    final int step = (hours / 6).ceil().clamp(1, 12);
+    final List<DateTime> ticks = <DateTime>[windowStart];
+
+    DateTime tick = _ceilToHour(windowStart);
+    while (tick.isBefore(windowEnd)) {
+      final int fromStart = tick.difference(windowStart).inMinutes;
+      final int toEnd = windowEnd.difference(tick).inMinutes;
+      // 离两端太近的刻度会和端点文字叠在一起。
+      if (fromStart >= 60 && toEnd >= 60) ticks.add(tick);
+      tick = tick.add(Duration(hours: step));
+    }
+    ticks.add(windowEnd);
+    return ticks;
+  }
 }
 
-/// 把真实任务与今日专注会话压进工作时间的轨道里。
+DateTime _ceilToHour(DateTime value) {
+  final DateTime hour = DateTime(
+    value.year,
+    value.month,
+    value.day,
+    value.hour,
+  );
+  return hour.isBefore(value) ? hour.add(const Duration(hours: 1)) : hour;
+}
+
+class _RibbonSpan {
+  const _RibbonSpan(this.start, this.end, this.kind);
+
+  final DateTime start;
+  final DateTime end;
+  final DayRibbonKind kind;
+}
+
+/// 把真实任务与今日专注会话压进时间轨道里。
 ///
+/// - 窗口以用户填写的工作时间为默认范围；当天有更早 / 更晚的任务
+///   （或专注会话）时自动向外扩张，保证它们完整显示。
 /// - 任务的时长取 `durationMinutes`，没有时按 30 分钟（和日历一致）。
 /// - 专注会话只有完成时刻与分钟数，块从「完成时刻 − 分钟」画到完成时刻。
-/// - 落在工作时间之外的块会被裁掉；完全在范围外的直接忽略。
+/// - 跨越午夜的块会被裁到当天 24:00。
 DayRibbonData buildDayRibbon({
   required DateTime now,
   required Iterable<TaskData> tasks,
@@ -92,25 +137,14 @@ DayRibbonData buildDayRibbon({
   int defaultTaskMinutes = 30,
 }) {
   final DateTime day = DateTime(now.year, now.month, now.day);
-  final DateTime windowStart = DateTime(
-    day.year,
-    day.month,
-    day.day,
-    workStart.hour,
-    workStart.minute,
-  );
-  DateTime windowEnd = DateTime(
-    day.year,
-    day.month,
-    day.day,
-    workEnd.hour,
-    workEnd.minute,
-  );
-  if (!windowEnd.isAfter(windowStart)) {
-    windowEnd = windowStart.add(const Duration(hours: 1));
+
+  int workStartMinutes = workStart.hour * 60 + workStart.minute;
+  int workEndMinutes = workEnd.hour * 60 + workEnd.minute;
+  if (workEndMinutes <= workStartMinutes) {
+    workEndMinutes = workStartMinutes + 60;
   }
 
-  final List<DayRibbonBlock> blocks = <DayRibbonBlock>[];
+  final List<_RibbonSpan> spans = <_RibbonSpan>[];
 
   for (final TaskData task in tasks) {
     final DateTime? on = task.scheduledOn;
@@ -127,30 +161,56 @@ DayRibbonData buildDayRibbon({
       1,
       12 * 60,
     );
-    final DayRibbonBlock? block = _clip(
-      start,
-      start.add(Duration(minutes: minutes)),
-      windowStart,
-      windowEnd,
-      isMeetingTask(task) ? DayRibbonKind.meeting : DayRibbonKind.task,
+    spans.add(
+      _RibbonSpan(
+        start,
+        start.add(Duration(minutes: minutes)),
+        isMeetingTask(task) ? DayRibbonKind.meeting : DayRibbonKind.task,
+      ),
     );
-    if (block != null) blocks.add(block);
   }
 
   for (final FocusSessionData session in focusSessions) {
     final DateTime end = session.completedAt;
     if (!isSameDay(end, day) || session.minutes <= 0) continue;
+    spans.add(
+      _RibbonSpan(
+        end.subtract(Duration(minutes: session.minutes)),
+        end,
+        DayRibbonKind.focus,
+      ),
+    );
+  }
+
+  int lower = workStartMinutes;
+  int upper = workEndMinutes;
+  for (final _RibbonSpan span in spans) {
+    final int start = span.start.difference(day).inMinutes;
+    final int end = span.end.difference(day).inMinutes;
+    if (start < lower) lower = start;
+    if (end > upper) upper = end;
+  }
+  lower = lower.clamp(0, 24 * 60 - 1);
+  upper = upper.clamp(lower + 1, 24 * 60);
+
+  final DateTime windowStart = day.add(Duration(minutes: lower));
+  final DateTime windowEnd = day.add(Duration(minutes: upper));
+
+  final List<DayRibbonBlock> blocks = <DayRibbonBlock>[];
+  for (final _RibbonSpan span in spans) {
     final DayRibbonBlock? block = _clip(
-      end.subtract(Duration(minutes: session.minutes)),
-      end,
+      span.start,
+      span.end,
       windowStart,
       windowEnd,
-      DayRibbonKind.focus,
+      span.kind,
     );
     if (block != null) blocks.add(block);
   }
 
-  blocks.sort((DayRibbonBlock a, DayRibbonBlock b) => a.start.compareTo(b.start));
+  blocks.sort(
+    (DayRibbonBlock a, DayRibbonBlock b) => a.start.compareTo(b.start),
+  );
 
   int focusMinutes = 0;
   int meetingCount = 0;
@@ -191,18 +251,16 @@ DayRibbonBlock? _clip(
   DateTime windowEnd,
   DayRibbonKind kind,
 ) {
-  final DateTime clippedStart = start.isBefore(windowStart) ? windowStart : start;
+  final DateTime clippedStart = start.isBefore(windowStart)
+      ? windowStart
+      : start;
   final DateTime clippedEnd = end.isAfter(windowEnd) ? windowEnd : end;
   if (!clippedEnd.isAfter(clippedStart)) return null;
   return DayRibbonBlock(start: clippedStart, end: clippedEnd, kind: kind);
 }
 
 /// 合并重叠区间后求忙碌分钟，避免任务与专注重叠时把空档扣两次。
-int _busyMinutes(
-  List<DayRibbonBlock> blocks,
-  DateTime from,
-  DateTime to,
-) {
+int _busyMinutes(List<DayRibbonBlock> blocks, DateTime from, DateTime to) {
   final List<List<DateTime>> ranges = <List<DateTime>>[
     for (final DayRibbonBlock block in blocks)
       <DateTime>[

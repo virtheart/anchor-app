@@ -887,6 +887,8 @@ class _TodayPageState extends State<TodayPage> {
           icon: Icons.error_outline,
           title: s.todayOverdueEntry,
           subtitle: s.todayOverdueSubtitle,
+          accent: c.textDanger,
+          accentBackground: c.bgDangerSubtle,
           onTap: () => unawaited(_openOverdueReschedule(overdueItems)),
         ),
       if (allDone)
@@ -912,6 +914,10 @@ class _TodayPageState extends State<TodayPage> {
           icon: Icons.wb_sunny_outlined,
           title: s.todayBriefEntry,
           subtitle: s.briefEntrySubtitle(overdueItems.length, openTasks.length),
+          subtitleHighlight: overdueItems.isEmpty
+              ? null
+              : s.briefEntryOverdue(overdueItems.length),
+          subtitleHighlightColor: overdueItems.isEmpty ? null : c.textDanger,
           onTap: () => unawaited(
             _openMorningBrief(_morningBriefData(context, s, tasks)),
           ),
@@ -998,6 +1004,10 @@ class _TodayEntryCard extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.accent,
+    this.accentBackground,
+    this.subtitleHighlight,
+    this.subtitleHighlightColor,
   });
 
   final IconData icon;
@@ -1005,9 +1015,18 @@ class _TodayEntryCard extends StatelessWidget {
   final String subtitle;
   final VoidCallback onTap;
 
+  /// 强调色（当前用于「超时未处理」入口），不传则保持中性样式。
+  final Color? accent;
+  final Color? accentBackground;
+
+  /// 副标题里需要单独强调的前缀（如「未处理 1 项」），必须与 [subtitle] 开头一致。
+  final String? subtitleHighlight;
+  final Color? subtitleHighlightColor;
+
   @override
   Widget build(BuildContext context) {
     final AppSemanticColors c = AppSemanticColors.of(context);
+    final Color foreground = accent ?? c.textPrimary;
     return Material(
       color: c.bgSurface,
       borderRadius: BorderRadius.circular(AppRadius.xl),
@@ -1019,7 +1038,12 @@ class _TodayEntryCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.xl),
-            border: Border.all(color: c.borderSubtle),
+            border: Border.all(
+              color: accent == null
+                  ? c.borderSubtle
+                  : accent!.withValues(alpha: 0.4),
+              width: accent == null ? 1 : 1.2,
+            ),
           ),
           child: Row(
             children: <Widget>[
@@ -1027,11 +1051,11 @@ class _TodayEntryCard extends StatelessWidget {
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(
-                  color: c.bgCanvas,
+                  color: accentBackground ?? c.bgCanvas,
                   borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
                 alignment: Alignment.center,
-                child: Icon(icon, size: 20, color: c.textPrimary),
+                child: Icon(icon, size: 20, color: foreground),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1044,25 +1068,53 @@ class _TodayEntryCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.bodyMediumMedium.copyWith(
-                        color: c.textPrimary,
+                        color: foreground,
                       ),
                     ),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.bodySmallRegular.copyWith(
-                        color: c.textSecondary,
-                      ),
-                    ),
+                    _subtitle(c),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right, size: 20, color: c.textSecondary),
+              Icon(Icons.chevron_right, size: 20, color: foreground),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _subtitle(AppSemanticColors c) {
+    final TextStyle base = AppTextStyles.bodySmallRegular.copyWith(
+      color: c.textSecondary,
+    );
+    final String? highlight = subtitleHighlight;
+    final Color? highlightColor = subtitleHighlightColor;
+    if (highlight == null ||
+        highlight.isEmpty ||
+        highlightColor == null ||
+        !subtitle.startsWith(highlight)) {
+      return Text(
+        subtitle,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: base,
+      );
+    }
+    return Text.rich(
+      TextSpan(
+        children: <InlineSpan>[
+          TextSpan(
+            text: highlight,
+            style: base.copyWith(
+              color: highlightColor,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          TextSpan(text: subtitle.substring(highlight.length), style: base),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
     );
   }
 }

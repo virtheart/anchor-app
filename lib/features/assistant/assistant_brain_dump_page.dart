@@ -326,7 +326,8 @@ class _AssistantBrainDumpPageState extends State<AssistantBrainDumpPage> {
           priority: switch (item.priority) {
             1 => InboxPriority.p1,
             2 => InboxPriority.p2,
-            _ => InboxPriority.p3,
+            3 => InboxPriority.p3,
+            _ => InboxPriority.p4,
           },
           projectId: item.projectId,
         );

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
@@ -12,6 +13,7 @@ import 'package:anchor_app/features/focus/widgets/focus_ring.dart';
 import 'package:anchor_app/widgets/anchor_actions.dart';
 import 'package:anchor_app/widgets/anchor_controls.dart';
 import 'package:anchor_app/widgets/anchor_sheet.dart';
+import 'package:anchor_app/widgets/priority_badge.dart';
 
 /// F · Focus 的完整流程：F01 设置 → F02 专注 → F03 休息 → F04 完成 → F05 音效。
 ///
@@ -35,6 +37,10 @@ class FocusFlowPage extends StatefulWidget {
   static const Key completeNotYetKey = Key('focus_complete_not_yet');
   static const Key breakBackKey = Key('focus_break_back');
   static const Key breakSkipKey = Key('focus_break_skip');
+
+  /// 停止键必须持续按住这么久、进度圈走满才会结束专注。
+  static const Duration stopHoldDuration = Duration(milliseconds: 1400);
+  static const Key rootGuardKey = Key('focus_root_guard');
 
   final AppStrings strings;
   final FocusTask task;
@@ -93,6 +99,21 @@ class _FocusFlowPageState extends State<FocusFlowPage> {
 
   int get _phaseTotalMinutes =>
       _phase == _Phase.breakTime ? _breakMinutes : _minutes;
+
+  /// 专注和休息进行中都不允许返回，只能走停止 / 跳过休息。
+  bool get _locked => _phase == _Phase.focus || _phase == _Phase.breakTime;
+
+  void _showLockedHint(AppStrings s) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(s.focusLockedHint),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
 
   void _startTicker() {
     _ticker?.cancel();
@@ -303,15 +324,23 @@ class _FocusFlowPageState extends State<FocusFlowPage> {
     final AppStrings s = widget.strings;
     final AppSemanticColors c = AppSemanticColors.of(context);
 
-    return Scaffold(
-      backgroundColor: c.bgCanvas,
-      body: SafeArea(
-        top: false,
-        child: switch (_phase) {
-          _Phase.setup => _setup(s, c),
-          _Phase.focus || _Phase.breakTime => _runningView(s, c),
-          _Phase.complete => _complete(s, c),
-        },
+    return PopScope(
+      key: FocusFlowPage.rootGuardKey,
+      canPop: !_locked,
+      onPopInvokedWithResult: (bool didPop, Object? _) {
+        if (didPop) return;
+        _showLockedHint(s);
+      },
+      child: Scaffold(
+        backgroundColor: c.bgCanvas,
+        body: SafeArea(
+          top: false,
+          child: switch (_phase) {
+            _Phase.setup => _setup(s, c),
+            _Phase.focus || _Phase.breakTime => _runningView(s, c),
+            _Phase.complete => _complete(s, c),
+          },
+        ),
       ),
     );
   }
@@ -574,16 +603,19 @@ class _FocusFlowPageState extends State<FocusFlowPage> {
           title: onBreak
               ? s.focusBreakTitle
               : s.focusSessionOf(_session, widget.totalSessions),
-          leading: Icons.keyboard_arrow_down_rounded,
-          onLeading: _close,
-          trailing: <Widget>[
-            AnchorRoundIconButton(
-              icon: Icons.more_horiz_rounded,
-              label: s.captureMore,
-              size: 48,
-              onTap: _openSessionMenu,
-            ),
-          ],
+          // 专注中不提供任何返回入口：只能长按停止。休息可以显式关闭。
+          leading: onBreak ? Icons.keyboard_arrow_down_rounded : null,
+          onLeading: onBreak ? _close : null,
+          trailing: onBreak
+              ? <Widget>[
+                  AnchorRoundIconButton(
+                    icon: Icons.more_horiz_rounded,
+                    label: s.captureMore,
+                    size: 48,
+                    onTap: _openSessionMenu,
+                  ),
+                ]
+              : const <Widget>[],
         ),
         Expanded(
           child: ListView(
@@ -622,21 +654,29 @@ class _FocusFlowPageState extends State<FocusFlowPage> {
                   spacing: 8,
                   runSpacing: 8,
                   children: <Widget>[
-                    if (_silenced)
-                      _statusPill(
-                        c,
-                        icon: Icons.notifications_off_outlined,
-                        label: s.focusSilenced,
-                      ),
-                    if (_sound != FocusSound.off)
-                      _statusPill(
-                        c,
-                        icon: Icons.headphones_outlined,
-                        label: s.focusSoundVolume(
-                          _sound.label(s),
-                          (_volume * 100).round(),
-                        ),
-                      ),
+                    _statusPill(
+                      c,
+                      key: const Key('focus_silence_pill'),
+                      icon: _silenced
+                          ? Icons.notifications_off_outlined
+                          : Icons.notifications_active_outlined,
+                      label: _silenced
+                          ? s.focusSilenced
+                          : s.focusNotificationsOn,
+                      onTap: () => setState(() => _silenced = !_silenced),
+                    ),
+                    _statusPill(
+                      c,
+                      key: const Key('focus_sound_pill'),
+                      icon: Icons.headphones_outlined,
+                      label: _sound == FocusSound.off
+                          ? '${s.focusSoundLabel} · ${s.focusSoundOff}'
+                          : s.focusSoundVolume(
+                              _sound.label(s),
+                              (_volume * 100).round(),
+                            ),
+                      onTap: _openSound,
+                    ),
                   ],
                 )
               else
@@ -656,48 +696,57 @@ class _FocusFlowPageState extends State<FocusFlowPage> {
             20,
             MediaQuery.paddingOf(context).bottom + 12,
           ),
-          child: onBreak ? _breakActions(s, c) : _focusControls(c),
+          child: onBreak ? _breakActions(s, c) : _focusControls(s, c),
         ),
       ],
     );
   }
 
-  Widget _focusControls(AppSemanticColors c) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  Widget _focusControls(AppStrings s, AppSemanticColors c) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        _roundControl(
-          key: FocusFlowPage.stopKey,
-          icon: Icons.stop_rounded,
-          size: 64,
-          onTap: _stop,
-        ),
-        Semantics(
-          button: true,
-          child: GestureDetector(
-            key: FocusFlowPage.pauseKey,
-            onTap: _pause,
-            child: Container(
-              width: 80,
-              height: 80,
-              decoration: BoxDecoration(
-                color: c.bgPrimary,
-                shape: BoxShape.circle,
-              ),
-              alignment: Alignment.center,
-              child: Icon(
-                _running ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                size: 36,
-                color: c.textOnPrimary,
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: <Widget>[
+            _HoldToStopButton(
+              key: FocusFlowPage.stopKey,
+              label: s.focusHoldToStop,
+              onCompleted: _stop,
+            ),
+            Semantics(
+              button: true,
+              child: GestureDetector(
+                key: FocusFlowPage.pauseKey,
+                onTap: _pause,
+                child: Container(
+                  width: 80,
+                  height: 80,
+                  decoration: BoxDecoration(
+                    color: c.bgPrimary,
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    _running ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    size: 36,
+                    color: c.textOnPrimary,
+                  ),
+                ),
               ),
             ),
-          ),
+            _roundControl(
+              key: FocusFlowPage.skipKey,
+              icon: Icons.skip_next_rounded,
+              size: 64,
+              onTap: () => setState(() => _nextSubtaskDone = true),
+            ),
+          ],
         ),
-        _roundControl(
-          key: FocusFlowPage.skipKey,
-          icon: Icons.skip_next_rounded,
-          size: 64,
-          onTap: () => setState(() => _nextSubtaskDone = true),
+        const SizedBox(height: 6),
+        Text(
+          s.focusHoldToStop,
+          style: AppTextStyles.bodySmallRegular.copyWith(color: c.textTertiary),
         ),
       ],
     );
@@ -732,29 +781,39 @@ class _FocusFlowPageState extends State<FocusFlowPage> {
 
   Widget _statusPill(
     AppSemanticColors c, {
+    Key? key,
     required IconData icon,
     required String label,
+    required VoidCallback onTap,
   }) {
-    return Container(
-      height: 34,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        color: c.bgSurface,
-        borderRadius: BorderRadius.circular(AppRadius.full),
-        border: Border.all(color: c.borderDefault),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Icon(icon, size: 16, color: c.textSecondary),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: AppTextStyles.bodyMediumRegular.copyWith(
-              color: c.textSecondary,
-            ),
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        key: key,
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          height: 34,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            color: c.bgSurface,
+            borderRadius: BorderRadius.circular(AppRadius.full),
+            border: Border.all(color: c.borderDefault),
           ),
-        ],
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(icon, size: 16, color: c.textSecondary),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: AppTextStyles.bodyMediumRegular.copyWith(
+                  color: c.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1215,24 +1274,9 @@ class _FocusFlowPageState extends State<FocusFlowPage> {
                     ],
                   ),
                 ),
-                if (widget.task.priorityLabel != null) ...<Widget>[
+                if (widget.task.priority != null) ...<Widget>[
                   const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: c.bgPrimary,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      widget.task.priorityLabel!,
-                      style: AppTextStyles.labelSmallSemiBold.copyWith(
-                        color: c.textOnPrimary,
-                      ),
-                    ),
-                  ),
+                  PriorityBadge(priority: widget.task.priority!),
                 ],
               ],
             ),
@@ -1267,8 +1311,8 @@ class _FocusFlowPageState extends State<FocusFlowPage> {
   // ── 共用 ──────────────────────────────────────────────────────────────────
   Widget _topBar({
     required String title,
-    required IconData leading,
-    required VoidCallback onLeading,
+    IconData? leading,
+    VoidCallback? onLeading,
     List<Widget> trailing = const <Widget>[],
   }) {
     return Padding(
@@ -1280,7 +1324,8 @@ class _FocusFlowPageState extends State<FocusFlowPage> {
       ),
       child: AnchorPageTopBar(
         title: title,
-        leadingIcon: leading,
+        leadingIcon: leading ?? Icons.arrow_back,
+        showLeading: leading != null && onLeading != null,
         onBack: onLeading,
         trailing: trailing,
       ),
@@ -1329,6 +1374,115 @@ class _FocusFlowPageState extends State<FocusFlowPage> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 长按停止：按住时外圈进度走满才触发，松手或滑走立即取消。
+class _HoldToStopButton extends StatefulWidget {
+  const _HoldToStopButton({
+    super.key,
+    required this.label,
+    required this.onCompleted,
+  });
+
+  final String label;
+  final VoidCallback onCompleted;
+
+  @override
+  State<_HoldToStopButton> createState() => _HoldToStopButtonState();
+}
+
+class _HoldToStopButtonState extends State<_HoldToStopButton>
+    with SingleTickerProviderStateMixin {
+  static const double _size = 64;
+  static const double _ringGap = 7;
+
+  late final AnimationController _hold = AnimationController(
+    vsync: this,
+    duration: FocusFlowPage.stopHoldDuration,
+  )..addStatusListener(_onStatus);
+
+  bool _fired = false;
+
+  void _onStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || _fired) return;
+    _fired = true;
+    unawaited(HapticFeedback.mediumImpact());
+    widget.onCompleted();
+  }
+
+  void _begin() {
+    _fired = false;
+    _hold.forward(from: 0);
+  }
+
+  void _cancel() {
+    if (_fired) return;
+    _hold
+      ..stop()
+      ..value = 0;
+  }
+
+  @override
+  void dispose() {
+    _hold.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    return Semantics(
+      button: true,
+      label: widget.label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (TapDownDetails _) => _begin(),
+        onTapUp: (TapUpDetails _) => _cancel(),
+        onTapCancel: _cancel,
+        child: AnimatedBuilder(
+          animation: _hold,
+          builder: (BuildContext context, Widget? _) {
+            final double value = _hold.value;
+            return SizedBox(
+              width: _size + _ringGap * 2,
+              height: _size + _ringGap * 2,
+              child: Stack(
+                alignment: Alignment.center,
+                children: <Widget>[
+                  if (value > 0)
+                    SizedBox(
+                      width: _size + _ringGap * 2,
+                      height: _size + _ringGap * 2,
+                      child: CircularProgressIndicator(
+                        value: value,
+                        strokeWidth: 3,
+                        color: c.accentOrange,
+                        backgroundColor: c.borderSubtle,
+                      ),
+                    ),
+                  Container(
+                    width: _size,
+                    height: _size,
+                    decoration: BoxDecoration(
+                      color: c.bgSurface,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: c.borderDefault),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      Icons.stop_rounded,
+                      size: 24,
+                      color: c.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );

@@ -308,7 +308,8 @@ class _AssistantChatPageState extends State<AssistantChatPage> {
               priority: switch (action.priority ?? 4) {
                 1 => InboxPriority.p1,
                 2 => InboxPriority.p2,
-                _ => InboxPriority.p3,
+                3 => InboxPriority.p3,
+                _ => InboxPriority.p4,
               },
               projectId: action.projectId,
             );

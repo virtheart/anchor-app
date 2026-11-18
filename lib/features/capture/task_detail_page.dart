@@ -196,9 +196,9 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
       highlighted: widget.task.highlighted,
       timeLabel: _detail.time == null ? '' : s.time(_detail.time!),
       projectLabel: s.projectName(widget.task.projectLabel),
-      priorityLabel: _detail.priority == TaskPriority.p4
+      priority: _detail.priority == TaskPriority.p4
           ? null
-          : _detail.priority.label,
+          : _detail.priority.index + 1,
       nextSubtask: nextSubtask,
       subtaskProgress: _detail.subtasks.isEmpty
           ? ''
