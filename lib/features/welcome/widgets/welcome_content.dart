@@ -92,32 +92,34 @@ class WelcomeContent extends StatelessWidget {
               ),
             ),
             // 第三方登录：等宽并排，左侧深底为主、其余描边为次。
-            Positioned(
-              left: x(20),
-              top: y(708),
-              width: x(362),
-              height: y(56),
-              child: Row(
-                // 必须 stretch：Row 默认 crossAxisAlignment.center，
-                // 按钮会缩到文字自然高度（约 20），56 的行高变成空白。
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  for (int i = 0; i < logins.length; i++) ...<Widget>[
-                    if (i > 0) SizedBox(width: x(12)),
-                    Expanded(
-                      child: LoginButton(
-                        provider: logins[i],
-                        strings: strings,
-                        primary: i == 0,
-                        compact: logins.length > 2,
-                        dense: logins.length > 3,
-                        onTap: () => onLogin(logins[i]),
+            // 后台一个渠道都没启用时整行隐藏，只保留邮箱入口。
+            if (logins.isNotEmpty)
+              Positioned(
+                left: x(20),
+                top: y(708),
+                width: x(362),
+                height: y(56),
+                child: Row(
+                  // 必须 stretch：Row 默认 crossAxisAlignment.center，
+                  // 按钮会缩到文字自然高度（约 20），56 的行高变成空白。
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    for (int i = 0; i < logins.length; i++) ...<Widget>[
+                      if (i > 0) SizedBox(width: x(12)),
+                      Expanded(
+                        child: LoginButton(
+                          provider: logins[i],
+                          strings: strings,
+                          primary: i == 0,
+                          compact: logins.length > 2,
+                          dense: logins.length > 3,
+                          onTap: () => onLogin(logins[i]),
+                        ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
             Positioned(
               left: x(20),
               top: y(780),

@@ -2,9 +2,11 @@ import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
 
-/// Welcome 上的第三方登录入口。按机型决定首个入口，其余固定补齐。
+import 'package:anchor_app/core/auth_api.dart';
+
+/// Welcome 上的第三方登录入口。按机型决定首个入口，其余按后台开关过滤。
 ///
-/// 四个入口同时展示：首个按机型（Apple / 小米）动态，微信、支付宝、抖音固定。
+/// 只有后台配置了凭证并启用的渠道才会展示；Apple 由系统能力决定，不走后台开关。
 /// 微信与小米在 SDK 接入前只做占位。
 enum LoginProvider { apple, wechat, xiaomi, alipay, douyin }
 
@@ -58,5 +60,22 @@ abstract final class LoginProviders {
       }
     }
     return pick(isApple: false, vendor: vendor);
+  }
+
+  /// 按后台开关过滤：后台未启用（或凭证不全）的渠道不展示。
+  /// Apple 登录由系统能力决定，没有后台开关，保留原样。
+  static List<LoginProvider> enabled(
+    List<LoginProvider> logins,
+    OAuthProviderAvailability availability,
+  ) {
+    return logins.where((LoginProvider provider) {
+      return switch (provider) {
+        LoginProvider.apple => true,
+        LoginProvider.wechat => availability.wechat,
+        LoginProvider.xiaomi => availability.xiaomi,
+        LoginProvider.alipay => availability.alipay,
+        LoginProvider.douyin => availability.douyin,
+      };
+    }).toList(growable: false);
   }
 }

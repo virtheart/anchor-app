@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/login_provider.dart';
 import 'package:anchor_app/features/home/home_page.dart';
@@ -40,11 +41,14 @@ class _SplashPageState extends State<SplashPage> {
   }
 
   Future<void> _checkSession() async {
-    // 会话恢复与机型判断并行跑，但至少完整展示 1500ms 的入场动画。
+    // 会话恢复、机型判断与后台渠道开关并行跑，但至少完整展示 1500ms 的入场动画。
     final Future<AuthSessionState> session = widget.auth.restoreSession();
     final Future<List<LoginProvider>> logins = LoginProviders.resolve();
+    final Future<OAuthProviderAvailability?> availability =
+        _providerAvailability();
     await Future<void>.delayed(_minSplash);
-    final List<LoginProvider> resolved = await logins;
+    final List<LoginProvider> deviceLogins = await logins;
+    final OAuthProviderAvailability? enabled = await availability;
 
     AuthSessionState state;
     try {
@@ -53,6 +57,11 @@ class _SplashPageState extends State<SplashPage> {
       state = AuthSessionState.signedOut;
     }
     if (!mounted) return;
+
+    // 拿不到后台开关时退回按机型的完整列表，避免网络波动把入口全部藏掉。
+    final List<LoginProvider> resolved = enabled == null
+        ? deviceLogins
+        : LoginProviders.enabled(deviceLogins, enabled);
 
     final Widget target = switch (state) {
       AuthSessionState.signedOut => WelcomePage(
@@ -65,6 +74,17 @@ class _SplashPageState extends State<SplashPage> {
     await Navigator.of(context).pushReplacement<void, void>(
       MaterialPageRoute<void>(builder: (_) => target),
     );
+  }
+
+  /// 渠道开关失败或超时都不阻断启动，由调用方回退到按机型的列表。
+  Future<OAuthProviderAvailability?> _providerAvailability() async {
+    try {
+      return await widget.auth
+          .oauthProviders()
+          .timeout(const Duration(seconds: 3));
+    } on Exception {
+      return null;
+    }
   }
 
   @override

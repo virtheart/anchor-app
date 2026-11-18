@@ -1204,6 +1204,73 @@ void main() {
     ]);
   });
 
+  test('后台未启用的登录渠道不展示', () {
+    const List<LoginProvider> xiaomiDevice = <LoginProvider>[
+      LoginProvider.xiaomi,
+      LoginProvider.wechat,
+      LoginProvider.alipay,
+      LoginProvider.douyin,
+    ];
+
+    // 只启用微信和支付宝：小米、抖音隐藏，顺序保持机型顺序。
+    expect(
+      LoginProviders.enabled(
+        xiaomiDevice,
+        const OAuthProviderAvailability(
+          xiaomi: false,
+          alipay: true,
+          douyin: false,
+          wechat: true,
+        ),
+      ),
+      <LoginProvider>[LoginProvider.wechat, LoginProvider.alipay],
+    );
+
+    // 全部关闭时只剩空列表，Welcome 只保留邮箱入口。
+    expect(
+      LoginProviders.enabled(
+        xiaomiDevice,
+        const OAuthProviderAvailability(
+          xiaomi: false,
+          alipay: false,
+          douyin: false,
+          wechat: false,
+        ),
+      ),
+      isEmpty,
+    );
+
+    // Apple 由系统能力决定，不受后台开关影响。
+    expect(
+      LoginProviders.enabled(
+        LoginProviders.pick(isApple: true, vendor: ''),
+        const OAuthProviderAvailability(
+          xiaomi: false,
+          alipay: false,
+          douyin: false,
+          wechat: false,
+        ),
+      ),
+      <LoginProvider>[LoginProvider.apple],
+    );
+  });
+
+  testWidgets('Splash 按后台开关过滤登录入口', (WidgetTester tester) async {
+    final AuthRepository auth = await _auth();
+
+    await tester.pumpWidget(_app(const Locale('zh'), SplashPage(auth: auth)));
+    await tester.pump(const Duration(milliseconds: 1500));
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.byType(WelcomePage), findsOneWidget);
+    // 假后端只开了支付宝与抖音：一排两个，微信不展示。
+    expect(find.byKey(LoginButton.keyOf(LoginProvider.alipay)), findsOneWidget);
+    expect(find.byKey(LoginButton.keyOf(LoginProvider.douyin)), findsOneWidget);
+    expect(find.byKey(LoginButton.keyOf(LoginProvider.wechat)), findsNothing);
+    expect(find.byKey(LoginButton.keyOf(LoginProvider.xiaomi)), findsNothing);
+    expect(find.byType(LoginButton), findsNWidgets(2));
+  });
+
   testWidgets('Welcome 登录入口按机型切换文案', (WidgetTester tester) async {
     final AuthRepository auth = await _auth();
 
@@ -1259,6 +1326,11 @@ void main() {
     final SemanticsHandle semantics = tester.ensureSemantics();
     expect(find.bySemanticsLabel('抖音登录'), findsOneWidget);
     semantics.dispose();
+
+    // 后台未启用任何渠道：整行隐藏，只保留邮箱入口。
+    await show(const <LoginProvider>[]);
+    expect(find.byType(LoginButton), findsNothing);
+    expect(find.text('通过邮箱或手机号继续'), findsOneWidget);
   });
 
   testWidgets('Welcome 四个登录入口等宽并排', (WidgetTester tester) async {
@@ -1636,12 +1708,9 @@ void main() {
   testWidgets('Splash 等入场动画播完再分流：未登录进 Welcome 而不是 Login', (
     WidgetTester tester,
   ) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final AuthRepository auth = await _auth();
 
-    await tester.pumpWidget(
-      _app(const Locale('en'), SplashPage(auth: AuthRepository(prefs))),
-    );
+    await tester.pumpWidget(_app(const Locale('en'), SplashPage(auth: auth)));
 
     expect(find.byType(SplashLogo), findsOneWidget);
     expect(find.byType(HomeIndicator), findsOneWidget);
