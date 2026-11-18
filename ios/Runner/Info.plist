@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Anchor 待办</string>
+	<string>HostBox</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Anchor 待办</string>
+	<string>HostBox</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -28,7 +28,7 @@
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>CFBundleURLName</key>
-			<string>com.virtheart.anchor.alipay</string>
+			<string>com.virtheart.hostbox.alipay</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>anchoralipay</string>
@@ -56,11 +56,13 @@
 	<key>NSCalendarsUsageDescription</key>
 	<string>用于把已排期的任务写入手机日历。</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>用于创建并更新 Anchor 待办中的日程。</string>
+	<string>用于创建并更新 HostBox 中的日程。</string>
 	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
 	<string>用于把任务添加为日历日程。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>用于从相册选择并设置你的头像。</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>用于语音记录：在设备本地把你说的话实时转成文字。</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

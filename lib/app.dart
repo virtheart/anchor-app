@@ -508,7 +508,7 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
                               listenable: widget.settings,
                               builder: (BuildContext context, Widget? _) =>
                                   MaterialApp(
-                                    title: 'Anchor 待办',
+                                    title: 'HostBox',
                                     debugShowCheckedModeBanner: false,
                                     theme: AppTheme.light,
                                     darkTheme: AppTheme.dark,

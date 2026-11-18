@@ -20,7 +20,7 @@ fun pushProperty(name: String): String =
     (project.findProperty(name) as String?) ?: System.getenv(name) ?: ""
 
 android {
-    namespace = "com.virtheart.anchor"
+    namespace = "com.virtheart.hostbox"
 //    compileSdk = flutter.compileSdkVersion
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
@@ -33,7 +33,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.virtheart.anchor"
+        applicationId = "com.virtheart.hostbox"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

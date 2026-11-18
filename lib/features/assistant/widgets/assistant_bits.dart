@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/features/capture/voice_capture_sheet.dart';
 import 'package:anchor_app/widgets/anchor_controls.dart';
 
 /// H 分区共用的小部件：品牌方块、顶栏、输入条、方形勾选框。
@@ -97,8 +98,8 @@ class AssistantTopBar extends StatelessWidget {
 
 /// 底部输入胶囊（H01 的 Ask / H07 的 Reply 共用）。
 ///
-/// 发出去之后自己清空；麦克风是语音入口的占位，真机没有语音依赖时给出
-/// 明确提示，而不是一颗点了没反应的按钮。
+/// 发出去之后自己清空；麦克风复用 C02 的语音抽屉，识别结果回填到输入框，
+/// 用户确认后再自己按发送。
 class AssistantComposer extends StatefulWidget {
   const AssistantComposer({
     super.key,
@@ -121,10 +122,12 @@ class _AssistantComposerState extends State<AssistantComposer> {
   late final TextEditingController _controller = TextEditingController(
     text: widget.initialText,
   );
+  final FocusNode _focus = FocusNode();
 
   @override
   void dispose() {
     _controller.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -135,14 +138,17 @@ class _AssistantComposerState extends State<AssistantComposer> {
     widget.onSend(text);
   }
 
-  void _voice() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(widget.strings.assistantVoiceSoon),
-        duration: const Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-      ),
+  Future<void> _voice() async {
+    final String? spoken = await VoiceCaptureSheet.show(
+      context,
+      strings: widget.strings,
     );
+    if (!mounted) return;
+    if (spoken != null && spoken.isNotEmpty) {
+      _controller.text = spoken;
+      _controller.selection = TextSelection.collapsed(offset: spoken.length);
+    }
+    _focus.requestFocus();
   }
 
   @override
@@ -169,6 +175,7 @@ class _AssistantComposerState extends State<AssistantComposer> {
           Expanded(
             child: TextField(
               controller: _controller,
+              focusNode: _focus,
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => _send(),
               style: AppTextStyles.bodyLargeRegular.copyWith(

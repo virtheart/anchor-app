@@ -290,7 +290,8 @@ class _TodayPageState extends State<TodayPage> {
     );
   }
 
-  /// B01 的 Ask → H01 Ask Docket。接受计划时按 H03 的块改原任务时间；
+  /// B01 的 Ask → H01 Ask Anchor。接受计划时按 H03 的块改原任务时间；
+  /// 服务端已保证定好时间的任务不会在计划里被挪动。
   /// 其余效果（拆子任务 / 写 Inbox / 移动任务）由对应页面自己落数据，
   /// 这里只负责用一条 SnackBar 告诉用户发生了什么。
   Future<void> _openAssistant(AppStrings s) async {

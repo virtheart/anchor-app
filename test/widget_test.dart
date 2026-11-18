@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -48,6 +49,8 @@ import 'package:anchor_app/features/capture/task_detail_data.dart';
 import 'package:anchor_app/features/capture/task_detail_page.dart';
 import 'package:anchor_app/features/capture/task_subtasks_page.dart';
 import 'package:anchor_app/features/capture/time_reminder_sheet.dart';
+import 'package:anchor_app/features/capture/voice/sherpa_voice_session.dart';
+import 'package:anchor_app/features/capture/voice/voice_session.dart';
 import 'package:anchor_app/features/capture/voice_capture_sheet.dart';
 import 'package:anchor_app/features/capture/widgets/capture_card.dart';
 import 'package:anchor_app/features/capture/widgets/capture_input.dart';
@@ -867,7 +870,7 @@ class _FakeMembershipApi implements MembershipApi {
   _FakeMembershipApi({DateTime? expiresAt})
     : data = MembershipData(
         plan: expiresAt == null ? 'free' : 'pro',
-        planName: expiresAt == null ? 'Anchor Free' : 'Anchor Pro',
+        planName: expiresAt == null ? 'HostBox Free' : 'HostBox Pro',
         active: expiresAt != null,
         expiresAt: expiresAt,
         assistantDailyLimit: expiresAt == null ? 60 : 200,
@@ -894,7 +897,7 @@ class _FakeMembershipApi implements MembershipApi {
     );
     data = MembershipData(
       plan: 'pro',
-      planName: 'Anchor Pro',
+      planName: 'HostBox Pro',
       active: true,
       expiresAt: expiry,
       assistantDailyLimit: 200,
@@ -926,6 +929,11 @@ Future<MembershipStore> _membershipStore({DateTime? expiresAt}) async {
 }
 
 void main() {
+  // 记录卡 / Ask 打开后会在后台预热模型，测试里关掉，别真去读 160MB 资源。
+  setUp(() {
+    SherpaAsrModel.warmupEnabled = false;
+  });
+
   // 回归：写盘曾经是 fire-and-forget，连点开关时多个写闭包
   // 会交错 await，后执行的旧快照覆盖新值。
   test('快速连续改设置时，最后落盘的是最后一次改动', () async {
@@ -954,7 +962,7 @@ void main() {
   test('会员剩余天数按自然日向上取整，整 7 天不能显示成 8 天', () {
     MembershipData withExpiry(Duration left) => MembershipData(
       plan: 'pro',
-      planName: 'Anchor Pro',
+      planName: 'HostBox Pro',
       active: true,
       expiresAt: DateTime.now().add(left),
       assistantDailyLimit: 200,
@@ -1025,14 +1033,14 @@ void main() {
   });
 
   // 断言里的字面量是「禁止出现的旧品牌名」，属于检测目标，不是产品命名。
-  test('产品名称统一为 Anchor 待办，中英文案都不出现设计稿原始品牌名', () {
+  test('产品名称统一为 HostBox，中英文案都不出现设计稿原始品牌名', () {
     for (final Locale locale in <Locale>[
       const Locale('en'),
       const Locale('zh'),
     ]) {
       final AppStrings s = AppStrings(locale);
-      expect(s.subtitles.first, contains('Anchor 待办'));
-      expect(s.brandLabel, contains('Anchor 待办'));
+      expect(s.subtitles.first, contains('HostBox'));
+      expect(s.brandLabel, contains('HostBox'));
       for (final String text in <String>[
         ...s.headlines,
         ...s.subtitles,
@@ -1146,7 +1154,7 @@ void main() {
     );
 
     expect(find.text('随手记下一切。'), findsOneWidget);
-    expect(find.text('打字或说出来，Anchor 待办会自动识别日期、时间和项目。'), findsOneWidget);
+    expect(find.text('打字或说出来，HostBox 会自动识别日期、时间和项目。'), findsOneWidget);
     expect(find.text('微信'), findsOneWidget);
     expect(find.text('支付宝'), findsOneWidget);
     expect(find.text('抖音'), findsOneWidget);
@@ -1305,7 +1313,7 @@ void main() {
     await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.alipay)));
     await tester.pumpAndSettle();
 
-    expect(find.text('该支付宝账号还未关联 Anchor'), findsOneWidget);
+    expect(find.text('该支付宝账号还未关联 HostBox'), findsOneWidget);
     expect(find.text('绑定现有账号'), findsOneWidget);
     expect(find.text('注册新账号'), findsOneWidget);
     expect(find.byType(WelcomePage), findsOneWidget);
@@ -1384,7 +1392,7 @@ void main() {
     await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.douyin)));
     await tester.pumpAndSettle();
 
-    expect(find.text('该抖音账号还未关联 Anchor'), findsOneWidget);
+    expect(find.text('该抖音账号还未关联 HostBox'), findsOneWidget);
     expect(find.text('绑定现有账号'), findsOneWidget);
     expect(find.text('注册新账号'), findsOneWidget);
     expect(find.byType(WelcomePage), findsOneWidget);
@@ -1570,7 +1578,7 @@ void main() {
     final Rect headline = tester.getRect(find.text('Capture anything.'));
     final Rect subtitle = tester.getRect(
       find.text(
-        'Type or say it. Anchor 待办 picks out the date, time and project for you.',
+        'Type or say it. HostBox picks out the date, time and project for you.',
       ),
     );
 
@@ -1868,7 +1876,12 @@ void main() {
     expect(find.text('Call Maya about the venue'), findsOneWidget);
   });
 
-  testWidgets('C02 语音抽屉：计时与转写逐段出现，确认后回填输入框', (WidgetTester tester) async {
+  testWidgets('C02 语音抽屉：实时转写，确认后回填输入框', (WidgetTester tester) async {
+    VoiceCaptureSheet.debugSessionFactory = () => _FakeVoiceSession(
+      'Pick up dry cleaning Friday after work and remind me at 5',
+    );
+    addTearDown(() => VoiceCaptureSheet.debugSessionFactory = null);
+
     await _pumpDesign(tester, const HomePage());
 
     await tester.tap(find.byKey(AnchorTabBar.captureKey));
@@ -1881,9 +1894,6 @@ void main() {
     expect(find.byKey(VoiceCaptureSheet.sheetKey), findsOneWidget);
     expect(find.text('Listening'), findsOneWidget);
     expect(find.byKey(const Key('voice_timer')), findsOneWidget);
-
-    // 4 段示例每隔 900ms 出现一段。
-    await tester.pump(const Duration(seconds: 4));
     expect(find.byType(VoiceWaveform), findsOneWidget);
 
     await tester.tap(find.byKey(VoiceCaptureSheet.confirmKey));
@@ -1898,6 +1908,36 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('1 detail found'), findsOneWidget);
+  });
+
+  testWidgets('C02 语音抽屉：切后台自动暂停释放模型，回来可继续', (WidgetTester tester) async {
+    VoiceCaptureSheet.debugSessionFactory = () =>
+        _FakeVoiceSession('call the dentist');
+    addTearDown(() => VoiceCaptureSheet.debugSessionFactory = null);
+
+    await _pumpDesign(tester, const HomePage());
+    await tester.tap(find.byKey(AnchorTabBar.captureKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('capture_voice')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Listening'), findsOneWidget);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    expect(find.text('Paused'), findsOneWidget);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.tap(find.byKey(VoiceCaptureSheet.stopKey));
+    await tester.pump();
+    expect(find.text('Listening'), findsOneWidget);
+
+    await tester.tap(find.byKey(VoiceCaptureSheet.cancelKey));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('AnchorTabBar 与页面解耦：只传两个 Tab 也能独立复用', (
@@ -3574,7 +3614,7 @@ void main() {
     expect(find.byType(TodayPage), findsOneWidget);
   });
 
-  testWidgets('L01 Profile：统计卡、Anchor Pro 横幅与两组入口齐全，无 Docket', (tester) async {
+  testWidgets('L01 Profile：统计卡、HostBox Pro 横幅与两组入口齐全，无 Docket', (tester) async {
     await _pumpDesign(
       tester,
       const ProfilePage(),
@@ -3591,7 +3631,7 @@ void main() {
       'Day streak',
       '86h',
       'Focus',
-      'Anchor Pro',
+      'HostBox Pro',
       'Higher AI limits and member perks',
       'Redeem',
       'Planning',
@@ -3740,7 +3780,7 @@ void main() {
     await _pumpDesign(tester, FeedbackPage(api: api));
 
     expect(find.text('Resolved'), findsOneWidget);
-    expect(find.text('Reply from Anchor'), findsOneWidget);
+    expect(find.text('Reply from HostBox'), findsOneWidget);
     expect(find.text('已修复，更新到最新版本即可'), findsOneWidget);
   });
 
@@ -4425,7 +4465,7 @@ void main() {
     for (final String text in const <String>[
       'Plan less.',
       'Do more.',
-      'Anchor Pro plans your day for you, every day.',
+      'HostBox Pro plans your day for you, every day.',
       'Higher AI limits',
       'Membership sync',
       'Online payments soon',
@@ -4474,7 +4514,7 @@ void main() {
     await tester.tap(find.byKey(ProPaywallPage.primaryKey));
     await tester.pumpAndSettle();
     expect(find.byType(ManagePlanPage), findsOneWidget);
-    expect(find.text('Anchor Free'), findsWidgets);
+    expect(find.text('HostBox Free'), findsWidgets);
     expect(find.text('Redeem membership'), findsOneWidget);
     expect(find.text('No redemptions yet'), findsOneWidget);
 
@@ -4486,7 +4526,7 @@ void main() {
     await tester.tap(find.byKey(ManagePlanPage.redeemButtonKey));
     await tester.pumpAndSettle();
     expect(find.text('兑换码不存在'), findsOneWidget);
-    expect(find.text('Anchor Free'), findsWidgets);
+    expect(find.text('HostBox Free'), findsWidgets);
 
     // 正确的码 → 会员状态与兑换记录即刻刷新。
     await tester.enterText(
@@ -4496,7 +4536,7 @@ void main() {
     await tester.tap(find.byKey(ManagePlanPage.redeemButtonKey));
     await tester.pumpAndSettle();
     expect(find.text('兑换成功，Pro 会员已到账'), findsOneWidget);
-    expect(find.text('Anchor Pro'), findsOneWidget);
+    expect(find.text('HostBox Pro'), findsOneWidget);
     expect(find.text('Pro is active'), findsOneWidget);
     expect(find.text('30 days of Pro'), findsOneWidget);
     expect(find.text('ANCHOR2026'), findsOneWidget);
@@ -4559,7 +4599,7 @@ void main() {
     }
   });
 
-  testWidgets('中文环境 L 分区文案切换，Anchor Pro 与 Ask 保留英文', (tester) async {
+  testWidgets('中文环境 L 分区文案切换，HostBox Pro 与 Ask 保留英文', (tester) async {
     await _pumpDesign(
       tester,
       const ProfilePage(),
@@ -4567,7 +4607,7 @@ void main() {
       settings: AppSettings(),
       auth: await _signedInAuth(),
     );
-    expect(find.text('Anchor Pro'), findsOneWidget);
+    expect(find.text('HostBox Pro'), findsOneWidget);
     expect(find.text('兑换 Pro'), findsOneWidget);
     expect(find.text('共享项目'), findsOneWidget);
     expect(find.text('个人资料'), findsNothing); // 头像语义标签不是可见文字
@@ -5049,7 +5089,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Suggested by Docket'), findsOneWidget);
+      expect(find.text('Suggested by HostBox'), findsOneWidget);
       expect(find.text('Add launch timeline table'), findsOneWidget);
       expect(find.text('launch-brief.docx'), findsOneWidget);
       expect(find.text('brand-guidelines.pdf'), findsOneWidget);
@@ -5250,6 +5290,31 @@ void main() {
         'What should I focus on?',
       );
       expect(find.text('What should I focus on?'), findsOneWidget);
+    });
+
+    testWidgets('H01 麦克风复用语音抽屉，确认后回填输入框', (WidgetTester tester) async {
+      VoiceCaptureSheet.debugSessionFactory = () =>
+          _FakeVoiceSession('plan my week');
+      addTearDown(() => VoiceCaptureSheet.debugSessionFactory = null);
+
+      await _pumpDesign(tester, const HomePage());
+      await openAssistant(tester);
+
+      await tester.tap(find.byIcon(Icons.mic_none_rounded));
+      // 声波是循环动画，不能 pumpAndSettle（永远不静止）。
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byKey(VoiceCaptureSheet.sheetKey), findsOneWidget);
+
+      await tester.tap(find.byKey(VoiceCaptureSheet.confirmKey));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+
+      final TextField field = tester.widget<TextField>(
+        find.byType(TextField).last,
+      );
+      expect(field.controller?.text, 'plan my week');
     });
 
     testWidgets('H02 调接口生成计划，接受后写回 Today', (WidgetTester tester) async {
@@ -6010,4 +6075,47 @@ class _FakeInsightsApi implements InsightsApi {
     projectColor: projectColor,
     completedAt: at,
   );
+}
+
+class _FakeVoiceSession extends VoiceSession {
+  _FakeVoiceSession(this._text);
+
+  final String _text;
+  final ValueNotifier<double> _level = ValueNotifier<double>(0.55);
+  VoicePhase _phase = VoicePhase.listening;
+
+  @override
+  VoicePhase get phase => _phase;
+
+  @override
+  String get text => _text;
+
+  @override
+  Duration get elapsed => const Duration(seconds: 4);
+
+  @override
+  ValueListenable<double> get level => _level;
+
+  @override
+  VoiceError? get error => null;
+
+  @override
+  Future<void> start() async {}
+
+  @override
+  Future<void> togglePause() async {
+    _phase = _phase == VoicePhase.listening
+        ? VoicePhase.paused
+        : VoicePhase.listening;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> suspend() async {
+    _phase = VoicePhase.paused;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> close() async {}
 }

@@ -6,6 +6,7 @@ import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/features/capture/capture_parser.dart';
 import 'package:anchor_app/features/capture/schedule_sheet.dart';
 import 'package:anchor_app/features/capture/task_detail_data.dart';
+import 'package:anchor_app/features/capture/voice/asr_warmup.dart';
 import 'package:anchor_app/features/capture/voice_capture_sheet.dart';
 import 'package:anchor_app/features/capture/widgets/capture_card.dart';
 import 'package:anchor_app/features/capture/widgets/capture_input.dart';
@@ -81,7 +82,8 @@ class CapturePage extends StatefulWidget {
   State<CapturePage> createState() => _CapturePageState();
 }
 
-class _CapturePageState extends State<CapturePage> {
+class _CapturePageState extends State<CapturePage>
+    with WidgetsBindingObserver, AsrWarmup<CapturePage> {
   final CaptureTextController _controller = CaptureTextController();
   final FocusNode _focus = FocusNode();
 

@@ -11,10 +11,11 @@ import 'package:anchor_app/features/assistant/assistant_data.dart';
 import 'package:anchor_app/features/assistant/assistant_plan_flow_page.dart';
 import 'package:anchor_app/features/assistant/assistant_rebalance_page.dart';
 import 'package:anchor_app/features/assistant/widgets/assistant_bits.dart';
+import 'package:anchor_app/features/capture/voice/asr_warmup.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/widgets/anchor_controls.dart';
 
-/// H01：Ask Docket 首页（node 2015:3339）。
+/// H01：Ask Anchor 首页（node 2015:3339）。
 ///
 /// 四张动作卡分别进入 H02/H03（规划）、H04（拆解）、H05（Brain dump）、
 /// H06（Rebalance）；最近对话与底部输入条进入 H07。任何子流程产生的
@@ -72,7 +73,8 @@ class AssistantHomePage extends StatefulWidget {
   State<AssistantHomePage> createState() => _AssistantHomePageState();
 }
 
-class _AssistantHomePageState extends State<AssistantHomePage> {
+class _AssistantHomePageState extends State<AssistantHomePage>
+    with WidgetsBindingObserver, AsrWarmup<AssistantHomePage> {
   bool _showAllRecents = false;
 
   Future<AssistantOutcome?> _run(AssistantActionType type) {

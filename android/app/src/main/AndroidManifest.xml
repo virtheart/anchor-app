@@ -3,6 +3,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Android 13 (API 33) 起通知属于运行时权限，A11 会用 permission_handler 主动申请。 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- C02 语音记录：端侧流式识别需要实时采集麦克风。 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- 本地任务提醒：重启后恢复排期；精确闹钟拿不到时插件会退回不精确模式。 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />

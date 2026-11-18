@@ -19,7 +19,7 @@ class CommentAuthorData {
   factory CommentAuthorData.fromJson(Map<String, dynamic> json) =>
       CommentAuthorData(
         id: json['id'] as String,
-        displayName: json['display_name'] as String? ?? 'Anchor 用户',
+        displayName: json['display_name'] as String? ?? 'HostBox 用户',
         avatarUrl: json['avatar_url'] as String?,
       );
 }

@@ -74,7 +74,7 @@ class MembershipData {
 
   factory MembershipData.fromJson(Map<String, dynamic> json) => MembershipData(
     plan: json['plan'] as String? ?? 'free',
-    planName: json['plan_name'] as String? ?? 'Anchor Free',
+    planName: json['plan_name'] as String? ?? 'HostBox Free',
     active: json['active'] as bool? ?? false,
     expiresAt: DateTime.tryParse(json['expires_at'] as String? ?? '')
         ?.toLocal(),

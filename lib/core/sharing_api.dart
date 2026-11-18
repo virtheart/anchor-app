@@ -31,7 +31,7 @@ class SharingMemberData {
   factory SharingMemberData.fromJson(Map<String, dynamic> json) =>
       SharingMemberData(
         userId: json['user_id'] as String,
-        displayName: json['display_name'] as String? ?? 'Anchor 用户',
+        displayName: json['display_name'] as String? ?? 'HostBox 用户',
         avatarUrl: json['avatar_url'] as String?,
         role: parseMemberRole(json['role'] as String?),
         isMe: json['is_me'] as bool? ?? false,
@@ -113,7 +113,7 @@ class MyInvitationData {
         projectId: json['project_id'] as String,
         projectName: json['project_name'] as String? ?? '',
         projectColor: json['project_color'] as String? ?? 'blue',
-        inviterName: json['inviter_name'] as String? ?? 'Anchor 用户',
+        inviterName: json['inviter_name'] as String? ?? 'HostBox 用户',
         role: parseMemberRole(json['role'] as String?),
         message: json['message'] as String? ?? '',
         createdAt: DateTime.tryParse(json['created_at'] as String? ?? ''),

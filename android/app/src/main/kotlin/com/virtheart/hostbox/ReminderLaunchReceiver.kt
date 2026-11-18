@@ -1,4 +1,4 @@
-package com.virtheart.anchor
+package com.virtheart.hostbox
 
 import android.content.BroadcastReceiver
 import android.content.Context

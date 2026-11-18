@@ -47,7 +47,7 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
   bool get hasPassword => _hasPassword;
   AppUser? get user => _user;
   AppProfile? get profile => _profile;
-  String get displayName => _user?.displayName ?? 'Anchor';
+  String get displayName => _user?.displayName ?? 'HostBox';
   String? get email => _user?.email;
   String? get phone => _user?.phone;
 

@@ -10,7 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:anchor_app/core/task_api.dart';
 
 /// Anchor 写入手机日历的专用日历名；也是识别已有日历的键，别随意改。
-const String calendarSyncCalendarName = 'Anchor 待办';
+const String calendarSyncCalendarName = 'HostBox';
 
 class CalendarSyncRef {
   const CalendarSyncRef({

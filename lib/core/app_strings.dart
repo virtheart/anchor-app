@@ -51,14 +51,14 @@ class AppStrings {
   /// 下半部分副标题，与 [headlines] 一一对应（前 3 组来自设计稿）。
   List<String> get subtitles => _zh
       ? const <String>[
-          '打字或说出来，Anchor 待办会自动识别日期、时间和项目。',
+          '打字或说出来，HostBox 会自动识别日期、时间和项目。',
           '把最重要的三件事和会议，排进你真正拥有的时间里。',
           '深度工作、每日习惯，还有让你坚持下去的连续记录。',
           '看看完成了什么、遗漏了什么，以及值得再试一次的事。',
           '带着清醒的头脑收尾，明天要做的第一步也已就绪。',
         ]
       : const <String>[
-          'Type or say it. Anchor 待办 picks out the date, time and project for you.',
+          'Type or say it. HostBox picks out the date, time and project for you.',
           'Your top 3 and your meetings, laid out around the time you really have',
           'Deep work sessions, daily habits and a streak that keeps you going.',
           'See what got done, what slipped, and what deserves another shot.',
@@ -114,8 +114,8 @@ class AppStrings {
   // ── 第三方账号未关联：底部选择 + 绑定现有账号 ─────────────────────────────
 
   String oauthAccountRequiredTitle(LoginProvider provider) => _zh
-      ? '该${providerName(provider)}账号还未关联 Anchor'
-      : 'This ${providerName(provider)} account is new to Anchor';
+      ? '该${providerName(provider)}账号还未关联 HostBox'
+      : 'This ${providerName(provider)} account is new to HostBox';
 
   String get oauthAccountRequiredBody => _zh
       ? '绑定已有账号，或直接注册一个新账号。'
@@ -132,7 +132,7 @@ class AppStrings {
       ? '验证后即可绑定该${providerName(provider)}账号。'
       : 'Verify to link this ${providerName(provider)} account.';
 
-  String get brandLabel => _zh ? 'Anchor 待办 品牌标志' : 'Anchor 待办 logo';
+  String get brandLabel => _zh ? 'HostBox 品牌标志' : 'HostBox logo';
 
   String get loginPlaceholder => _zh ? '登录页占位' : 'Login page placeholder';
 
@@ -436,8 +436,8 @@ class AppStrings {
   String get calendarTitle => navTitles[2];
 
   String get calendarDescription => _zh
-      ? 'Anchor 待办 会围绕你的会议安排计划。只读，不会修改日程。'
-      : 'Anchor 待办 plans around your meetings. Read-only, it never edits events.';
+      ? 'HostBox 会围绕你的会议安排计划。只读，不会修改日程。'
+      : 'HostBox plans around your meetings. Read-only, it never edits events.';
 
   List<String> get calendarNames => _zh
       ? const <String>['手机日历', '邮箱日历', '订阅日历']
@@ -594,8 +594,8 @@ class AppStrings {
 
   String get emptyTitle => _zh ? '从一张白纸开始' : 'A clear page to start';
   String get emptyDescription => _zh
-      ? '把想到的事都记下来。Anchor 待办会挑出最重要的三件，排进你的日历空档。'
-      : 'Add what is on your mind. Anchor picks the top 3 and fits them around your calendar.';
+      ? '把想到的事都记下来。HostBox 会挑出最重要的三件，排进你的日历空档。'
+      : 'Add what is on your mind. HostBox picks the top 3 and fits them around your calendar.';
   List<String> get emptySuggestions => _zh
       ? const <String>['规划这一周', '买日用品', '给妈妈打电话']
       : const <String>['Plan the week', 'Buy groceries', 'Call mom'];
@@ -865,7 +865,7 @@ class AppStrings {
   String get profileTasksDone => _zh ? '完成任务' : 'Tasks done';
   String get profileDayStreak => _zh ? '连续天数' : 'Day streak';
   String get profileFocus => _zh ? '专注' : 'Focus';
-  String get proPlanName => 'Anchor Pro';
+  String get proPlanName => 'HostBox Pro';
   String get proBenefits =>
       _zh ? '更高的 AI 助手额度与会员权益' : 'Higher AI limits and member perks';
   String get proTryFree => _zh ? '兑换 Pro' : 'Redeem';
@@ -902,18 +902,18 @@ class AppStrings {
   // ── 设备日历同步 ───────────────────────────────────────────────────────────
   String get calendarSyncTitle => _zh ? '日历同步' : 'Calendar sync';
   String get calendarSyncIntro => _zh
-      ? '开启后，Anchor 会把已排期的未完成任务写进手机日历里的「Anchor 待办」日历。完成、改期或删除任务时，对应日程会跟着更新。'
-      : 'When on, Anchor writes scheduled open tasks into an “Anchor 待办” calendar on this device. Completing, rescheduling or deleting a task updates its event.';
+      ? '开启后，HostBox 会把已排期的未完成任务写进手机日历里的「HostBox」日历。完成、改期或删除任务时，对应日程会跟着更新。'
+      : 'When on, HostBox writes scheduled open tasks into an “HostBox” calendar on this device. Completing, rescheduling or deleting a task updates its event.';
   String get calendarSyncEnable => _zh ? '开启同步' : 'Turn on sync';
   String get calendarSyncDisable => _zh ? '关闭同步' : 'Turn off sync';
   String get calendarSyncDisableNote => _zh
-      ? '关闭后会移除已写入手机日历的 Anchor 日程。'
-      : 'Turning this off removes the Anchor events written to your calendar.';
+      ? '关闭后会移除已写入手机日历的 HostBox 日程。'
+      : 'Turning this off removes the HostBox events written to your calendar.';
   String get calendarSyncNow => _zh ? '立即同步' : 'Sync now';
   String get calendarSyncNever => _zh ? '尚未同步' : 'Not synced yet';
   String get calendarSyncLast => _zh ? '上次同步' : 'Last synced';
   String get calendarSyncPermissionDenied => _zh
-      ? '未获得日历权限。请在系统设置里允许 Anchor 访问日历后再试。'
+      ? '未获得日历权限。请在系统设置里允许 HostBox 访问日历后再试。'
       : 'Calendar access wasn’t granted. Allow it in system settings and try again.';
   String get calendarSyncOpenSettings => _zh ? '前往系统设置' : 'Open settings';
   String get calendarSyncFailed =>
@@ -1011,8 +1011,8 @@ class AppStrings {
   String get personalEmail => _zh ? '邮箱' : 'Email';
   String get personalSignUp => _zh ? '注册时间' : 'Signed up';
   String get personalInfoNote => _zh
-      ? '这些资料来自你的 Anchor 账号。'
-      : 'These details come from your Anchor account.';
+      ? '这些资料来自你的 HostBox 账号。'
+      : 'These details come from your HostBox account.';
   String get avatarChangeTitle => _zh ? '更换头像' : 'Change photo';
   String get avatarFromGallery => _zh ? '从相册选择' : 'Choose from library';
   String get avatarFromCamera => _zh ? '拍照' : 'Take a photo';
@@ -1052,16 +1052,16 @@ class AppStrings {
   String get deleteAccountPrimary => _zh ? '注销账号' : 'Delete';
 
   // ── 关于与支持 ─────────────────────────────────────────────────────────────
-  String get appName => _zh ? 'Anchor 待办' : 'Anchor';
+  String get appName => _zh ? 'HostBox' : 'HostBox';
   String get settingsAbout => _zh ? '关于与支持' : 'ABOUT & SUPPORT';
   String get privacySettings => _zh ? '隐私设置' : 'Privacy settings';
   String get feedbackLabel => _zh ? '意见反馈' : 'Send feedback';
-  String get aboutAnchor => _zh ? '关于 Anchor 待办' : 'About Anchor';
+  String get aboutAnchor => _zh ? '关于 HostBox' : 'About HostBox';
   String get aboutAnchorSub => _zh ? '版本 1.0.0' : 'Version 1.0.0';
   String get aboutTagline => _zh ? '更少计划，更多完成。' : 'Plan less. Finish more.';
   String get aboutVersionLabel => _zh ? '版本' : 'Version';
   String get aboutCopyright =>
-      _zh ? '© 2026 Anchor Labs' : '© 2026 Anchor Labs';
+      _zh ? '© 2026 HostBox' : '© 2026 HostBox';
   String get privacyPolicyLabel => _zh ? '隐私政策' : 'Privacy policy';
   String get termsLabel => _zh ? '用户协议' : 'Terms of service';
 
@@ -1092,7 +1092,7 @@ class AppStrings {
   String get feedbackCategoryIdea => _zh ? '建议' : 'Idea';
   String get feedbackCategoryOther => _zh ? '其他' : 'Other';
   String get feedbackRecent => _zh ? '最近反馈' : 'Recent feedback';
-  String get feedbackReply => _zh ? '官方回复' : 'Reply from Anchor';
+  String get feedbackReply => _zh ? '官方回复' : 'Reply from HostBox';
   String get feedbackStatusOpen => _zh ? '待处理' : 'Open';
   String get feedbackStatusInProgress => _zh ? '处理中' : 'In progress';
   String get feedbackStatusResolved => _zh ? '已解决' : 'Resolved';
@@ -1151,7 +1151,7 @@ class AppStrings {
   String get appearanceDark => _zh ? '深色' : 'Dark';
   String get appearanceAuto => _zh ? '自动' : 'Auto';
   String get appearanceAppIcon => _zh ? '应用图标' : 'App icon';
-  String get appearanceAnchorIcon => 'Anchor';
+  String get appearanceAnchorIcon => 'HostBox';
   String get appearanceShowCompleted =>
       _zh ? '显示已完成任务' : 'Show completed tasks';
 
@@ -1179,7 +1179,7 @@ class AppStrings {
   String get notifLocalReminderBody => _zh ? '该做这件事了' : 'Time for this task';
   String get notifLocalHabitBody => _zh ? '该打卡了' : 'Time to check in';
   String get notifPermissionDenied => _zh
-      ? '通知权限未开启，请到系统设置里允许 Anchor 待办发送通知'
+      ? '通知权限未开启，请到系统设置里允许 HostBox 发送通知'
       : 'Notifications are off. Allow them in system settings to get reminders.';
   String get notifSound => _zh ? '提醒音' : 'Reminder sound';
   String get notifSoundSub => _zh ? '到点时播放的声音' : 'Plays when a reminder fires';
@@ -1212,7 +1212,7 @@ class AppStrings {
       _zh ? '自启动与电池优化' : 'Autostart and battery optimization';
   String get permissionNotifRow => _zh ? '通知权限' : 'Notification permission';
   String get permissionNotifSub =>
-      _zh ? '允许 Anchor 待办发送提醒' : 'Allow Anchor to send reminders';
+      _zh ? '允许 HostBox 发送提醒' : 'Allow HostBox to send reminders';
   String get permissionGuideEntryTitle =>
       _zh ? '后台提醒权限未设置' : 'Reminder permissions need attention';
   String get permissionGuideEntrySub =>
@@ -1271,7 +1271,7 @@ class AppStrings {
   String get backgroundRestrictedSub => _zh
       ? '系统限制了后台运行，到点可能收不到提醒'
       : 'Background activity is restricted, so reminders may not arrive on time';
-  String get reminderAlarmLabel => _zh ? 'Anchor 待办 · 提醒' : 'ANCHOR · REMINDER';
+  String get reminderAlarmLabel => _zh ? 'HostBox · 提醒' : 'HOSTBOX · REMINDER';
   String get reminderAlarmDue => _zh ? '现在到点了' : 'It’s time';
   String get reminderAlarmDone => _zh ? '完成' : 'Done';
   String get reminderAlarmSnooze => _zh ? '10 分钟后提醒' : 'Remind me in 10 min';
@@ -1289,8 +1289,8 @@ class AppStrings {
   String get paywallPlanLess => _zh ? '少规划。' : 'Plan less.';
   String get paywallDoMore => _zh ? '多完成。' : 'Do more.';
   String get paywallTagline => _zh
-      ? 'Anchor Pro 每天为你安排好一天。'
-      : 'Anchor Pro plans your day for you, every day.';
+      ? 'HostBox Pro 每天为你安排好一天。'
+      : 'HostBox Pro plans your day for you, every day.';
   List<List<String>> get paywallFeatures => _zh
       ? const <List<String>>[
           <String>['更高的 AI 额度', '规划、拆解与回顾更从容'],
@@ -1317,7 +1317,7 @@ class AppStrings {
 
   // ── L08 Membership & redemption ────────────────────────────────────────────
   String get planYourPlan => _zh ? '你的方案' : 'Your plan';
-  String get membershipFreeName => _zh ? 'Anchor Free' : 'Anchor Free';
+  String get membershipFreeName => _zh ? 'HostBox Free' : 'HostBox Free';
   String get membershipCurrentPlan => _zh ? '当前方案' : 'CURRENT PLAN';
   String get membershipProActive => _zh ? 'Pro 会员生效中' : 'Pro is active';
   String membershipExpiresOn(String date) =>
@@ -2459,26 +2459,18 @@ class AppStrings {
   String get captureVoiceHint => _zh
       ? '自然说话就好，日期、时间和项目会自动识别。'
       : 'Speak naturally. Dates, times and projects are picked up for you.';
+  String get captureVoicePreparing => _zh ? '正在准备…' : 'Preparing…';
+  String get captureVoiceErrorLabel => _zh ? '未启动' : 'Not started';
+  String get captureVoicePermission => _zh
+      ? '需要麦克风权限才能语音记录，请在系统设置里允许。'
+      : 'Microphone access is required. Enable it in Settings.';
+  String get captureVoiceFailed => _zh
+      ? '语音识别启动失败，点中间按钮重试。'
+      : 'Speech failed. Tap the middle button to retry.';
 
   /// `0:07`。
   String captureElapsed(Duration elapsed) =>
       '${elapsed.inMinutes}:${_two(elapsed.inSeconds % 60)}';
-
-  /// C02 的示例转写。没有接入真语音识别，用 (文字, 是否为识别片段) 的片段表
-  /// 逐段「说出来」，识别片段在抽屉里画成灰底胶囊。
-  List<(String, bool)> get captureVoiceSample => _zh
-      ? const <(String, bool)>[
-          ('取干洗的衣服 ', false),
-          ('周五下班后', true),
-          (' 然后 ', false),
-          ('5 点提醒我', true),
-        ]
-      : const <(String, bool)>[
-          ('Pick up dry cleaning ', false),
-          ('Friday after work', true),
-          (' and ', false),
-          ('remind me at 5', true),
-        ];
 
   /// 已加入收件箱的轻提示。
   String get captureAdded => _zh ? '已加入收件箱' : 'Added to Inbox';
@@ -2691,19 +2683,19 @@ class AppStrings {
     return rest == 0 ? '$hours h' : '${hours}h ${rest}m';
   }
 
-  /// H · AI Assistant：H01 Ask Docket 首页、H02/H03 规划、H04 拆解、
+  /// H · AI Assistant：H01 Ask Anchor 首页、H02/H03 规划、H04 拆解、
   /// H05 Brain dump、H06 Rebalance、H07 对话。
   ///
   /// 固定文案统一走 [assistantText]（与 C07 的 [taskDetailText] 同一做法），
   /// 带数量的行内文案单独给方法 —— 中英文的复数规则不一样，不能拼字符串。
-  String get assistantTitle => _zh ? '询问 Docket' : 'Ask Docket';
+  String get assistantTitle => _zh ? '询问 HostBox' : 'Ask HostBox';
   String get assistantHomeTitle => _zh ? '想理清什么？' : 'What should we sort out?';
   String get assistantHomeSubtitle => _zh
       ? '我能看到你的任务、日历和习惯。你确认之前不会改动任何东西。'
       : 'I can see your tasks, calendar and habits. '
             'Nothing changes until you accept.';
-  String get assistantAskHint => _zh ? '问 Docket 任何事' : 'Ask Docket anything';
-  String get assistantReplyHint => _zh ? '回复 Docket' : 'Reply to Docket';
+  String get assistantAskHint => _zh ? '问 HostBox 任何事' : 'Ask HostBox anything';
+  String get assistantReplyHint => _zh ? '回复 HostBox' : 'Reply to HostBox';
   String get assistantMicLabel => _zh ? '语音输入' : 'Voice input';
   String get assistantSend => _zh ? '发送' : 'Send';
   String get assistantVoiceSoon =>
@@ -2924,7 +2916,7 @@ class AppStrings {
   }
 
   String get captureSubtasks => _zh ? '子任务' : 'Subtasks';
-  String get captureSuggestedBy => _zh ? 'Anchor 待办建议' : 'Suggested by Docket';
+  String get captureSuggestedBy => _zh ? 'HostBox建议' : 'Suggested by HostBox';
   String get captureAddSubtask => _zh ? '添加子任务' : 'Add subtask';
   String get captureAdd => _zh ? '添加' : 'Add';
   String get captureSubtasksAndFiles => _zh ? '子任务与文件' : 'Subtasks & files';

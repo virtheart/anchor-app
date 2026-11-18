@@ -84,7 +84,7 @@ class AppUser {
     phone: json['phone'] as String?,
     displayName: (json['display_name'] as String?)?.trim().isNotEmpty == true
         ? (json['display_name'] as String).trim()
-        : 'Anchor',
+        : 'HostBox',
     avatarUrl: json['avatar_url'] as String?,
     createdAt: DateTime.tryParse(json['created_at'] as String? ?? ''),
   );

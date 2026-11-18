@@ -17,7 +17,7 @@ import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/widgets/anchor_controls.dart';
 import 'package:anchor_app/widgets/anchor_sheet.dart';
 
-/// H07：Ask Docket 对话（node 2016:3705）。
+/// H07：Ask Anchor 对话（node 2016:3705）。
 ///
 /// 从 H01 进入时把问题发给 `/app/assistant/chat`；模型可返回移动 / 完成 /
 /// 改优先级 / 新建任务四类动作，用户点「应用这些调整」后才写回真实任务。

@@ -50,7 +50,7 @@ abstract final class LegalTexts {
   static const List<LegalSection> _termsZh = <LegalSection>[
     LegalSection(
       '服务内容',
-      'Anchor 待办提供任务记录、日程安排、提醒、习惯与专注等功能，'
+      'HostBox提供任务记录、日程安排、提醒、习惯与专注等功能，'
           '帮助你管理日常事项。',
     ),
     LegalSection(
@@ -59,7 +59,7 @@ abstract final class LegalTexts {
           '因保管不善造成的损失由你自行承担。',
     ),
     LegalSection('用户行为规范', '不得利用本服务发布违法信息、干扰服务正常运行或侵害他人合法权益。'),
-    LegalSection('知识产权', 'App 的界面、图标与文案等归 Anchor 所有；你创建的任务与内容归你所有。'),
+    LegalSection('知识产权', 'App 的界面、图标与文案等归 HostBox 所有；你创建的任务与内容归你所有。'),
     LegalSection('订阅与付费', '若购买 Pro 订阅，费用、试用期与续订规则以购买页面展示为准。'),
     LegalSection(
       '免责声明',
@@ -101,7 +101,7 @@ abstract final class LegalTexts {
     ),
     LegalSection(
       'Minors',
-      'If you are a minor, please use Anchor and provide personal information under '
+      'If you are a minor, please use HostBox and provide personal information under '
           'the guidance of a guardian.',
     ),
     LegalSection(
@@ -114,7 +114,7 @@ abstract final class LegalTexts {
   static const List<LegalSection> _termsEn = <LegalSection>[
     LegalSection(
       'The service',
-      'Anchor provides tasks, calendar, reminders, habits and focus tools to help you '
+      'HostBox provides tasks, calendar, reminders, habits and focus tools to help you '
           'manage your day.',
     ),
     LegalSection(
@@ -129,12 +129,12 @@ abstract final class LegalTexts {
     ),
     LegalSection(
       'Intellectual property',
-      'The app interface, icons and copy belong to Anchor. Tasks and content you '
+      'The app interface, icons and copy belong to HostBox. Tasks and content you '
           'create remain yours.',
     ),
     LegalSection(
       'Subscriptions',
-      'If you buy Anchor Pro, pricing, trial length and renewal terms are shown on '
+      'If you buy HostBox Pro, pricing, trial length and renewal terms are shown on '
           'the purchase screen.',
     ),
     LegalSection(

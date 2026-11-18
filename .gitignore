@@ -68,3 +68,6 @@ app.*.map.json
 # AI 工具本地工作数据（非项目源码）
 .workbuddy-ai/
 .workbuddy/
+
+# 端侧语音模型（约 160MB，不进 Git；构建前执行 tool/fetch_asr_model.sh）
+/assets/asr/

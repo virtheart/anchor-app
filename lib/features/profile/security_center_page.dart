@@ -51,7 +51,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
           files: <XFile>[
             XFile(file.path, mimeType: 'application/json', name: export.filename),
           ],
-          subject: 'Anchor data export',
+          subject: 'HostBox data export',
           sharePositionOrigin: Rect.fromCenter(
             center: Offset(size.width / 2, size.height / 2),
             width: 1,

@@ -1,4 +1,4 @@
-package com.virtheart.anchor
+package com.virtheart.hostbox
 
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -19,7 +19,7 @@ object ReminderLaunchScheduler {
     const val EXTRA_PAYLOAD = "anchor_reminder_payload"
     const val EXTRA_ID = "anchor_reminder_id"
 
-    private const val ACTION_LAUNCH = "com.virtheart.anchor.action.LAUNCH_REMINDER"
+    private const val ACTION_LAUNCH = "com.virtheart.hostbox.action.LAUNCH_REMINDER"
     private const val PREFS = "anchor_launch_alarms"
     private const val KEY_ALARMS = "alarms"
 
