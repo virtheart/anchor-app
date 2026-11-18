@@ -507,9 +507,9 @@ class ApiConfig {
     // Android 默认 10.0.2.2 只有模拟器能用，装到手机后会所有请求失败。
     // 模拟器调试时用 --dart-define=ANCHOR_API_BASE_URL=http://10.0.2.2:8000/api。
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return 'https://todo.virtheart.com/api';
+      return 'https://hostbox.virtheart.com/api';
     }
-    if (kReleaseMode) return 'https://todo.virtheart.com/api';
+    if (kReleaseMode) return 'https://hostbox.virtheart.com/api';
     return 'http://127.0.0.1:8000/api';
   }
 }
