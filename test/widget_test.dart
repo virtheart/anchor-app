@@ -81,6 +81,7 @@ import 'package:anchor_app/features/profile/personal_info_page.dart';
 import 'package:anchor_app/features/profile/privacy_settings_page.dart';
 import 'package:anchor_app/features/profile/pro_paywall_page.dart';
 import 'package:anchor_app/features/profile/profile_page.dart';
+import 'package:anchor_app/features/profile/linked_accounts_page.dart';
 import 'package:anchor_app/features/profile/security_center_page.dart';
 import 'package:anchor_app/features/profile/security_contact_page.dart';
 import 'package:anchor_app/features/profile/security_phone_page.dart';
@@ -661,6 +662,65 @@ class _FakeAccountApi implements AccountApi {
   String? deletedWithCode;
   ContactChannel? deletedWithChannel;
   bool deleted = false;
+
+  /// 互联登录：抖音默认不可用，用来验证「暂未开放」的置灰态。
+  final List<LinkedAccount> linked = <LinkedAccount>[];
+  String? boundProvider;
+  String? boundCode;
+  String? unboundProvider;
+  String? blockedProvider;
+
+  static const List<LinkedProvider> linkedProviders = <LinkedProvider>[
+    LinkedProvider(provider: 'wechat', label: 'WeChat', available: true),
+    LinkedProvider(provider: 'alipay', label: 'Alipay', available: true),
+    LinkedProvider(provider: 'douyin', label: 'Douyin', available: false),
+  ];
+
+  LinkedAccountState _linkedState() => LinkedAccountState(
+    items: List<LinkedAccount>.of(linked),
+    providers: linkedProviders,
+  );
+
+  @override
+  Future<LinkedAccountState> linkedAccounts(String accessToken) async =>
+      _linkedState();
+
+  @override
+  Future<LinkedAccountState> bindLinkedAccount(
+    String accessToken, {
+    required String provider,
+    required String authCode,
+  }) async {
+    if (blockedProvider == provider) {
+      throw const ApiException(
+        statusCode: 409,
+        detail: '该账号已绑定其他 HostBox 账号',
+      );
+    }
+    boundProvider = provider;
+    boundCode = authCode;
+    linked.add(
+      LinkedAccount(
+        provider: provider,
+        label: linkedProviders
+            .firstWhere((LinkedProvider item) => item.provider == provider)
+            .label,
+        nickname: 'Riley',
+        boundAt: DateTime.utc(2026, 11, 19),
+      ),
+    );
+    return _linkedState();
+  }
+
+  @override
+  Future<LinkedAccountState> unbindLinkedAccount(
+    String accessToken,
+    String provider,
+  ) async {
+    unboundProvider = provider;
+    linked.removeWhere((LinkedAccount item) => item.provider == provider);
+    return _linkedState();
+  }
 
   @override
   Future<List<AccountSession>> sessions(String accessToken) async =>
@@ -4402,6 +4462,47 @@ void main() {
     expect(find.text('iPhone 15'), findsOneWidget);
     expect(account.sessionsList.length, 1);
     expect(find.byKey(SecuritySessionsPage.revokeOthersKey), findsNothing);
+  });
+
+  // 互联登录：一个渠道一个账号，可绑定也可解绑，未开放的渠道置灰。
+  testWidgets('互联登录可以绑定与解绑第三方账号', (tester) async {
+    final _FakeAccountApi account = _FakeAccountApi();
+    final AuthRepository auth = await _auth(accountApi: account);
+    await _signIn(auth);
+    await _pumpDesign(
+      tester,
+      Scaffold(
+        body: LinkedAccountsPage(
+          wechat: _FakeWechatOk(),
+          alipay: _FakeAlipayOk(),
+          douyin: _FakeDouyinOk(),
+        ),
+      ),
+      settings: AppSettings(),
+      auth: auth,
+    );
+
+    expect(find.text('WeChat'), findsOneWidget);
+    expect(find.text('Alipay'), findsOneWidget);
+    // 抖音渠道后端未启用：动作位显示「暂未开放」，点不动。
+    expect(find.text('Unavailable'), findsOneWidget);
+
+    await tester.tap(find.byKey(LinkedAccountsPage.actionKey('wechat')));
+    await tester.pumpAndSettle();
+
+    expect(account.boundProvider, 'wechat');
+    expect(account.boundCode, 'wechat-auth-code-123456');
+    expect(find.text('Riley · Linked 2026/11/19'), findsOneWidget);
+    expect(find.text('WeChat linked'), findsOneWidget);
+
+    await tester.tap(find.byKey(LinkedAccountsPage.actionKey('wechat')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(AnchorDialog.dialogKey), findsOneWidget);
+    await tester.tap(find.byKey(AnchorDialog.primaryKey));
+    await tester.pumpAndSettle();
+
+    expect(account.unboundProvider, 'wechat');
+    expect(find.text('Not linked. Tap to link WeChat'), findsOneWidget);
   });
 
   // 换绑邮箱：先给新地址发验证码，再提交换绑，账号资料随之刷新。

@@ -11,6 +11,7 @@ import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
 import 'package:anchor_app/features/profile/change_password_page.dart';
 import 'package:anchor_app/features/profile/delete_account_page.dart';
+import 'package:anchor_app/features/profile/linked_accounts_page.dart';
 import 'package:anchor_app/features/profile/personal_info_page.dart';
 import 'package:anchor_app/features/profile/security_contact_page.dart';
 import 'package:anchor_app/features/profile/security_phone_page.dart';
@@ -25,6 +26,7 @@ class SecurityCenterPage extends StatefulWidget {
   static const Key securityPhoneRowKey = Key('security_phone');
   static const Key securityEmailRowKey = Key('security_email');
   static const Key passwordRowKey = Key('security_password');
+  static const Key linkedAccountsRowKey = Key('security_linked_accounts');
   static const Key devicesRowKey = Key('security_devices');
   static const Key exportRowKey = Key('security_export');
   static const Key deleteRowKey = Key('security_delete');
@@ -144,6 +146,19 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
               onTap: () => Navigator.of(context).push<void>(
                 MaterialPageRoute<void>(
                   builder: (_) => ChangePasswordPage(auth: auth),
+                ),
+              ),
+            ),
+            SettingsRow(
+              key: SecurityCenterPage.linkedAccountsRowKey,
+              icon: Icons.link,
+              title: s.linkedAccounts,
+              subtitle: s.linkedAccountsSub,
+              height: 62,
+              showChevron: true,
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => const LinkedAccountsPage(),
                 ),
               ),
             ),

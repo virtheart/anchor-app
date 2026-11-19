@@ -969,6 +969,40 @@ class AppStrings {
   String get securityDevices => _zh ? '登录设备' : 'Signed-in devices';
   String get securityDevicesSub =>
       _zh ? '查看并退出其他设备' : 'Review and sign out other devices';
+
+  // ── 互联登录 ───────────────────────────────────────────────────────────────
+  String get linkedAccounts => _zh ? '互联登录' : 'Linked accounts';
+  String get linkedAccountsSub => _zh
+      ? '微信、支付宝、抖音的绑定与解绑'
+      : 'Link or unlink WeChat, Alipay and Douyin';
+  String get linkedAccountsSection => _zh ? '第三方账号' : 'THIRD-PARTY ACCOUNTS';
+  String get linkedAccountsNote => _zh
+      ? '每个渠道只能绑定一个账号，换绑需先解绑；解绑后将不能用该账号登录。'
+      : 'One account per provider. Unlink first to switch, and you won’t be able to sign in with it afterwards.';
+  String get linkedBind => _zh ? '绑定' : 'Link';
+  String get linkedUnbind => _zh ? '解绑' : 'Unlink';
+  String get linkedUnavailable => _zh ? '暂未开放' : 'Unavailable';
+  String get linkedUnavailableNote =>
+      _zh ? '该渠道暂未开放绑定' : 'Linking isn’t available right now';
+  String linkedAccountsHint(String label) =>
+      _zh ? '未绑定，点击绑定$label' : 'Not linked. Tap to link $label';
+  String linkedAccountDefaultName(String label) =>
+      _zh ? '已绑定$label账号' : 'Linked $label account';
+  String linkedBoundAt(DateTime at) {
+    final DateTime local = at.toLocal();
+    final String date = '${local.year}/${local.month}/${local.day}';
+    return _zh ? '绑定于 $date' : 'Linked $date';
+  }
+
+  String linkedBindDone(String label) =>
+      _zh ? '已绑定$label' : '$label linked';
+  String linkedUnbindTitle(String label) =>
+      _zh ? '解绑$label？' : 'Unlink $label?';
+  String linkedUnbindBody(String label) => _zh
+      ? '解绑后需要重新授权才能再用$label登录，账号本身不受影响。'
+      : 'You’ll need to authorize again to sign in with $label. Your account itself is unaffected.';
+  String linkedUnbindDone(String label) =>
+      _zh ? '已解绑$label' : '$label unlinked';
   String get securityDevicesEmpty =>
       _zh ? '暂无其他登录设备' : 'No other signed-in devices';
   String get securityCurrentDevice => _zh ? '本机' : 'This device';

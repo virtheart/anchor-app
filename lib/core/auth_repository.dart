@@ -366,6 +366,24 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
 
   Future<AccountExport> exportData() => _withAuth(_account.exportData);
 
+  Future<LinkedAccountState> linkedAccounts() =>
+      _withAuth(_account.linkedAccounts);
+
+  Future<LinkedAccountState> bindLinkedAccount({
+    required String provider,
+    required String authCode,
+  }) => _withAuth(
+    (String token) => _account.bindLinkedAccount(
+      token,
+      provider: provider,
+      authCode: authCode,
+    ),
+  );
+
+  Future<LinkedAccountState> unbindLinkedAccount(String provider) => _withAuth(
+    (String token) => _account.unbindLinkedAccount(token, provider),
+  );
+
   /// WebSocket 收到 4401 时强制换新 token 再重连。
   Future<String?> refreshAccessToken() => _refreshAccessToken();
 
