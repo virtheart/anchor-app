@@ -44,6 +44,12 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // 只发布 64 位 ARM 设备：去掉模拟器用的 x86_64 与老旧 32 位 armeabi-v7a。
+        // 语音识别模型继续内置，不改为按需下载。
+        ndk {
+            abiFilters.clear()
+            abiFilters.add("arm64-v8a")
+        }
         manifestPlaceholders.putAll(
             mapOf(
                 "GETUI_APPID" to pushProperty("GETUI_APPID"),
