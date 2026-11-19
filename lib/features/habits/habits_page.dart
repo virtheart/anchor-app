@@ -12,6 +12,7 @@ import 'package:anchor_app/features/habits/habits_data.dart';
 import 'package:anchor_app/features/habits/new_habit_page.dart';
 import 'package:anchor_app/features/habits/widgets/habit_icon_tile.dart';
 import 'package:anchor_app/widgets/anchor_controls.dart';
+import 'package:anchor_app/widgets/anchor_skeleton.dart';
 
 /// G01 Habits today：Habits Tab 的首屏。
 ///
@@ -153,8 +154,8 @@ class _HabitsPageState extends State<HabitsPage> {
               const SizedBox(height: 16),
               if (firstLoad)
                 const Padding(
-                  padding: EdgeInsets.only(top: 80),
-                  child: Center(child: CircularProgressIndicator()),
+                  padding: EdgeInsets.only(top: 24),
+                  child: SkeletonList(rows: 4, rowHeight: 64),
                 )
               else if (failed)
                 _LoadFailed(

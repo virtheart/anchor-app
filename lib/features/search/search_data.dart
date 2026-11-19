@@ -469,6 +469,20 @@ class NotificationsStore extends ChangeNotifier {
     );
   }
 
+  /// 网络刚恢复：不再等退避计时器，直接换一条新连接。
+  ///
+  /// 断网期间旧通道可能已经半死（服务端一直没收到 close），重新握手最稳妥；
+  /// 连上后服务端会先回 `ready`，上层据此补拉离线期间错过的状态。
+  void reconnectNow() {
+    if (_detached || _socket == null) return;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _reconnectAttempt = 0;
+    _generation += 1;
+    final int generation = _generation;
+    unawaited(_closeSocket().then((_) => _openSocket(generation)));
+  }
+
   void _onSocketMessage(dynamic raw, int generation) {
     if (_detached || generation != _generation) return;
     final dynamic decoded = raw is String ? jsonDecode(raw) : raw;

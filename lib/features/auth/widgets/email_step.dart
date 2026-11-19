@@ -16,6 +16,7 @@ class EmailStep extends StatefulWidget {
     required this.strings,
     required this.onSubmit,
     this.onUsePassword,
+    this.onForgotPassword,
   });
 
   static const Key boxKey = Key('auth_account_box');
@@ -23,6 +24,7 @@ class EmailStep extends StatefulWidget {
   static const Key errorKey = Key('auth_account_error');
   static const Key submitKey = Key('auth_account_submit');
   static const Key usePasswordKey = Key('auth_use_password');
+  static const Key forgotKey = Key('auth_forgot_password');
 
   final AppStrings strings;
 
@@ -32,6 +34,10 @@ class EmailStep extends StatefulWidget {
   /// 点了「改用密码登录」：把当前输入框里的内容带过去预填。
   /// 绑定现有账号页不需要密码入口，传 null 即隐藏该链接。
   final ValueChanged<String>? onUsePassword;
+
+  /// 点了「忘记密码」：直接用当前输入的账号去发重置验证码。
+  /// 与密码登录页共用同一套「邮箱 / 短信二选一」流程。
+  final ValueChanged<String>? onForgotPassword;
 
   @override
   State<EmailStep> createState() => _EmailStepState();
@@ -168,24 +174,53 @@ class _EmailStepState extends State<EmailStep> {
               ),
             ),
           ),
-        if (widget.onUsePassword != null) ...<Widget>[
+        if (widget.onUsePassword != null ||
+            widget.onForgotPassword != null) ...[
           const SizedBox(height: 8),
-          Semantics(
-            button: true,
-            child: GestureDetector(
-              key: EmailStep.usePasswordKey,
-              behavior: HitTestBehavior.opaque,
-              onTap: () => widget.onUsePassword!(_controller.text.trim()),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text(
-                  widget.strings.usePasswordInstead,
-                  style: AppTextStyles.bodyMediumMedium.copyWith(
-                    color: c.textPrimary,
+          // 用 Wrap 而不是 Row + Spacer：大字号或长文案时自动换行，
+          // 不会像固定单行那样把右侧链接挤出屏幕。
+          Wrap(
+            spacing: 20,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              if (widget.onUsePassword != null)
+                Semantics(
+                  button: true,
+                  child: GestureDetector(
+                    key: EmailStep.usePasswordKey,
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => widget.onUsePassword!(_controller.text.trim()),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        widget.strings.usePasswordInstead,
+                        style: AppTextStyles.bodyMediumMedium.copyWith(
+                          color: c.textPrimary,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
+              if (widget.onForgotPassword != null)
+                Semantics(
+                  button: true,
+                  child: GestureDetector(
+                    key: EmailStep.forgotKey,
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () =>
+                        widget.onForgotPassword!(_controller.text.trim()),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        widget.strings.forgotPassword,
+                        style: AppTextStyles.bodyMediumMedium.copyWith(
+                          color: c.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ],
       ],

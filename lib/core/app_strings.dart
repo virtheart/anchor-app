@@ -603,6 +603,19 @@ class AppStrings {
   // B04：手势从 List 视图平移到 B01 的任务卡上。
   String get swipeHint =>
       _zh ? '左滑改期，右滑完成' : 'Swipe left to reschedule, right to finish';
+
+  /// 断网横幅：说明改动会先留在本地，恢复后自动同步。
+  String get offlineTitle => _zh ? '当前无网络连接' : 'You are offline';
+  String get offlineBody => _zh
+      ? '在这台设备上的改动会先保存，网络恢复后自动同步。'
+      : 'Changes are saved here and sync when you reconnect.';
+  String get offlineRetry => _zh ? '重试' : 'Retry';
+  String get backOnline => _zh ? '网络已恢复' : 'Back online';
+  String get backOnlineBody =>
+      _zh ? '已重新连接，正在同步最新内容' : 'Reconnected. Syncing your latest changes.';
+
+  /// 骨架屏底部那颗胶囊：说明还在等服务端。
+  String get syncingToday => _zh ? '正在同步今天' : 'Syncing your day';
   String get actionTomorrow => _zh ? '明天' : 'Tomorrow';
   String get actionDelete => _zh ? '删除' : 'Delete';
 

@@ -7,8 +7,11 @@ import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/features/auth/auth_flow.dart';
 import 'package:anchor_app/features/auth/password_login_page.dart';
+import 'package:anchor_app/features/auth/password_reset_ticket.dart';
+import 'package:anchor_app/features/auth/reset_password_page.dart';
 import 'package:anchor_app/features/auth/widgets/auth_close_button.dart';
 import 'package:anchor_app/features/auth/widgets/email_step.dart';
+import 'package:anchor_app/features/auth/widgets/forgot_password_sheet.dart';
 import 'package:anchor_app/features/auth/widgets/verify_step.dart';
 import 'package:anchor_app/widgets/flow_top_bar.dart';
 import 'package:anchor_app/widgets/home_indicator.dart';
@@ -118,6 +121,23 @@ class _EmailAuthPageState extends State<EmailAuthPage> {
     );
   }
 
+  /// 忘记密码：不需要先登录。用当前输入的账号走一次重置验证码，
+  /// 未绑定手机 / 邮箱的提示由服务端给出（第三方登录注册的账号也会提示）。
+  Future<void> _openForgotPassword(String identifier) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final PasswordResetTicket? ticket = await ForgotPasswordSheet.show(
+      context,
+      auth: widget.auth,
+      initialIdentifier: identifier.isEmpty ? null : identifier,
+    );
+    if (!mounted || ticket == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ResetPasswordPage(auth: widget.auth, ticket: ticket),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
@@ -206,6 +226,7 @@ class _EmailAuthPageState extends State<EmailAuthPage> {
                           strings: s,
                           onSubmit: _sendCode,
                           onUsePassword: _openPasswordLogin,
+                          onForgotPassword: _openForgotPassword,
                         )
                       : VerifyStep(
                           strings: s,

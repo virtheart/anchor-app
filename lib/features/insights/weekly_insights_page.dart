@@ -11,6 +11,7 @@ import 'package:anchor_app/features/insights/completed_log_page.dart';
 import 'package:anchor_app/features/insights/trends_page.dart';
 import 'package:anchor_app/features/insights/widgets/insights_kit.dart';
 import 'package:anchor_app/features/profile/widgets/settings_kit.dart';
+import 'package:anchor_app/widgets/anchor_skeleton.dart';
 
 /// I01 Weekly insights（node 2028:6111）。
 ///
@@ -125,9 +126,9 @@ class _WeeklyInsightsPageState extends State<WeeklyInsightsPage> {
               if (store.weeksFailed)
                 _ErrorRetry(strings: s, onRetry: () => store.refreshWeeks())
               else
-                const SizedBox(
-                  height: 240,
-                  child: Center(child: CircularProgressIndicator()),
+                const Padding(
+                  padding: EdgeInsets.only(top: 24),
+                  child: SkeletonList(rows: 3, rowHeight: 88),
                 ),
             ],
           );

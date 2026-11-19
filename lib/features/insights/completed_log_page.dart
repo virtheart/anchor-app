@@ -7,6 +7,7 @@ import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/insights_api.dart';
 import 'package:anchor_app/core/insights_store.dart';
 import 'package:anchor_app/features/insights/widgets/insights_kit.dart';
+import 'package:anchor_app/widgets/anchor_skeleton.dart';
 
 /// I03 Completed log（node 2028:6312）。
 ///
@@ -188,10 +189,7 @@ class _CompletedLogPageState extends State<CompletedLogPage> {
                 ),
               )
             else if (store.completionsLoading && store.completions.isEmpty)
-              const SizedBox(
-                height: 240,
-                child: Center(child: CircularProgressIndicator()),
-              )
+              const SkeletonList(rows: 4, rowHeight: 56, leading: false)
             else if (logs.isEmpty)
               _Empty(strings: s, colors: c)
             else

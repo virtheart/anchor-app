@@ -8,6 +8,8 @@ import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/assistant_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
+import 'package:anchor_app/core/connectivity_monitor.dart';
+import 'package:anchor_app/core/connectivity_scope.dart';
 import 'package:anchor_app/core/focus_api.dart';
 import 'package:anchor_app/core/focus_store.dart';
 import 'package:anchor_app/core/notification_scope.dart';
@@ -34,9 +36,11 @@ import 'package:anchor_app/features/today/today_scenario_launcher.dart';
 import 'package:anchor_app/features/today/today_task.dart';
 import 'package:anchor_app/features/today/widgets/day_ribbon.dart';
 import 'package:anchor_app/features/today/widgets/day_ribbon_data.dart';
+import 'package:anchor_app/features/today/widgets/offline_banner.dart';
 import 'package:anchor_app/features/today/widgets/swipeable_task_card.dart';
 import 'package:anchor_app/features/today/widgets/today_empty_state.dart';
 import 'package:anchor_app/features/today/widgets/today_header.dart';
+import 'package:anchor_app/features/today/widgets/today_skeleton.dart';
 import 'package:anchor_app/features/today/widgets/today_section_header.dart';
 import 'package:anchor_app/features/today/widgets/today_title_row.dart';
 import 'package:anchor_app/features/today/widgets/upcoming_section.dart';
@@ -785,6 +789,15 @@ class _TodayPageState extends State<TodayPage> {
     );
   }
 
+  /// 横幅上的「重试」：主动再探测一次网络，成功会走恢复流程补拉数据。
+  Future<void> _retryConnection() async {
+    final ConnectivityMonitor monitor = ConnectivityScope.of(context);
+    await monitor.recheck();
+    if (!mounted) return;
+    final TaskStore? store = _store;
+    if (store != null) unawaited(store.load(force: true));
+  }
+
   List<Widget> _cards(List<TodayTask> tasks, AppStrings s) => <Widget>[
     for (int i = 0; i < tasks.length; i++) ...<Widget>[
       SwipeableTaskCard(
@@ -806,15 +819,25 @@ class _TodayPageState extends State<TodayPage> {
     final AppStrings s = AppStrings.of(context);
     final AppSemanticColors c = AppSemanticColors.of(context);
     final TaskStore? store = _store;
+    final bool offline = ConnectivityScope.offlineOf(context);
     final List<TodayTask> tasks = store == null
         ? _tasks
         : store.todayTasks.map(_todayTaskFromData).toList(growable: false);
 
+    // 设计稿状态栏 62；真机用真实安全区，测试 / 无安全区环境按设计稿留 70。
+    final double systemTop = MediaQuery.viewPaddingOf(context).top;
+    final double top = systemTop > 0 ? systemTop + 8 : 70;
+
+    // 底部胶囊（64）+ 留白（6）+ Home Indicator（34）之外再留 16 呼吸。
+    const double bottom =
+        AppTabBarMetrics.height +
+        AppTabBarMetrics.bottomInset +
+        AppSplashMetrics.homeIndicatorHeight +
+        16;
+
     if (store != null && store.loading && !store.loaded && tasks.isEmpty) {
-      return ColoredBox(
-        color: c.bgCanvas,
-        child: Center(child: CircularProgressIndicator(color: c.textSecondary)),
-      );
+      // 首次拉数据：铺骨架屏而不是转圈，数据回来时版面不跳。
+      return TodaySkeleton(top: top, bottom: bottom);
     }
 
     final AuthRepository? auth = AuthScope.maybeOf(context);
@@ -839,17 +862,6 @@ class _TodayPageState extends State<TodayPage> {
           parseClockTime(auth?.profile?.workEnd) ??
           const TimeOfDay(hour: 18, minute: 0),
     );
-
-    // 设计稿状态栏 62；真机用真实安全区，测试 / 无安全区环境按设计稿留 70。
-    final double systemTop = MediaQuery.viewPaddingOf(context).top;
-    final double top = systemTop > 0 ? systemTop + 8 : 70;
-
-    // 底部胶囊（64）+ 留白（6）+ Home Indicator（34）之外再留 16 呼吸。
-    const double bottom =
-        AppTabBarMetrics.height +
-        AppTabBarMetrics.bottomInset +
-        AppSplashMetrics.homeIndicatorHeight +
-        16;
 
     // L03 的 Show completed tasks 是真的过滤：关掉后已完成任务卡不再出现，
     // 但进度环仍按完整任务池统计，B06 空态的触发条件也仍是「任务池为空」。
@@ -935,6 +947,11 @@ class _TodayPageState extends State<TodayPage> {
           bottom,
         ),
         children: <Widget>[
+          // 空态时头部由 TodayEmptyState 自己画，横幅就放到最前面。
+          if (offline && tasks.isEmpty) ...<Widget>[
+            OfflineBanner(onRetry: _retryConnection),
+            const SizedBox(height: 16),
+          ],
           if (tasks.isEmpty)
             TodayEmptyState(
               strings: s,
@@ -960,6 +977,10 @@ class _TodayPageState extends State<TodayPage> {
               ),
             ),
             const SizedBox(height: 16),
+            if (offline) ...<Widget>[
+              OfflineBanner(onRetry: _retryConnection),
+              const SizedBox(height: 16),
+            ],
             TodayTitleRow(strings: s, done: done, total: tasks.length),
             const SizedBox(height: 16),
             DayRibbon(strings: s, data: ribbon),

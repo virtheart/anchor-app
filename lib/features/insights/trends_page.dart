@@ -8,6 +8,7 @@ import 'package:anchor_app/core/insights_api.dart';
 import 'package:anchor_app/core/insights_store.dart';
 import 'package:anchor_app/features/insights/completed_log_page.dart';
 import 'package:anchor_app/features/insights/widgets/insights_kit.dart';
+import 'package:anchor_app/widgets/anchor_skeleton.dart';
 
 /// I02 Trends（node 2028:6194）。
 ///
@@ -122,9 +123,10 @@ class _TrendsPageState extends State<TrendsPage> {
                   ),
                 )
               else
-                const SizedBox(
-                  height: 240,
-                  child: Center(child: CircularProgressIndicator()),
+                const SkeletonList(
+                  rows: 3,
+                  rowHeight: 88,
+                  padding: EdgeInsets.only(top: 8),
                 ),
             ],
           );

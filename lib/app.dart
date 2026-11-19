@@ -10,6 +10,8 @@ import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
 import 'package:anchor_app/core/calendar_sync.dart';
+import 'package:anchor_app/core/connectivity_monitor.dart';
+import 'package:anchor_app/core/connectivity_scope.dart';
 import 'package:anchor_app/core/focus_api.dart';
 import 'package:anchor_app/core/focus_store.dart';
 import 'package:anchor_app/core/habit_api.dart';
@@ -82,8 +84,13 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
   late final InAppBannerHost _banner = InAppBannerHost(
     overlay: () => _navigatorKey.currentState?.overlay,
   );
+
   /// 首次握手紧跟在登录后的全量加载之后，不必再补一次；重连才需要。
   bool _socketReadyOnce = false;
+
+  /// 全局网络状态：首页的断网横幅和「恢复后立刻重连」都听它。
+  late final ConnectivityMonitor _connectivity = ConnectivityMonitor();
+  int _connectivitySeen = 0;
 
   @override
   void initState() {
@@ -106,6 +113,8 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     _tasks.addListener(_refreshForegroundReminders);
     widget.auth.addListener(_syncSession);
     _syncSession();
+    _connectivity.addListener(_handleConnectivity);
+    unawaited(_connectivity.start());
     // 冷启动时撤销上一次后台留下的待发提醒：用户已经在前台，提醒改由
     // WebSocket 推送，系统通知不应该再弹一次。
     unawaited(_localNotifications.cancelAll());
@@ -154,6 +163,38 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     // 断线期间错过的会员开通 / 资料变更，靠这一次补齐。
     unawaited(_membership.refresh());
     unawaited(widget.auth.refreshMe());
+  }
+
+  /// 网络回来：立刻重连实时通道，并把离线期间的改动补发、数据补拉。
+  ///
+  /// 不做「等退避计时器到点」那套——用户刚恢复网络就想看到最新的会员状态和
+  /// 通知，多等 30 秒体验很差。
+  void _handleConnectivity() {
+    if (_connectivity.offline) return;
+    if (_connectivity.restoreCount == _connectivitySeen) return;
+    _connectivitySeen = _connectivity.restoreCount;
+    _restoreAfterReconnect();
+  }
+
+  void _restoreAfterReconnect() {
+    if (mounted) {
+      final AppStrings strings = _strings();
+      _banner.show(
+        title: strings.backOnline,
+        body: strings.backOnlineBody,
+        onTap: _openNotifications,
+      );
+    }
+    if (_notificationUserId == null) return;
+    _notifications.reconnectNow();
+    _notifications.load();
+    unawaited(_membership.refresh());
+    unawaited(widget.auth.refreshMe());
+    unawaited(_habits.refresh());
+    unawaited(_focus.refresh());
+    _tasks.refreshToday();
+    unawaited(_tasks.load(force: true));
+    unawaited(_tasks.flushOutbox());
   }
 
   /// 前台收到新通知时顶部弹一条，点它进通知中心。
@@ -451,9 +492,7 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
         _pendingAlarm = null;
         _alarmOpen = true;
         // 原生闹钟先拉起了页面，撤掉 3 秒后的通知兜底；普通点按也是幂等撤除。
-        unawaited(
-          _localNotifications.cancelShown(alarm.toLocalReminder()),
-        );
+        unawaited(_localNotifications.cancelShown(alarm.toLocalReminder()));
         await navigator.push(
           MaterialPageRoute<void>(
             fullscreenDialog: true,
@@ -530,6 +569,8 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     _membership.dispose();
     _calendarSync.dispose();
     _localNotifications.dispose();
+    _connectivity.removeListener(_handleConnectivity);
+    _connectivity.dispose();
     _banner.dispose();
     super.dispose();
   }
@@ -538,53 +579,60 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
   Widget build(BuildContext context) {
     return AuthScope(
       auth: widget.auth,
-      child: TaskStoreScope(
-        store: _tasks,
-        child: NotificationsScope(
-          store: _notifications,
-          child: InsightsScope(
-            store: _insights,
-            child: HabitStoreScope(
-              store: _habits,
-              child: FocusStoreScope(
-                store: _focus,
-                child: SharingScope(
-                  store: _sharing,
-                  child: MembershipStoreScope(
-                    store: _membership,
-                    child: SearchApiScope(
-                      api: _search,
-                      child: AppSettingsScope(
-                        settings: widget.settings,
-                        child: CalendarSyncScope(
-                          service: _calendarSync,
-                          child: LocalReminderScope(
-                            service: _localNotifications,
-                            child: ListenableBuilder(
-                              listenable: widget.settings,
-                              builder: (BuildContext context, Widget? _) =>
-                                  MaterialApp(
-                                    title: 'HostBox',
-                                    debugShowCheckedModeBanner: false,
-                                    theme: AppTheme.light,
-                                    darkTheme: AppTheme.dark,
-                                    themeMode: widget.settings.themeMode,
-                                    // L02 的语言：null = 跟随系统；指定时强制该语言。
-                                    locale: widget.settings.locale,
-                                    // 只支持英文与中文；en 放首位，系统为其他语言时兜底到英文。
-                                    supportedLocales: const <Locale>[
-                                      Locale('en'),
-                                      Locale('zh'),
-                                    ],
-                                    localizationsDelegates:
-                                        const <LocalizationsDelegate<dynamic>>[
-                                          GlobalMaterialLocalizations.delegate,
-                                          GlobalWidgetsLocalizations.delegate,
-                                          GlobalCupertinoLocalizations.delegate,
-                                        ],
-                                    navigatorKey: _navigatorKey,
-                                    home: SplashPage(auth: widget.auth),
-                                  ),
+      child: ConnectivityScope(
+        monitor: _connectivity,
+        child: TaskStoreScope(
+          store: _tasks,
+          child: NotificationsScope(
+            store: _notifications,
+            child: InsightsScope(
+              store: _insights,
+              child: HabitStoreScope(
+                store: _habits,
+                child: FocusStoreScope(
+                  store: _focus,
+                  child: SharingScope(
+                    store: _sharing,
+                    child: MembershipStoreScope(
+                      store: _membership,
+                      child: SearchApiScope(
+                        api: _search,
+                        child: AppSettingsScope(
+                          settings: widget.settings,
+                          child: CalendarSyncScope(
+                            service: _calendarSync,
+                            child: LocalReminderScope(
+                              service: _localNotifications,
+                              child: ListenableBuilder(
+                                listenable: widget.settings,
+                                builder: (BuildContext context, Widget? _) =>
+                                    MaterialApp(
+                                      title: 'HostBox',
+                                      debugShowCheckedModeBanner: false,
+                                      theme: AppTheme.light,
+                                      darkTheme: AppTheme.dark,
+                                      themeMode: widget.settings.themeMode,
+                                      // L02 的语言：null = 跟随系统；指定时强制该语言。
+                                      locale: widget.settings.locale,
+                                      // 只支持英文与中文；en 放首位，系统为其他语言时兜底到英文。
+                                      supportedLocales: const <Locale>[
+                                        Locale('en'),
+                                        Locale('zh'),
+                                      ],
+                                      localizationsDelegates:
+                                          const <
+                                            LocalizationsDelegate<dynamic>
+                                          >[
+                                            GlobalMaterialLocalizations
+                                                .delegate,
+                                            GlobalWidgetsLocalizations.delegate,
+                                            GlobalCupertinoLocalizations
+                                                .delegate,
+                                          ],
+                                      navigatorKey: _navigatorKey,
+                                      home: SplashPage(auth: widget.auth),
+                                    ),
+                              ),
                             ),
                           ),
                         ),

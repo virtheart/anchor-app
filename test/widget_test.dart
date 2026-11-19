@@ -2878,8 +2878,30 @@ void main() {
     expect(find.byType(EmailAuthPage), findsOneWidget);
   });
 
-  testWidgets('A06 空值 / 格式错误分别提示，手机号 + 密码可以登录', (WidgetTester tester) async {
-    final AuthRepository auth = await _auth();
+  testWidgets('A05 提供忘记密码入口，未登录也能进重置流程', (WidgetTester tester) async {
+    await _pumpDesign(tester, EmailAuthPage(auth: await _auth()));
+
+    await tester.enterText(
+      find.byKey(EmailStep.inputKey),
+      'riley.carter@gmail.com',
+    );
+    await tester.tap(find.byKey(EmailStep.forgotKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ForgotPasswordSheet), findsOneWidget);
+    // 邮箱 / 短信二选一，两条路都在。
+    expect(find.byKey(ForgotPasswordSheet.emailChannelKey), findsOneWidget);
+    expect(find.byKey(ForgotPasswordSheet.smsChannelKey), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(ForgotPasswordSheet.inputKey))
+          .controller
+          ?.text,
+      'riley.carter@gmail.com',
+    );
+  });
+
+  testWidgets('A06 空值 / 格式错误分别提示，手机号 + 密码可以登录', (WidgetTester tester) async {    final AuthRepository auth = await _auth();
     await _pumpDesign(tester, PasswordLoginPage(auth: auth));
 
     await tester.tap(find.byKey(PasswordLoginPage.submitKey));
