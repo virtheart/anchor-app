@@ -159,11 +159,10 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
   /// 前台收到新通知时顶部弹一条，点它进通知中心。
   void _showNotificationBanner(AppNotification item) {
     if (!_inForeground) return;
-    // 任务 / 习惯提醒在前台由全屏唤醒页负责，不再叠一条横幅。
-    if (item.kind == NotificationKind.reminder ||
-        item.kind == NotificationKind.habit) {
-      return;
-    }
+    // 任务 / 习惯提醒在前台由全屏唤醒页负责，不再叠一条横幅；
+    // 其余（公告、简报、提到、Pro 开通）都值得当场提示一次。
+    final String? kind = item.serverKind;
+    if (kind == 'task_reminder' || kind == 'habit_reminder') return;
     final AppStrings strings = _strings();
     _banner.show(
       title: item.displayTitle(strings),

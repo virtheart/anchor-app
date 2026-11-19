@@ -50,6 +50,7 @@ enum NotificationKind {
   project,
   streak,
   membership,
+  announcement,
 }
 
 enum NotificationFilter { all, reminders, mentions, assigned, projects }
@@ -160,6 +161,7 @@ class AppNotification {
         'member_removed' => NotificationKind.project,
         'streak' => NotificationKind.streak,
         'membership' => NotificationKind.membership,
+        'announcement' => NotificationKind.announcement,
         _ => NotificationKind.reminder,
       },
       titleKey: titleKey,

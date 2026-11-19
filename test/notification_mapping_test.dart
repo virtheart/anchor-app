@@ -63,6 +63,22 @@ void main() {
     expect(brief.kind, NotificationKind.brief);
   });
 
+  test('后台公告与 Pro 开通各有独立分类与标题', () {
+    final AppNotification announcement = AppNotification.fromServer(
+      _data('a1', 'announcement'),
+      now,
+    );
+    expect(announcement.kind, NotificationKind.announcement);
+    expect(announcement.serverKind, 'announcement');
+
+    final AppNotification membership = AppNotification.fromServer(
+      _data('m1', 'membership'),
+      now,
+    );
+    expect(membership.kind, NotificationKind.membership);
+    expect(membership.titleKey, 'membership_granted_title');
+  });
+
   test('未知类型兜底为提醒，昨天的通知归到 earlier', () {
     final AppNotification unknown = AppNotification.fromServer(
       _data('n1', 'something_new'),

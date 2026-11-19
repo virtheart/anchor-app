@@ -424,6 +424,8 @@ class _Avatar extends StatelessWidget {
         return _IconTile(icon: Icons.bolt_outlined);
       case NotificationKind.membership:
         return _IconTile(icon: Icons.workspace_premium_outlined);
+      case NotificationKind.announcement:
+        return _IconTile(icon: Icons.campaign_outlined);
     }
   }
 }
