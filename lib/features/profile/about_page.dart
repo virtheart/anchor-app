@@ -1,17 +1,23 @@
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
+import 'package:anchor_app/core/app_version.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/features/profile/legal_page.dart';
 import 'package:anchor_app/features/profile/widgets/settings_kit.dart';
 
 /// 关于 Anchor 待办：品牌、版本与两份合规文档的入口。
-class AboutPage extends StatelessWidget {
+class AboutPage extends StatefulWidget {
   const AboutPage({super.key});
 
   static const Key privacyRowKey = Key('about_privacy');
   static const Key termsRowKey = Key('about_terms');
 
+  @override
+  State<AboutPage> createState() => _AboutPageState();
+}
+
+class _AboutPageState extends State<AboutPage> with AppVersionState<AboutPage> {
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
@@ -49,10 +55,10 @@ class AboutPage extends StatelessWidget {
             SettingsRow(
               icon: Icons.info_outline,
               title: s.aboutVersionLabel,
-              value: '1.0.0',
+              value: appVersion,
             ),
             SettingsRow(
-              key: privacyRowKey,
+              key: AboutPage.privacyRowKey,
               icon: Icons.description_outlined,
               title: s.privacyPolicyLabel,
               showChevron: true,
@@ -63,7 +69,7 @@ class AboutPage extends StatelessWidget {
               ),
             ),
             SettingsRow(
-              key: termsRowKey,
+              key: AboutPage.termsRowKey,
               icon: Icons.article_outlined,
               title: s.termsLabel,
               showChevron: true,

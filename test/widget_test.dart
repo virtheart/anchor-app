@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -10,6 +11,7 @@ import 'package:anchor_app/core/account_api.dart';
 import 'package:anchor_app/core/alipay_auth.dart';
 import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
+import 'package:anchor_app/core/app_version.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/assistant_api.dart';
 import 'package:anchor_app/core/auth_api.dart';
@@ -707,10 +709,7 @@ class _FakeAccountApi implements AccountApi {
     required String authCode,
   }) async {
     if (blockedProvider == provider) {
-      throw const ApiException(
-        statusCode: 409,
-        detail: '该账号已绑定其他 HostBox 账号',
-      );
+      throw const ApiException(statusCode: 409, detail: '该账号已绑定其他 HostBox 账号');
     }
     boundProvider = provider;
     boundCode = authCode;
@@ -2901,7 +2900,8 @@ void main() {
     );
   });
 
-  testWidgets('A06 空值 / 格式错误分别提示，手机号 + 密码可以登录', (WidgetTester tester) async {    final AuthRepository auth = await _auth();
+  testWidgets('A06 空值 / 格式错误分别提示，手机号 + 密码可以登录', (WidgetTester tester) async {
+    final AuthRepository auth = await _auth();
     await _pumpDesign(tester, PasswordLoginPage(auth: auth));
 
     await tester.tap(find.byKey(PasswordLoginPage.submitKey));
@@ -4132,7 +4132,8 @@ void main() {
   });
 
   // 个人信息页点头像应弹出更换来源，而不是只能看占位图。
-  testWidgets('个人信息页点击头像可选择相册或拍照', (tester) async {    await _pumpDesign(
+  testWidgets('个人信息页点击头像可选择相册或拍照', (tester) async {
+    await _pumpDesign(
       tester,
       const ProfilePage(),
       settings: AppSettings(),
@@ -4682,6 +4683,13 @@ void main() {
   // 关于与支持：隐私设置开关写回 AppSettings，关于页与两份合规文档都能打开。
   // 意见反馈入口只在 L01 的 Help and feedback，L02 不再重复放一份。
   testWidgets('L02 隐私设置 / 关于 / 隐私政策 / 用户协议', (tester) async {
+    AppVersion.load = () async => PackageInfo(
+      appName: 'HostBox',
+      packageName: 'com.virtheart.hostbox',
+      version: '1.3.0',
+      buildNumber: '2026111902',
+    );
+    addTearDown(() => AppVersion.load = PackageInfo.fromPlatform);
     final AppSettings settings = AppSettings();
     await _pumpDesign(
       tester,
@@ -4707,7 +4715,7 @@ void main() {
     await tester.tap(find.byKey(SettingsPage.aboutRowKey));
     await tester.pumpAndSettle();
     expect(find.byType(AboutPage), findsOneWidget);
-    expect(find.text('1.0.0'), findsOneWidget);
+    expect(find.text('1.3.0 (2026111902)'), findsOneWidget);
     await tester.tap(find.byKey(AboutPage.termsRowKey));
     await tester.pumpAndSettle();
     expect(find.byType(LegalPage), findsOneWidget);
@@ -5469,10 +5477,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(TaskDetailPage.titleFieldKey), findsOneWidget);
 
-      await tester.enterText(
-        find.byKey(TaskDetailPage.titleFieldKey),
-        '新的任务名',
-      );
+      await tester.enterText(find.byKey(TaskDetailPage.titleFieldKey), '新的任务名');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
 

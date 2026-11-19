@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
+import 'package:anchor_app/core/app_version.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
@@ -25,7 +26,7 @@ import 'package:anchor_app/widgets/anchor_dialog.dart';
 /// PLANNING 是时间值（复用 A09 的 TimePickerSheet），APP 两行分别进
 /// L03 Appearance / L04 Notifications。
 /// 所有值都读写 [AppSettings]，返回 L01 后横幅 / 数量不会失真。
-class SettingsPage extends StatelessWidget {
+class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key, this.focusPlanning = false});
 
   /// L01 的 Planning 行进来时直接滚到 PLANNING 分组：
@@ -43,6 +44,12 @@ class SettingsPage extends StatelessWidget {
   static const Key privacyPolicyRowKey = Key('settings_privacy_policy_row');
   static const Key termsRowKey = Key('settings_terms_row');
 
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage>
+    with AppVersionState<SettingsPage> {
   Future<void> _pick(
     BuildContext context, {
     required String title,
@@ -284,7 +291,7 @@ class SettingsPage extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         _ScrollToSection(
-          focus: focusPlanning,
+          focus: widget.focusPlanning,
           child: SettingsSection(
             label: s.settingsPlanning,
             rows: <Widget>[
@@ -340,7 +347,7 @@ class SettingsPage extends StatelessWidget {
             // 语言放在 APP 分组最前：切换后整页文案会立刻变，和 iOS 把
             // 语言放在 App 自己的设置里一致。
             SettingsRow(
-              key: languageRowKey,
+              key: SettingsPage.languageRowKey,
               icon: Icons.translate,
               title: s.settingLanguage,
               value: s.optionLabel(settings.language.labelKey),
@@ -360,7 +367,7 @@ class SettingsPage extends StatelessWidget {
               },
             ),
             SettingsRow(
-              key: appearanceRowKey,
+              key: SettingsPage.appearanceRowKey,
               icon: Icons.palette_outlined,
               title: s.settingAppearance,
               value: s.themeValueLabel(settings.theme.labelKey),
@@ -368,14 +375,14 @@ class SettingsPage extends StatelessWidget {
               onTap: () => _open(context, const AppearancePage()),
             ),
             SettingsRow(
-              key: notificationsRowKey,
+              key: SettingsPage.notificationsRowKey,
               icon: Icons.notifications_none,
               title: s.settingNotifications,
               showChevron: true,
               onTap: () => _open(context, const NotificationsPage()),
             ),
             SettingsRow(
-              key: calendarSyncRowKey,
+              key: SettingsPage.calendarSyncRowKey,
               icon: Icons.calendar_month_outlined,
               title: s.settingCalendarSync,
               subtitle: s.settingCalendarSyncSub,
@@ -390,7 +397,7 @@ class SettingsPage extends StatelessWidget {
           label: s.settingsAccount,
           rows: <Widget>[
             SettingsRow(
-              key: securityCenterRowKey,
+              key: SettingsPage.securityCenterRowKey,
               icon: Icons.shield_outlined,
               title: s.securityCenter,
               subtitle: s.securityCenterSub,
@@ -405,29 +412,29 @@ class SettingsPage extends StatelessWidget {
           label: s.settingsAbout,
           rows: <Widget>[
             SettingsRow(
-              key: privacySettingsRowKey,
+              key: SettingsPage.privacySettingsRowKey,
               icon: Icons.privacy_tip_outlined,
               title: s.privacySettings,
               showChevron: true,
               onTap: () => _open(context, const PrivacySettingsPage()),
             ),
             SettingsRow(
-              key: aboutRowKey,
+              key: SettingsPage.aboutRowKey,
               icon: Icons.info_outline,
               title: s.aboutAnchor,
-              value: '1.0.0',
+              value: appVersion,
               showChevron: true,
               onTap: () => _open(context, const AboutPage()),
             ),
             SettingsRow(
-              key: privacyPolicyRowKey,
+              key: SettingsPage.privacyPolicyRowKey,
               icon: Icons.description_outlined,
               title: s.privacyPolicyLabel,
               showChevron: true,
               onTap: () => _open(context, const LegalPage.privacy()),
             ),
             SettingsRow(
-              key: termsRowKey,
+              key: SettingsPage.termsRowKey,
               icon: Icons.article_outlined,
               title: s.termsLabel,
               showChevron: true,
@@ -441,7 +448,7 @@ class SettingsPage extends StatelessWidget {
           label: s.signOutLabel,
           excludeSemantics: true,
           child: GestureDetector(
-            key: signOutKey,
+            key: SettingsPage.signOutKey,
             behavior: HitTestBehavior.opaque,
             onTap: () => _signOut(context),
             child: SizedBox(
