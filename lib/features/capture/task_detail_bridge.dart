@@ -74,6 +74,10 @@ Map<String, dynamic> detailPatch(
 }) {
   final String? date = detail.date == null ? null : formatApiDate(detail.date!);
   return <String, dynamic>{
+    'title': strings.taskTitle(detail.titleKey).trim(),
+    'description': detail.descriptionKey.isEmpty
+        ? ''
+        : strings.taskDetailText(detail.descriptionKey),
     'scheduled_on': date,
     'scheduled_time': date == null || detail.time == null
         ? null

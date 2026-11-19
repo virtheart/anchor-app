@@ -266,6 +266,7 @@ class _FakeAuthApi implements AuthApi {
   int logoutCalls = 0;
   String? lastResetCode;
   ResetChannel? lastResetChannel;
+  String? lastDisplayName;
   AppProfile? profile;
   final List<Map<String, Object?>> notificationUpdates =
       <Map<String, Object?>>[];
@@ -400,7 +401,21 @@ class _FakeAuthApi implements AuthApi {
   Future<MeData> updateProfile(
     String accessToken,
     ProfilePreferencesUpdate update,
-  ) async => meData;
+  ) async {
+    final String? name = update.displayName;
+    if (name != null && name.isNotEmpty) {
+      lastDisplayName = name;
+      user = AppUser(
+        id: user.id,
+        email: user.email,
+        phone: user.phone,
+        displayName: name,
+        avatarUrl: user.avatarUrl,
+        createdAt: user.createdAt,
+      );
+    }
+    return meData;
+  }
 
   @override
   Future<MeData> uploadAvatar(
@@ -4095,8 +4110,7 @@ void main() {
   });
 
   // 个人信息页点头像应弹出更换来源，而不是只能看占位图。
-  testWidgets('个人信息页点击头像可选择相册或拍照', (tester) async {
-    await _pumpDesign(
+  testWidgets('个人信息页点击头像可选择相册或拍照', (tester) async {    await _pumpDesign(
       tester,
       const ProfilePage(),
       settings: AppSettings(),
@@ -4112,6 +4126,36 @@ void main() {
     expect(find.text('Change photo'), findsOneWidget);
     expect(find.byKey(PersonalInfoPage.galleryKey), findsOneWidget);
     expect(find.byKey(PersonalInfoPage.cameraKey), findsOneWidget);
+  });
+
+  // 昵称原来只读，现在点一下就能改，改完回写账号并立刻显示新名字。
+  testWidgets('个人信息页可修改昵称', (tester) async {
+    final _FakeAuthApi api = _FakeAuthApi();
+    final AuthRepository auth = await _auth(api: api);
+    await _signIn(auth);
+    await _pumpDesign(
+      tester,
+      const PersonalInfoPage(),
+      settings: AppSettings(),
+      auth: auth,
+    );
+
+    expect(find.text('Riley Carter'), findsWidgets);
+
+    await tester.tap(find.byKey(PersonalInfoPage.nameKey));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit name'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(PersonalInfoPage.nameFieldKey),
+      '  新名字  ',
+    );
+    await tester.tap(find.byKey(PersonalInfoPage.nameSaveKey));
+    await tester.pumpAndSettle();
+
+    expect(api.lastDisplayName, '新名字');
+    expect(auth.displayName, '新名字');
+    expect(find.text('新名字'), findsWidgets);
   });
 
   // 共享项目页只列 members > 1 的项目；个人项目（members = 1）不出现，
@@ -5382,6 +5426,54 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(TaskSubtasksPage), findsOneWidget);
       expect(find.text('Files & links'), findsOneWidget);
+    });
+
+    testWidgets('C07 任务详情：点标题就地改名，点描述进入编辑', (WidgetTester tester) async {
+      final TodayTask task = todaySampleTasks().first;
+      final TaskDetailStore store = TaskDetailStore(now: wed);
+      TaskDetail? last;
+      await _pumpDesign(
+        tester,
+        TaskDetailPage(
+          task: task,
+          store: store,
+          now: wed,
+          onChanged: (TaskDetail detail) => last = detail,
+        ),
+      );
+
+      // 标题：点一下变成输入框，回车保存。
+      await tester.tap(find.byKey(TaskDetailPage.titleKey));
+      await tester.pumpAndSettle();
+      expect(find.byKey(TaskDetailPage.titleFieldKey), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(TaskDetailPage.titleFieldKey),
+        '新的任务名',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(TaskDetailPage.titleFieldKey), findsNothing);
+      expect(find.text('新的任务名'), findsOneWidget);
+      expect(store.detailFor(task).titleKey, '新的任务名');
+      expect(last?.titleKey, '新的任务名');
+
+      // 描述：点正文打开编辑抽屉，保存后回写。
+      await tester.tap(find.byKey(TaskDetailPage.descriptionKey));
+      await tester.pumpAndSettle();
+      expect(find.byKey(TaskDetailPage.descriptionFieldKey), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(TaskDetailPage.descriptionFieldKey),
+        '补充说明：先跟设计确认版式。',
+      );
+      await tester.tap(find.byKey(TaskDetailPage.descriptionSaveKey));
+      await tester.pumpAndSettle();
+
+      expect(store.detailFor(task).descriptionKey, '补充说明：先跟设计确认版式。');
+      expect(find.text('补充说明：先跟设计确认版式。'), findsOneWidget);
+      expect(last?.descriptionKey, '补充说明：先跟设计确认版式。');
     });
 
     testWidgets('C07 重复任务：更多菜单可跳过本次', (WidgetTester tester) async {

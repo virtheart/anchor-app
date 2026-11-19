@@ -51,7 +51,11 @@ class TaskDetailPage extends StatefulWidget {
   static const Key moreKey = Key('task_detail_more');
   static const Key shareKey = Key('task_detail_share');
   static const Key checkboxKey = Key('task_detail_checkbox');
+  static const Key titleKey = Key('task_detail_title');
+  static const Key titleFieldKey = Key('task_detail_title_field');
   static const Key descriptionKey = Key('task_detail_description');
+  static const Key descriptionFieldKey = Key('task_detail_description_field');
+  static const Key descriptionSaveKey = Key('task_detail_description_save');
   static const Key moreSubtasksKey = Key('task_more_subtasks');
   static const Key moreActivityKey = Key('task_more_activity');
   static const Key moreSkipKey = Key('task_more_skip');
@@ -84,17 +88,146 @@ class TaskDetailPage extends StatefulWidget {
 class _TaskDetailPageState extends State<TaskDetailPage> {
   late TaskDetail _detail;
 
+  /// 标题就地编辑：点标题变成输入框，回车或失焦保存。
+  bool _editingTitle = false;
+  final TextEditingController _titleController = TextEditingController();
+  final FocusNode _titleFocus = FocusNode();
+
+  /// 描述抽屉的 controller 由页面持有：关闭动画期间还会重建。
+  final TextEditingController _descriptionController = TextEditingController();
+
   @override
   void initState() {
     super.initState();
     _detail = widget.initialDetail ?? widget.store.detailFor(widget.task);
     if (widget.initialDetail != null) widget.store.save(_detail);
+    _titleFocus.addListener(() {
+      if (!_titleFocus.hasFocus && _editingTitle) _commitTitle();
+    });
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _titleFocus.dispose();
+    _descriptionController.dispose();
+    super.dispose();
   }
 
   void _save(TaskDetail next) {
     widget.store.save(next);
     setState(() => _detail = next);
     widget.onChanged?.call(next);
+  }
+
+  void _startTitleEdit() {
+    final AppStrings s = AppStrings.of(context);
+    _titleController.text = s.taskTitle(_detail.titleKey);
+    _titleController.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _titleController.text.length,
+    );
+    setState(() => _editingTitle = true);
+    _titleFocus.requestFocus();
+  }
+
+  void _commitTitle() {
+    if (!_editingTitle) return;
+    final AppStrings s = AppStrings.of(context);
+    final String value = _titleController.text.trim();
+    setState(() => _editingTitle = false);
+    if (value.isEmpty) {
+      _toast(s.taskDetailTitleEmpty);
+      return;
+    }
+    if (value == s.taskTitle(_detail.titleKey)) return;
+    _save(_detail.copyWith(titleKey: value));
+  }
+
+  Future<void> _openDescriptionEditor() async {
+    final AppStrings s = AppStrings.of(context);
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    final String current = _detail.descriptionKey.isEmpty
+        ? ''
+        : s.taskDetailText(_detail.descriptionKey);
+    final TextEditingController controller = _descriptionController
+      ..text = current;
+    final String? result = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: c.bgSurface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+      ),
+      builder: (BuildContext sheetContext) => Padding(
+        padding: EdgeInsets.only(
+          left: 20,
+          right: 20,
+          top: 16,
+          bottom: MediaQuery.viewInsetsOf(sheetContext).bottom + 20,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              s.taskDetailDescriptionTitle,
+              style: AppTextStyles.headingH5.copyWith(color: c.textPrimary),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: TaskDetailPage.descriptionFieldKey,
+              controller: controller,
+              autofocus: true,
+              maxLines: 6,
+              minLines: 4,
+              maxLength: 2000,
+              textInputAction: TextInputAction.newline,
+              style: AppTextStyles.bodyLargeRegular.copyWith(
+                color: c.textPrimary,
+              ),
+              decoration: InputDecoration(
+                hintText: s.taskDetailAddDescription,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                ),
+              ),
+            ),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.of(sheetContext).pop(),
+                    child: Text(s.cancelLabel),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton(
+                    key: TaskDetailPage.descriptionSaveKey,
+                    onPressed: () =>
+                        Navigator.of(sheetContext).pop(controller.text.trim()),
+                    child: Text(s.saveLabel),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    if (result == null || !mounted) return;
+    if (result == current) return;
+    _save(_detail.copyWith(descriptionKey: result));
+  }
+
+  void _toast(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   void _toggleDone() => _save(_detail.copyWith(done: !_detail.done));
@@ -368,29 +501,65 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
                     color: widget.task.highlighted
                         ? c.highlightMarker
                         : Colors.transparent,
-                    child: Text(
-                      title,
-                      style: AppTextStyles.headingH2.copyWith(
-                        color: widget.task.highlighted
-                            ? c.highlightOnMarker
-                            : c.textPrimary,
-                      ),
-                    ),
+                    child: _editingTitle
+                        ? TextField(
+                            key: TaskDetailPage.titleFieldKey,
+                            controller: _titleController,
+                            focusNode: _titleFocus,
+                            autofocus: true,
+                            maxLines: null,
+                            maxLength: 500,
+                            textInputAction: TextInputAction.done,
+                            onSubmitted: (_) => _commitTitle(),
+                            style: AppTextStyles.headingH2.copyWith(
+                              color: widget.task.highlighted
+                                  ? c.highlightOnMarker
+                                  : c.textPrimary,
+                            ),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              counterText: '',
+                              hintText: s.taskDetailTitleHint,
+                              contentPadding: EdgeInsets.zero,
+                              border: UnderlineInputBorder(
+                                borderSide: BorderSide(
+                                  color: c.textPrimary.withValues(alpha: 0.3),
+                                ),
+                              ),
+                            ),
+                          )
+                        : GestureDetector(
+                            key: TaskDetailPage.titleKey,
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _startTitleEdit,
+                            child: Text(
+                              title,
+                              style: AppTextStyles.headingH2.copyWith(
+                                color: widget.task.highlighted
+                                    ? c.highlightOnMarker
+                                    : c.textPrimary,
+                              ),
+                            ),
+                          ),
                   ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 14),
-          Text(
-            _detail.descriptionKey.isEmpty
-                ? s.captureNoDescription
-                : s.taskDetailText(_detail.descriptionKey),
-            key: TaskDetailPage.descriptionKey,
-            style: AppTextStyles.bodyLargeRegular.copyWith(
-              color: _detail.descriptionKey.isEmpty
-                  ? c.textTertiary
-                  : c.textSecondary,
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _openDescriptionEditor,
+            child: Text(
+              _detail.descriptionKey.isEmpty
+                  ? s.taskDetailAddDescription
+                  : s.taskDetailText(_detail.descriptionKey),
+              key: TaskDetailPage.descriptionKey,
+              style: AppTextStyles.bodyLargeRegular.copyWith(
+                color: _detail.descriptionKey.isEmpty
+                    ? c.textTertiary
+                    : c.textSecondary,
+              ),
             ),
           ),
           const SizedBox(height: 20),

@@ -1050,6 +1050,16 @@ class AppStrings {
   String get avatarChangeTitle => _zh ? '更换头像' : 'Change photo';
   String get avatarFromGallery => _zh ? '从相册选择' : 'Choose from library';
   String get avatarFromCamera => _zh ? '拍照' : 'Take a photo';
+  String get avatarCropTitle => _zh ? '调整头像' : 'Adjust photo';
+  String get avatarCropConfirm => _zh ? '使用' : 'Use';
+  String get avatarCropHint =>
+      _zh ? '双指缩放、拖动调整位置' : 'Pinch to zoom, drag to reposition';
+  String get profileNameEditTitle => _zh ? '修改昵称' : 'Edit name';
+  String get profileNameHint => _zh ? '2-24 个字符' : '2-24 characters';
+  String get profileNameEmpty => _zh ? '昵称不能为空' : 'Name cannot be empty';
+  String get profileNameTooLong =>
+      _zh ? '昵称最多 24 个字符' : 'Name can be at most 24 characters';
+  String get profileNameSaved => _zh ? '昵称已更新' : 'Name updated';
   String get avatarUploading => _zh ? '头像上传中…' : 'Uploading photo…';
   String get avatarUploaded => _zh ? '头像已更新' : 'Photo updated';
   String get avatarUploadFailed =>
@@ -2101,6 +2111,7 @@ class AppStrings {
   String notificationTitle(String key) => switch (key) {
     'task_reminder_title' => _zh ? '任务提醒' : 'Task reminder',
     'habit_reminder_title' => _zh ? '习惯提醒' : 'Habit reminder',
+    'membership_granted_title' => _zh ? 'Pro 会员已开通' : 'Pro unlocked',
     'mention_title' => _zh ? 'Jonah 提到了你' : 'Jonah mentioned you',
     'assign_title' =>
       _zh ? 'Maya 给你分配了主视觉图方案' : 'Maya assigned you Hero image options',
@@ -3026,6 +3037,12 @@ class AppStrings {
 
   /// 其他任务没有设计稿里的完整示例内容时，详情页不画空段落。
   String get captureNoDescription => _zh ? '还没有描述' : 'No description yet';
+
+  String get taskDetailAddDescription => _zh ? '添加描述' : 'Add description';
+  String get taskDetailDescriptionTitle => _zh ? '任务描述' : 'Task description';
+  String get taskDetailTitleHint => _zh ? '任务名称' : 'Task name';
+  String get taskDetailTitleEmpty => _zh ? '任务名称不能为空' : 'Task name is required';
+  String get taskDetailRenameHint => _zh ? '回车保存' : 'Press enter to save';
 
   /// C07–C09 的示例内容与固定文案。数据层只存 key，切语言时在这里解析。
   String taskDetailText(String key) => switch (key) {

@@ -8,16 +8,20 @@ import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
+import 'package:anchor_app/features/profile/widgets/avatar_crop_page.dart';
 import 'package:anchor_app/features/profile/widgets/settings_kit.dart';
 import 'package:anchor_app/widgets/user_avatar.dart';
 
-/// 个人信息：当前账号资料，头像可点击更换。
+/// 个人信息：当前账号资料，头像可裁剪更换，昵称可直接修改。
 class PersonalInfoPage extends StatefulWidget {
   const PersonalInfoPage({super.key});
 
   static const Key avatarKey = Key('personal_info_avatar');
   static const Key galleryKey = Key('avatar_from_gallery');
   static const Key cameraKey = Key('avatar_from_camera');
+  static const Key nameKey = Key('personal_info_name');
+  static const Key nameFieldKey = Key('personal_info_name_field');
+  static const Key nameSaveKey = Key('personal_info_name_save');
 
   @override
   State<PersonalInfoPage> createState() => _PersonalInfoPageState();
@@ -25,7 +29,16 @@ class PersonalInfoPage extends StatefulWidget {
 
 class _PersonalInfoPageState extends State<PersonalInfoPage> {
   final ImagePicker _picker = ImagePicker();
+
+  /// 昵称输入框的 controller 由页面持有，抽屉关闭动画期间还要被重建。
+  final TextEditingController _nameController = TextEditingController();
   bool _uploading = false;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
 
   Future<void> _chooseSource() async {
     if (_uploading) return;
@@ -89,9 +102,9 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
     try {
       picked = await _picker.pickImage(
         source: source,
-        maxWidth: 1024,
-        maxHeight: 1024,
-        imageQuality: 85,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 90,
       );
     } catch (_) {
       if (mounted) _toast(s.avatarUploadFailed);
@@ -99,11 +112,17 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
     }
     if (picked == null || !mounted) return;
 
-    final Uint8List bytes = await picked.readAsBytes();
+    Uint8List bytes = await picked.readAsBytes();
     if (!mounted) return;
+
+    // 先让用户框选构图，取消就整单放弃，不传原图上去。
+    final Uint8List? cropped = await AvatarCropPage.show(context, bytes);
+    if (cropped == null || !mounted) return;
+    bytes = cropped;
+
     setState(() => _uploading = true);
     try {
-      await auth.updateAvatar(bytes: bytes, filename: picked.name);
+      await auth.updateAvatar(bytes: bytes, filename: 'avatar.png');
       if (mounted) _toast(s.avatarUploaded);
     } on ApiException catch (error) {
       if (mounted) _toast(error.detail ?? s.avatarUploadFailed);
@@ -112,6 +131,141 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
     } finally {
       if (mounted) setState(() => _uploading = false);
     }
+  }
+
+  Future<void> _editName() async {
+    final AuthRepository auth = AuthScope.of(context);
+    final AppStrings s = AppStrings.of(context);
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    final TextEditingController controller = _nameController
+      ..text = auth.displayName
+      ..selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: auth.displayName.length,
+      );
+    // 请求在抽屉里发：失败时错误就显示在输入框下方，抽屉不会被关掉。
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: c.bgSurface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+      ),
+      builder: (BuildContext sheetContext) {
+        String? error;
+        bool saving = false;
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setSheetState) {
+            Future<void> submit() async {
+              final String value = controller.text.trim();
+              if (value.isEmpty) {
+                setSheetState(() => error = s.profileNameEmpty);
+                return;
+              }
+              if (value.runes.length > 24) {
+                setSheetState(() => error = s.profileNameTooLong);
+                return;
+              }
+              if (value == auth.displayName) {
+                Navigator.of(sheetContext).pop();
+                return;
+              }
+              setSheetState(() {
+                saving = true;
+                error = null;
+              });
+              try {
+                await auth.updateDisplayName(value);
+                if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+              } on ApiException catch (apiError) {
+                if (!sheetContext.mounted) return;
+                setSheetState(() {
+                  saving = false;
+                  error = apiError.detail ?? s.networkErrorTitle;
+                });
+              } catch (_) {
+                if (!sheetContext.mounted) return;
+                setSheetState(() {
+                  saving = false;
+                  error = s.networkErrorTitle;
+                });
+              }
+            }
+
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 20,
+                right: 20,
+                top: 16,
+                bottom: MediaQuery.viewInsetsOf(context).bottom + 20,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    s.profileNameEditTitle,
+                    style: AppTextStyles.headingH5.copyWith(
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    key: PersonalInfoPage.nameFieldKey,
+                    controller: controller,
+                    autofocus: true,
+                    maxLength: 24,
+                    enabled: !saving,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => submit(),
+                    style: AppTextStyles.bodyLargeRegular.copyWith(
+                      color: c.textPrimary,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: s.profileNameHint,
+                      errorText: error,
+                      counterText: '',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: saving
+                              ? null
+                              : () => Navigator.of(sheetContext).pop(),
+                          child: Text(s.cancelLabel),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton(
+                          key: PersonalInfoPage.nameSaveKey,
+                          onPressed: saving ? null : submit,
+                          child: saving
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Text(s.saveLabel),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   void _toast(String message) {
@@ -171,9 +325,12 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
           showLabel: false,
           rows: <Widget>[
             SettingsRow(
+              key: PersonalInfoPage.nameKey,
               icon: Icons.badge_outlined,
               title: s.personalName,
               value: auth.displayName,
+              showChevron: true,
+              onTap: _editName,
             ),
             SettingsRow(
               icon: Icons.alternate_email,

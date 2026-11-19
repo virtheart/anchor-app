@@ -382,6 +382,7 @@ class OnboardingPayload {
 /// 引导里采集的偏好可在设置页继续修改；只发送真正变化的字段。
 class ProfilePreferencesUpdate {
   const ProfilePreferencesUpdate({
+    this.displayName,
     this.workStart,
     this.workEnd,
     this.energyPeak,
@@ -391,6 +392,8 @@ class ProfilePreferencesUpdate {
     this.gender,
   });
 
+  /// 昵称存在账号上，和档案字段分开，没完成引导也能改。
+  final String? displayName;
   final String? workStart;
   final String? workEnd;
   final String? energyPeak;
@@ -400,6 +403,7 @@ class ProfilePreferencesUpdate {
   final String? gender;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
+    'display_name': ?displayName,
     'work_start': ?workStart,
     'work_end': ?workEnd,
     'energy_peak': ?energyPeak,

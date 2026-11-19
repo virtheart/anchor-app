@@ -160,6 +160,7 @@ class TaskDetail {
   int get doneSubtasks => subtasks.where((TaskSubtask s) => s.done).length;
 
   TaskDetail copyWith({
+    String? titleKey,
     String? descriptionKey,
     DateTime? date,
     bool replaceDate = false,
@@ -175,7 +176,7 @@ class TaskDetail {
     bool? done,
   }) => TaskDetail(
     id: id,
-    titleKey: titleKey,
+    titleKey: titleKey ?? this.titleKey,
     descriptionKey: descriptionKey ?? this.descriptionKey,
     date: replaceDate ? date : (date ?? this.date),
     time: time ?? this.time,
