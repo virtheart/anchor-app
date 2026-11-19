@@ -422,6 +422,8 @@ class _Avatar extends StatelessWidget {
         return _IconTile(icon: Icons.groups_outlined);
       case NotificationKind.streak:
         return _IconTile(icon: Icons.bolt_outlined);
+      case NotificationKind.membership:
+        return _IconTile(icon: Icons.workspace_premium_outlined);
     }
   }
 }

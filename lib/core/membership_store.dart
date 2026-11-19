@@ -49,6 +49,35 @@ class MembershipStore extends ChangeNotifier {
     }
   }
 
+  /// 收到服务端的账号快照（WebSocket `type=account`）后覆盖本地会员状态。
+  ///
+  /// 推送里只有关键字段，没有兑换记录与今日用量，所以缺省项沿用当前值，
+  /// 免得实时更新把「今天已经用掉的次数」清成 0。
+  void applyRemote(Map<String, dynamic> json) {
+    if (_userId == null) return;
+    final MembershipData incoming = MembershipData.fromJson(json);
+    final MembershipData? current = _data;
+    _data = current == null
+        ? incoming
+        : MembershipData(
+            plan: incoming.plan,
+            planName: incoming.planName,
+            active: incoming.active,
+            expiresAt: incoming.expiresAt,
+            assistantDailyLimit: incoming.assistantDailyLimit,
+            assistantUsedToday: json.containsKey('assistant_used_today')
+                ? incoming.assistantUsedToday
+                : current.assistantUsedToday,
+            proDailyLimit: incoming.proDailyLimit,
+            redemptions: incoming.redemptions.isEmpty
+                ? current.redemptions
+                : incoming.redemptions,
+          );
+    _loading = false;
+    _failed = false;
+    notifyListeners();
+  }
+
   Future<String> redeem(String code) async {
     if (_userId == null) return '请先登录';
     _redeeming = true;

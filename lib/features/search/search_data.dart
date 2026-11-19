@@ -49,6 +49,7 @@ enum NotificationKind {
   habit,
   project,
   streak,
+  membership,
 }
 
 enum NotificationFilter { all, reminders, mentions, assigned, projects }
@@ -141,6 +142,7 @@ class AppNotification {
     final String? titleKey = switch (data.kind) {
       'task_reminder' => 'task_reminder_title',
       'habit_reminder' => 'habit_reminder_title',
+      'membership' => 'membership_granted_title',
       _ => null,
     };
     return AppNotification(
@@ -157,6 +159,7 @@ class AppNotification {
         'invitation_declined' ||
         'member_removed' => NotificationKind.project,
         'streak' => NotificationKind.streak,
+        'membership' => NotificationKind.membership,
         _ => NotificationKind.reminder,
       },
       titleKey: titleKey,
@@ -184,6 +187,9 @@ class NotificationsStore extends ChangeNotifier {
     NotificationSocketClient? socket,
     List<AppNotification>? items,
     DateTime Function()? clock,
+    this.onAccount,
+    this.onIncoming,
+    this.onReady,
   }) : _api = api,
        _socket = socket,
        _clock = clock ?? DateTime.now,
@@ -192,6 +198,18 @@ class NotificationsStore extends ChangeNotifier {
            (api == null && socket == null
                ? notificationsSample()
                : const <AppNotification>[]);
+
+  /// 账号快照（`type=account`）：会员开通、账号被停用这类后台动作。
+  ///
+  /// 数据层不自己改会员状态——会员归 [MembershipStore]，登录态归
+  /// [AuthRepository]，这里只把消息交出去，避免两个地方各存一份。
+  final void Function(Map<String, dynamic> payload)? onAccount;
+
+  /// 前台收到新通知：通知中心是被动入口，必须再给一次可见的反馈。
+  final void Function(AppNotification item)? onIncoming;
+
+  /// 每次握手成功（含断线重连）：用来补齐离线期间错过的状态。
+  final VoidCallback? onReady;
 
   static const int _maxItems = 200;
 
@@ -453,22 +471,34 @@ class NotificationsStore extends ChangeNotifier {
     if (_detached || generation != _generation) return;
     final dynamic decoded = raw is String ? jsonDecode(raw) : raw;
     if (decoded is! Map<String, dynamic>) return;
+    handleSocketMessage(decoded);
+  }
+
+  /// 处理一条实时消息；单独抽出来是为了让测试不依赖真的 WebSocket。
+  void handleSocketMessage(Map<String, dynamic> decoded) {
     final String type = decoded['type'] as String? ?? '';
-    if (type == 'ready' || type == 'unread') {
-      _serverUnread = (decoded['unread_count'] as num?)?.toInt() ?? 0;
-      notifyListeners();
-      return;
-    }
-    if (type == 'notification') {
-      final dynamic payload = decoded['notification'];
-      if (payload is! Map<String, dynamic>) return;
-      final NotificationData data = NotificationData.fromJson(payload);
-      if (_items.any((AppNotification n) => n.id == data.id)) return;
-      _items = <AppNotification>[
-        AppNotification.fromServer(data, _clock()),
-        ..._items,
-      ].take(_maxItems).toList(growable: false);
-      notifyListeners();
+    switch (type) {
+      case 'ready':
+        _serverUnread = (decoded['unread_count'] as num?)?.toInt() ?? 0;
+        notifyListeners();
+        onReady?.call();
+      case 'unread':
+        _serverUnread = (decoded['unread_count'] as num?)?.toInt() ?? 0;
+        notifyListeners();
+      case 'account':
+        onAccount?.call(decoded);
+      case 'notification':
+        final dynamic payload = decoded['notification'];
+        if (payload is! Map<String, dynamic>) return;
+        final NotificationData data = NotificationData.fromJson(payload);
+        if (_items.any((AppNotification n) => n.id == data.id)) return;
+        final AppNotification item = AppNotification.fromServer(data, _clock());
+        _items = <AppNotification>[
+          item,
+          ..._items,
+        ].take(_maxItems).toList(growable: false);
+        notifyListeners();
+        onIncoming?.call(item);
     }
   }
 

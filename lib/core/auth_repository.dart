@@ -306,6 +306,12 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
     _applyMe(me);
   }
 
+  /// 昵称与档案同样走 PATCH /profile，只是它落在账号上。
+  Future<void> updateDisplayName(String displayName) =>
+      updateProfilePreferences(
+        ProfilePreferencesUpdate(displayName: displayName),
+      );
+
   Future<void> updateAvatar({
     required Uint8List bytes,
     required String filename,
@@ -314,6 +320,42 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
       (String token) => _api.uploadAvatar(token, bytes, filename: filename),
     );
     _applyMe(me);
+  }
+
+  /// 服务端通过 WebSocket 推来的账号快照（`type=account`）。
+  ///
+  /// 只覆盖账号本身（昵称 / 头像 / 状态），档案与登录态仍以 `/me` 为准；
+  /// 换账号时推来的旧消息直接丢弃，避免把新登录用户覆盖成上一个人。
+  void applyRemoteUser(Map<String, dynamic> json) {
+    final AppUser? current = _user;
+    if (current == null) return;
+    final AppUser incoming;
+    try {
+      incoming = AppUser.fromJson(json);
+    } on TypeError {
+      return;
+    }
+    if (incoming.id != current.id) return;
+    _user = incoming;
+    _cacheMe(
+      MeData(
+        user: incoming,
+        hasPassword: _hasPassword,
+        profile: _profile,
+        onboardingCompleted: _onboardingCompleted,
+      ),
+    );
+    notifyListeners();
+  }
+
+  /// 重新拉一次 `/me`：断线重连后补齐错过的资料 / 状态变化，失败保持静默。
+  Future<void> refreshMe() async {
+    if (_accessToken == null) return;
+    try {
+      _applyMe(await _withAuth(_api.me));
+    } on ApiException {
+      return;
+    }
   }
 
   Future<List<AccountSession>> sessions() => _withAuth(_account.sessions);

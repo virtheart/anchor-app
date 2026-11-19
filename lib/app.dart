@@ -35,6 +35,7 @@ import 'package:anchor_app/features/habits/habit_scope.dart';
 import 'package:anchor_app/features/habits/habits_data.dart';
 import 'package:anchor_app/features/search/notifications_page.dart';
 import 'package:anchor_app/features/search/search_data.dart';
+import 'package:anchor_app/features/search/widgets/in_app_banner.dart';
 import 'package:anchor_app/features/splash/splash_page.dart';
 import 'package:anchor_app/features/today/reminder_alarm_page.dart';
 
@@ -78,6 +79,11 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
   Timer? _foregroundReminderTimer;
   final Set<String> _handledForegroundReminders = <String>{};
   bool _inForeground = true;
+  late final InAppBannerHost _banner = InAppBannerHost(
+    overlay: () => _navigatorKey.currentState?.overlay,
+  );
+  /// 首次握手紧跟在登录后的全量加载之后，不必再补一次；重连才需要。
+  bool _socketReadyOnce = false;
 
   @override
   void initState() {
@@ -118,7 +124,53 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
           tokens: auth,
           refreshToken: auth.refreshAccessToken,
         ),
+        onAccount: _handleAccountPush,
+        onIncoming: _showNotificationBanner,
+        onReady: _handleSocketReady,
       );
+
+  /// 服务端推来的账号快照：会员状态、账号是否被停用都在这里落地。
+  void _handleAccountPush(Map<String, dynamic> payload) {
+    final dynamic user = payload['user'];
+    if (user is Map<String, dynamic>) {
+      widget.auth.applyRemoteUser(user);
+      // 后台停用账号会同时吊销会话，这里先主动登出，别等下一个请求 401。
+      if (user['status'] is String && user['status'] != 'active') {
+        unawaited(widget.auth.signOut());
+        return;
+      }
+    }
+    final dynamic membership = payload['membership'];
+    if (membership is Map<String, dynamic>) {
+      _membership.applyRemote(membership);
+    }
+  }
+
+  void _handleSocketReady() {
+    if (!_socketReadyOnce) {
+      _socketReadyOnce = true;
+      return;
+    }
+    // 断线期间错过的会员开通 / 资料变更，靠这一次补齐。
+    unawaited(_membership.refresh());
+    unawaited(widget.auth.refreshMe());
+  }
+
+  /// 前台收到新通知时顶部弹一条，点它进通知中心。
+  void _showNotificationBanner(AppNotification item) {
+    if (!_inForeground) return;
+    // 任务 / 习惯提醒在前台由全屏唤醒页负责，不再叠一条横幅。
+    if (item.kind == NotificationKind.reminder ||
+        item.kind == NotificationKind.habit) {
+      return;
+    }
+    final AppStrings strings = _strings();
+    _banner.show(
+      title: item.displayTitle(strings),
+      body: item.displayBody(strings),
+      onTap: _openNotifications,
+    );
+  }
 
   @override
   void didUpdateWidget(covariant AnchorTodoApp oldWidget) {
@@ -172,6 +224,8 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     }
     if (userId == _notificationUserId) return;
     _notificationUserId = userId;
+    _socketReadyOnce = false;
+    _banner.hide();
     unawaited(_push.setSignedIn(userId != null));
     _scheduleCalendarSync();
     if (userId == null) {
@@ -477,6 +531,7 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     _membership.dispose();
     _calendarSync.dispose();
     _localNotifications.dispose();
+    _banner.dispose();
     super.dispose();
   }
 
