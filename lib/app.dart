@@ -219,11 +219,13 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
   /// 服务端已经算好的 remind_at，这里只负责按免打扰和权限开关取舍。
   Future<void> _scheduleLocalReminders() async {
     final bool enabled =
+        widget.settings.backgroundReminderConsent &&
         widget.settings.taskReminders &&
         widget.auth.state == AuthSessionState.ready &&
         widget.auth.user != null &&
         widget.auth.profile?.taskRemindersEnabled != false;
     final bool habitsEnabled =
+        widget.settings.backgroundReminderConsent &&
         widget.auth.state == AuthSessionState.ready &&
         widget.auth.user != null &&
         widget.auth.profile?.habitRemindersEnabled != false;

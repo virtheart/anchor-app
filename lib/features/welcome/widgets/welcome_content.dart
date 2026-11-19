@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/login_provider.dart';
+import 'package:anchor_app/features/auth/widgets/legal_consent_checkbox.dart';
 import 'package:anchor_app/features/welcome/widgets/login_button.dart';
 import 'package:anchor_app/features/welcome/widgets/welcome_button.dart';
 import 'package:anchor_app/widgets/home_indicator.dart';
@@ -19,6 +20,8 @@ class WelcomeContent extends StatelessWidget {
     required this.slide,
     required this.onLogin,
     required this.onEmail,
+    required this.legalAccepted,
+    required this.onLegalChanged,
     required this.x,
     required this.y,
   });
@@ -38,6 +41,10 @@ class WelcomeContent extends StatelessWidget {
   /// 邮箱登录：进入 A05/A07 邮箱认证页，不再直接进主页面。
   final Future<void> Function() onEmail;
 
+  /// 首次登录的隐私合规勾选。未勾选时由页面拦住所有登录入口。
+  final bool legalAccepted;
+  final ValueChanged<bool> onLegalChanged;
+
   final double Function(double) x;
   final double Function(double) y;
 
@@ -54,14 +61,14 @@ class WelcomeContent extends StatelessWidget {
             Positioned(
               key: const Key('welcome_brand_glyph'),
               left: x(20),
-              top: y(516),
+              top: y(492),
               width: x(40),
               height: y(40),
               child: const _BrandGlyph(),
             ),
             Positioned(
               left: x(20),
-              top: y(572),
+              top: y(548),
               width: x(362),
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 450),
@@ -77,7 +84,7 @@ class WelcomeContent extends StatelessWidget {
             ),
             Positioned(
               left: x(20),
-              top: y(624),
+              top: y(600),
               width: x(330),
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 450),
@@ -96,7 +103,7 @@ class WelcomeContent extends StatelessWidget {
             if (logins.isNotEmpty)
               Positioned(
                 left: x(20),
-                top: y(708),
+                top: y(684),
                 width: x(362),
                 height: y(56),
                 child: Row(
@@ -122,13 +129,23 @@ class WelcomeContent extends StatelessWidget {
               ),
             Positioned(
               left: x(20),
-              top: y(780),
+              top: y(756),
               width: x(362),
               height: y(44),
               child: WelcomeButton(
                 label: strings.continueWithEmail,
                 icon: Icons.mail_outline,
                 onTap: onEmail,
+              ),
+            ),
+            // 登录前的一次性合规勾选：未勾选时页面拦住邮箱 / 第三方入口。
+            Positioned(
+              left: x(20),
+              top: y(810),
+              width: x(362),
+              child: LegalConsentCheckbox(
+                value: legalAccepted,
+                onChanged: onLegalChanged,
               ),
             ),
             HomeIndicator(color: AppWelcomeColors.homeIndicatorOf(context)),

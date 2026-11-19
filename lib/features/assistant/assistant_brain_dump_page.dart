@@ -91,6 +91,7 @@ class _AssistantBrainDumpPageState extends State<AssistantBrainDumpPage> {
   bool _applying = false;
   String? _error;
   String _recognizedText = '';
+  String _source = '';
   Timer? _debounce;
   List<_DumpItem> _items = const <_DumpItem>[];
   final Set<String> _selected = <String>{};
@@ -144,6 +145,7 @@ class _AssistantBrainDumpPageState extends State<AssistantBrainDumpPage> {
         _selected.clear();
         _error = null;
         _recognizedText = '';
+        _source = '';
       });
       return;
     }
@@ -171,6 +173,7 @@ class _AssistantBrainDumpPageState extends State<AssistantBrainDumpPage> {
       setState(() {
         _items = items;
         _recognizedText = text;
+        _source = result.source;
         _selected
           ..clear()
           ..addAll(items.map((_DumpItem item) => item.id));
@@ -271,6 +274,7 @@ class _AssistantBrainDumpPageState extends State<AssistantBrainDumpPage> {
         _items = const <_DumpItem>[];
         _selected.clear();
         _recognizedText = '';
+        _source = '';
         _error = null;
       }
     });
@@ -494,6 +498,13 @@ class _AssistantBrainDumpPageState extends State<AssistantBrainDumpPage> {
                       ],
                     ),
                   ),
+                  if (!_sample && _source == 'deepseek' && _items.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 8),
+                    const Padding(
+                      padding: EdgeInsets.only(left: 30),
+                      child: AiGeneratedBadge(compact: true),
+                    ),
+                  ],
                   if (_items.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 16),
                     Container(

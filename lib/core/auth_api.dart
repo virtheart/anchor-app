@@ -305,6 +305,24 @@ class OAuthProviderAvailability {
       );
 }
 
+/// 客户端注册微信 SDK 需要的公开参数；AppSecret 只在服务端使用。
+class WechatClientConfig {
+  const WechatClientConfig({required this.appId, this.universalLink});
+
+  final String appId;
+
+  /// iOS 注册微信 SDK 必需；Android 会忽略。
+  final String? universalLink;
+
+  factory WechatClientConfig.fromJson(Map<String, dynamic> json) {
+    final String? link = json['universal_link'] as String?;
+    return WechatClientConfig(
+      appId: json['app_id'] as String? ?? '',
+      universalLink: link == null || link.isEmpty ? null : link,
+    );
+  }
+}
+
 /// 第三方登录结果：已关联直接给 tokens；未关联只给一次性 ticket，等用户选择。
 class OAuthLoginResult {
   const OAuthLoginResult({this.tokens, this.ticket});
@@ -486,6 +504,19 @@ abstract interface class AuthApi {
   Future<AuthTokens> registerWithDouyin({required String ticket});
 
   Future<AuthTokens> bindDouyin({
+    required String ticket,
+    required LoginChannel channel,
+    required String target,
+    required String code,
+  });
+
+  Future<WechatClientConfig> wechatClientConfig();
+
+  Future<OAuthLoginResult> loginWithWechat({required String authCode});
+
+  Future<AuthTokens> registerWithWechat({required String ticket});
+
+  Future<AuthTokens> bindWithWechat({
     required String ticket,
     required LoginChannel channel,
     required String target,
@@ -891,6 +922,57 @@ class DioAuthApi implements AuthApi {
     final Response<dynamic> response = await _guard(
       _dio.post<dynamic>(
         '/auth/oauth/douyin/bind',
+        data: await _loginBody(<String, dynamic>{
+          'ticket': ticket,
+          'channel': channel.wire,
+          'target': channel.normalize(target),
+          'code': code,
+        }),
+      ),
+    );
+    return AuthTokens.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<WechatClientConfig> wechatClientConfig() async {
+    final Response<dynamic> response = await _guard(
+      _dio.get<dynamic>('/auth/oauth/wechat/config'),
+    );
+    return WechatClientConfig.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<OAuthLoginResult> loginWithWechat({required String authCode}) async {
+    final Response<dynamic> response = await _guard(
+      _dio.post<dynamic>(
+        '/auth/oauth/wechat/login',
+        data: await _loginBody(<String, dynamic>{'auth_code': authCode}),
+      ),
+    );
+    return OAuthLoginResult.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<AuthTokens> registerWithWechat({required String ticket}) async {
+    final Response<dynamic> response = await _guard(
+      _dio.post<dynamic>(
+        '/auth/oauth/wechat/register',
+        data: await _loginBody(<String, dynamic>{'ticket': ticket}),
+      ),
+    );
+    return AuthTokens.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<AuthTokens> bindWithWechat({
+    required String ticket,
+    required LoginChannel channel,
+    required String target,
+    required String code,
+  }) async {
+    final Response<dynamic> response = await _guard(
+      _dio.post<dynamic>(
+        '/auth/oauth/wechat/bind',
         data: await _loginBody(<String, dynamic>{
           'ticket': ticket,
           'channel': channel.wire,

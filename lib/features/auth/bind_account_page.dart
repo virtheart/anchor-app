@@ -84,6 +84,13 @@ class _BindAccountPageState extends State<BindAccountPage> {
             target: identifier,
             code: code,
           );
+        case LoginProvider.wechat:
+          await widget.auth.bindWithWechat(
+            ticket: widget.ticket,
+            channel: channel,
+            target: identifier,
+            code: code,
+          );
         default:
           await widget.auth.bindAlipay(
             ticket: widget.ticket,

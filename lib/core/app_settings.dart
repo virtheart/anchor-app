@@ -144,6 +144,10 @@ class AppSettings extends ChangeNotifier {
   bool _comments = false;
   bool _quietHours = false;
 
+  /// 后台自启动提醒的明示同意：默认关闭。
+  /// 用户开启后才允许 App 退出后由闹钟拉起通知/提醒页。
+  bool _backgroundReminderConsent = false;
+
   // ── 隐私设置（本地保存） ──────────────────────────────────────────────────
   bool _personalizedContent = true;
   bool _usageAnalytics = true;
@@ -165,6 +169,10 @@ class AppSettings extends ChangeNotifier {
 
   /// OPPO / vivo 的「后台弹出界面」同样读不到状态，只记录用户是否打开过。
   bool _backgroundPopupGuideOpened = false;
+
+  /// 首次启动是否已就隐私政策 / 用户协议取得用户同意。
+  /// 应用商店上架要求首次进入时显著告知并提供查阅入口，未同意不进入主界面。
+  bool _legalConsentAccepted = false;
 
   // ── 搜索历史（K01 Recent，最近 5 条，最新在前） ───────────────────────────
   List<String> _recentSearches = const <String>[];
@@ -202,6 +210,7 @@ class AppSettings extends ChangeNotifier {
   bool get assignedToMe => _assignedToMe;
   bool get comments => _comments;
   bool get quietHours => _quietHours;
+  bool get backgroundReminderConsent => _backgroundReminderConsent;
 
   bool get personalizedContent => _personalizedContent;
   bool get usageAnalytics => _usageAnalytics;
@@ -212,6 +221,7 @@ class AppSettings extends ChangeNotifier {
   bool get autostartGuideOpened => _autostartGuideOpened;
   bool get miuiGuideOpened => _miuiGuideOpened;
   bool get backgroundPopupGuideOpened => _backgroundPopupGuideOpened;
+  bool get legalConsentAccepted => _legalConsentAccepted;
 
   List<String> get recentSearches => List<String>.unmodifiable(_recentSearches);
   List<AssistantRecentEntry> get assistantRecents =>
@@ -251,6 +261,8 @@ class AppSettings extends ChangeNotifier {
   void setAssignedToMe(bool value) => _update(() => _assignedToMe = value);
   void setComments(bool value) => _update(() => _comments = value);
   void setQuietHours(bool value) => _update(() => _quietHours = value);
+  void setBackgroundReminderConsent(bool value) =>
+      _update(() => _backgroundReminderConsent = value);
 
   void setPersonalizedContent(bool value) =>
       _update(() => _personalizedContent = value);
@@ -269,6 +281,12 @@ class AppSettings extends ChangeNotifier {
 
   void markBackgroundPopupGuideOpened() =>
       _update(() => _backgroundPopupGuideOpened = true);
+
+  void acceptLegalConsent() => _update(() => _legalConsentAccepted = true);
+
+  /// 登录页勾选框可随时取消；取消后下次登录会再次要求勾选。
+  void setLegalConsent(bool value) =>
+      _update(() => _legalConsentAccepted = value);
 
   /// 记录一次搜索；相同的旧词会被提到最前，只保留最近 5 条。
   void addRecentSearch(String text) {
@@ -340,6 +358,8 @@ class AppSettings extends ChangeNotifier {
     _assignedToMe = p.getBool('${_prefix}assigned_to_me') ?? true;
     _comments = p.getBool('${_prefix}comments') ?? false;
     _quietHours = p.getBool('${_prefix}quiet_hours') ?? false;
+    _backgroundReminderConsent =
+        p.getBool('${_prefix}background_reminder_consent') ?? false;
 
     _personalizedContent = p.getBool('${_prefix}personalized_content') ?? true;
     _usageAnalytics = p.getBool('${_prefix}usage_analytics') ?? true;
@@ -353,6 +373,8 @@ class AppSettings extends ChangeNotifier {
     _miuiGuideOpened = p.getBool('${_prefix}miui_guide_opened') ?? false;
     _backgroundPopupGuideOpened =
         p.getBool('${_prefix}background_popup_guide_opened') ?? false;
+    _legalConsentAccepted =
+        p.getBool('${_prefix}legal_consent_accepted') ?? false;
 
     _recentSearches =
         p.getStringList('${_prefix}recent_searches') ?? const <String>[];
@@ -403,6 +425,10 @@ class AppSettings extends ChangeNotifier {
     await p.setBool('${_prefix}assigned_to_me', _assignedToMe);
     await p.setBool('${_prefix}comments', _comments);
     await p.setBool('${_prefix}quiet_hours', _quietHours);
+    await p.setBool(
+      '${_prefix}background_reminder_consent',
+      _backgroundReminderConsent,
+    );
     await p.setBool('${_prefix}personalized_content', _personalizedContent);
     await p.setBool('${_prefix}usage_analytics', _usageAnalytics);
     await p.setBool('${_prefix}location_reminders', _locationReminders);
@@ -423,6 +449,7 @@ class AppSettings extends ChangeNotifier {
       '${_prefix}background_popup_guide_opened',
       _backgroundPopupGuideOpened,
     );
+    await p.setBool('${_prefix}legal_consent_accepted', _legalConsentAccepted);
     await p.setStringList('${_prefix}recent_searches', _recentSearches);
     await p.setStringList('${_prefix}assistant_recents', <String>[
       for (final AssistantRecentEntry entry in _assistantRecents)

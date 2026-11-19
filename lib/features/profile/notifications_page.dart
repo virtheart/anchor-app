@@ -136,6 +136,18 @@ class NotificationsPage extends StatelessWidget {
               ),
             ),
             SettingsRow(
+              icon: Icons.bolt_outlined,
+              title: s.notifBackgroundReminder,
+              subtitle: s.notifBackgroundReminderSub,
+              height: 74,
+              trailing: AnchorSwitch(
+                label: s.notifBackgroundReminder,
+                value: settings.backgroundReminderConsent,
+                onChanged: (bool value) =>
+                    settings.setBackgroundReminderConsent(value),
+              ),
+            ),
+            SettingsRow(
               icon: Icons.repeat_outlined,
               title: s.notifHabitReminders,
               subtitle: s.notifHabitRemindersSub,

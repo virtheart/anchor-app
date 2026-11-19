@@ -451,11 +451,20 @@ class _AssistantBreakdownPageState extends State<AssistantBreakdownPage> {
                         const DocketMark(size: 24, radius: 7),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: Text(
-                            summary,
-                            style: AppTextStyles.bodyMediumRegular.copyWith(
-                              color: c.textSecondary,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                summary,
+                                style: AppTextStyles.bodyMediumRegular.copyWith(
+                                  color: c.textSecondary,
+                                ),
+                              ),
+                              if (_result?.source == 'deepseek') ...<Widget>[
+                                const SizedBox(height: 8),
+                                const AiGeneratedBadge(compact: true),
+                              ],
+                            ],
                           ),
                         ),
                       ],

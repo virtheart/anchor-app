@@ -283,6 +283,51 @@ class AssistantCheck extends StatelessWidget {
   }
 }
 
+/// AI 生成内容的显式标识：紧贴内容持续展示「AI生成」。
+class AiGeneratedBadge extends StatelessWidget {
+  const AiGeneratedBadge({super.key, this.compact = false});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    final String label = AppStrings.of(context).assistantText('ai_generated');
+    return Semantics(
+      label: label,
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 6 : 8,
+          vertical: compact ? 2 : 3,
+        ),
+        decoration: BoxDecoration(
+          color: c.bgSurface,
+          borderRadius: BorderRadius.circular(AppRadius.full),
+          border: Border.all(color: c.borderSubtle),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              Icons.auto_awesome,
+              size: compact ? 11 : 12,
+              color: c.textTertiary,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: AppTextStyles.bodySmallRegular.copyWith(
+                color: c.textTertiary,
+                fontSize: compact ? 11 : 12,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// H04 / H07 的胶囊按钮（带图标，实心或描边）。
 class AssistantPillButton extends StatelessWidget {
   const AssistantPillButton({

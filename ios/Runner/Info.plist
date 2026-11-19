@@ -34,6 +34,17 @@
 				<string>anchoralipay</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>weixin</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<!-- 微信回调 Scheme = 开放平台 AppID；值在 ios/Flutter/*.xcconfig 的 WECHAT_APP_ID 里配置。 -->
+				<string>$(WECHAT_APP_ID)</string>
+			</array>
+		</dict>
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
@@ -41,6 +52,10 @@
 	<array>
 		<string>alipays</string>
 		<string>alipay</string>
+		<string>weixin</string>
+		<string>weixinULAPI</string>
+		<string>weixinURLParamsAPI</string>
+		<string>wechat</string>
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>

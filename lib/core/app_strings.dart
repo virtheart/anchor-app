@@ -1065,6 +1065,18 @@ class AppStrings {
   String get privacyPolicyLabel => _zh ? '隐私政策' : 'Privacy policy';
   String get termsLabel => _zh ? '用户协议' : 'Terms of service';
 
+  /// 登录页一行勾选：「我已阅读并同意《隐私政策》和《用户协议》」。
+  /// 拆成前缀 / 两个链接 / 连接词，方便 RichText 给链接单独加手势。
+  String get legalConsentPrefix => _zh ? '我已阅读并同意' : 'I have read and agree to ';
+  String get legalConsentPrivacyLink => _zh ? '《隐私政策》' : 'Privacy Policy';
+  String get legalConsentJoin => _zh ? '和' : ' and ';
+  String get legalConsentTermsLink => _zh ? '《用户协议》' : 'Terms of Service';
+
+  /// 未勾选就想登录时的提示。
+  String get legalConsentRequired => _zh
+      ? '请先阅读并同意《隐私政策》和《用户协议》'
+      : 'Please read and agree to the Privacy Policy and Terms of Service.';
+
   String get privacyPersonalized => _zh ? '个性化推荐' : 'Personalised suggestions';
   String get privacyPersonalizedSub => _zh
       ? '根据使用习惯推荐任务与洞察'
@@ -1163,6 +1175,10 @@ class AppStrings {
   String get notifTaskReminders => _zh ? '任务提醒' : 'Task reminders';
   String get notifTaskRemindersSub =>
       _zh ? '默认提前 10 分钟' : '10 min before by default';
+  String get notifBackgroundReminder => _zh ? '后台提醒（自启动）' : 'Background reminders';
+  String get notifBackgroundReminderSub => _zh
+      ? '关闭后退出 App 不再由闹钟拉起提醒；开启即表示你同意这种自启动行为'
+      : 'When off, alarms will not wake the app after you exit. Turning it on gives explicit consent.';
   String get notifHabitReminders => _zh ? '习惯提醒' : 'Habit reminders';
   String get notifHabitRemindersSub =>
       _zh ? '按每个习惯设定的时间提醒' : 'At each habit’s scheduled time';
@@ -2780,6 +2796,7 @@ class AppStrings {
 
   /// H 分区的固定文案。数据层只存 key，切语言时在这里解析。
   String assistantText(String key) => switch (key) {
+    'ai_generated' => _zh ? 'AI生成' : 'AI-generated',
     'action_plan' => _zh ? '规划我的一天' : 'Plan my day',
     'action_plan_sub' => _zh ? '把任务排进会议之间' : 'Fit tasks around meetings',
     'action_break' => _zh ? '拆解任务' : 'Break down a task',

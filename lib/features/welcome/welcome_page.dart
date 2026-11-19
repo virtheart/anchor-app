@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:anchor_app/core/alipay_auth.dart';
+import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/douyin_auth.dart';
 import 'package:anchor_app/core/login_provider.dart';
+import 'package:anchor_app/core/wechat_auth.dart';
 import 'package:anchor_app/features/auth/auth_flow.dart';
 import 'package:anchor_app/features/auth/bind_account_page.dart';
 import 'package:anchor_app/features/auth/email_auth_page.dart';
@@ -33,6 +35,7 @@ class WelcomePage extends StatefulWidget {
     this.logins = LoginProviders.fallback,
     this.alipay,
     this.douyin,
+    this.wechat,
   });
 
   final AuthRepository auth;
@@ -45,6 +48,9 @@ class WelcomePage extends StatefulWidget {
 
   /// 抖音 SDK 包装；默认走官方插件，测试可注入假实现。
   final DouyinAuthorizer? douyin;
+
+  /// 微信 SDK 包装；默认走 fluwx，测试可注入假实现。
+  final WechatAuthorizer? wechat;
 
   @override
   State<WelcomePage> createState() => _WelcomePageState();
@@ -59,13 +65,20 @@ class _WelcomePageState extends State<WelcomePage>
   late final Animation<Offset> _slide;
   late final AlipayAuthorizer _alipay;
   late final DouyinAuthorizer _douyin;
+  // 微信插件在构造时就订阅原生回调流，测试里没有原生实现会抛错，
+  // 所以延后到真正点「微信登录」时才创建。
+  WechatAuthorizer? _wechatAuthorizer;
+  WechatAuthorizer get _wechat =>
+      _wechatAuthorizer ??= widget.wechat ?? FluwxWechatAuthorizer();
   Timer? _timer;
   int _index = 0;
   bool _oauthBusy = false;
+  bool _legalAccepted = false;
 
   @override
   void initState() {
     super.initState();
+    // 同意状态在 didChangeDependencies 里读：Inherited 依赖不能在这里取。
     _alipay = widget.alipay ?? TobiasAlipayAuthorizer();
     _douyin = widget.douyin ?? DouyinSdkAuthorizer();
     _intro = AnimationController(
@@ -82,6 +95,19 @@ class _WelcomePageState extends State<WelcomePage>
       end: Offset.zero,
     ).animate(curve);
     _schedule();
+  }
+
+  /// 同意状态以 AppSettings 为准。Inherited 依赖必须在 initState 之后读取，
+  /// 这里只在首次拿到 Scope 时同步一次，避免把用户刚勾选的本地态覆盖回去。
+  bool _legalSynced = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_legalSynced) return;
+    _legalSynced = true;
+    _legalAccepted =
+        AppSettingsScope.maybeOf(context)?.legalConsentAccepted ?? false;
   }
 
   /// 每次状态变化后重新计时 5 秒：自动轮播与手动滑动共用同一节奏。
@@ -104,13 +130,16 @@ class _WelcomePageState extends State<WelcomePage>
     super.dispose();
   }
 
-  /// 第三方登录：支付宝走 Tobias、抖音走官方 SDK；其余通道等 SDK 接入。
+  /// 第三方登录：支付宝走 Tobias、抖音走官方 SDK、微信走 fluwx。
   Future<void> _login(LoginProvider provider) async {
+    if (!_requireConsent()) return;
     switch (provider) {
       case LoginProvider.alipay:
         await _loginAlipay();
       case LoginProvider.douyin:
         await _loginDouyin();
+      case LoginProvider.wechat:
+        await _loginWechat();
       default:
         _toast(AppStrings.of(context).loginComingSoon);
     }
@@ -188,6 +217,45 @@ class _WelcomePageState extends State<WelcomePage>
     }
   }
 
+  Future<void> _loginWechat() async {
+    final AppStrings s = AppStrings.of(context);
+    if (_oauthBusy) return;
+    setState(() => _oauthBusy = true);
+    try {
+      final WechatClientConfig config = await widget.auth.wechatClientConfig();
+      final String authCode = await _wechat.authorize(
+        appId: config.appId,
+        universalLink: config.universalLink,
+      );
+      final OAuthLoginResult result = await widget.auth.loginWithWechat(
+        authCode: authCode,
+      );
+      if (!mounted) return;
+      if (result.ticket != null) {
+        await _chooseOAuthAccount(LoginProvider.wechat, result.ticket!);
+        return;
+      }
+      await AuthFlow.openAfterAuth(context, widget.auth);
+    } on WechatAuthException catch (error) {
+      if (!mounted) return;
+      _toast(switch (error.failure) {
+        WechatAuthFailure.notInstalled => s.oauthNotInstalled(
+          LoginProvider.wechat,
+        ),
+        WechatAuthFailure.cancelled => s.oauthCancelled(LoginProvider.wechat),
+        WechatAuthFailure.failed => s.oauthFailed(LoginProvider.wechat),
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      _toast(error.detail ?? s.oauthFailed(LoginProvider.wechat));
+    } on Exception {
+      if (!mounted) return;
+      _toast(s.oauthFailed(LoginProvider.wechat));
+    } finally {
+      if (mounted) setState(() => _oauthBusy = false);
+    }
+  }
+
   /// 第三方授权成功但系统里没有该身份：绑定已有账号或注册新账号。
   Future<void> _chooseOAuthAccount(
     LoginProvider provider,
@@ -214,10 +282,13 @@ class _WelcomePageState extends State<WelcomePage>
 
     final AppStrings s = AppStrings.of(context);
     try {
-      if (provider == LoginProvider.douyin) {
-        await widget.auth.registerWithDouyin(ticket: ticket);
-      } else {
-        await widget.auth.registerWithAlipay(ticket: ticket);
+      switch (provider) {
+        case LoginProvider.douyin:
+          await widget.auth.registerWithDouyin(ticket: ticket);
+        case LoginProvider.wechat:
+          await widget.auth.registerWithWechat(ticket: ticket);
+        default:
+          await widget.auth.registerWithAlipay(ticket: ticket);
       }
       if (!mounted) return;
       await AuthFlow.openAfterAuth(context, widget.auth);
@@ -237,8 +308,25 @@ class _WelcomePageState extends State<WelcomePage>
     );
   }
 
+  /// 勾选框变化：更新本地态并持久化。真实 App 一定有 AppSettingsScope；
+  /// 单页测试没有 Scope 时只改本地态，不落盘。
+  void _onLegalChanged(bool value) {
+    setState(() => _legalAccepted = value);
+    AppSettingsScope.maybeOf(context)?.setLegalConsent(value);
+  }
+
+  /// 所有登录入口的统一守卫。只有在真实 App（挂了 Scope）里才强制勾选——
+  /// 单页 widget test 没有 Scope，放行以便登录流程本身可独立测试。
+  bool _requireConsent() {
+    final AppSettings? settings = AppSettingsScope.maybeOf(context);
+    if (settings == null || _legalAccepted) return true;
+    _toast(AppStrings.of(context).legalConsentRequired);
+    return false;
+  }
+
   /// 邮箱登录：进入 A05/A07 邮箱认证页 → A08–A11 引导 → 主页面。
   Future<void> _continueWithEmail() async {
+    if (!_requireConsent()) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(builder: (_) => EmailAuthPage(auth: widget.auth)),
     );
@@ -314,6 +402,8 @@ class _WelcomePageState extends State<WelcomePage>
                     slide: _slide,
                     onLogin: _login,
                     onEmail: _continueWithEmail,
+                    legalAccepted: _legalAccepted,
+                    onLegalChanged: _onLegalChanged,
                     x: x,
                     y: y,
                   ),

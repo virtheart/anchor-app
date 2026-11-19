@@ -25,6 +25,7 @@ import 'package:anchor_app/core/login_identifier.dart';
 import 'package:anchor_app/core/login_provider.dart';
 import 'package:anchor_app/core/membership_api.dart';
 import 'package:anchor_app/core/membership_store.dart';
+import 'package:anchor_app/core/wechat_auth.dart';
 import 'package:anchor_app/features/assistant/assistant_breakdown_page.dart';
 import 'package:anchor_app/features/assistant/assistant_brain_dump_page.dart';
 import 'package:anchor_app/features/assistant/assistant_chat_page.dart';
@@ -37,6 +38,7 @@ import 'package:anchor_app/features/auth/password_login_page.dart';
 import 'package:anchor_app/features/auth/reset_password_page.dart';
 import 'package:anchor_app/features/auth/widgets/email_step.dart';
 import 'package:anchor_app/features/auth/widgets/forgot_password_sheet.dart';
+import 'package:anchor_app/features/auth/widgets/legal_consent_checkbox.dart';
 import 'package:anchor_app/features/auth/widgets/verify_step.dart';
 import 'package:anchor_app/features/calendar/calendar_page.dart';
 import 'package:anchor_app/features/calendar/plan_week_page.dart';
@@ -533,6 +535,47 @@ class _FakeAuthApi implements AuthApi {
     return _tokens;
   }
 
+  String? wechatTicket;
+  int wechatRegisterCalls = 0;
+  int wechatBindCalls = 0;
+
+  @override
+  Future<WechatClientConfig> wechatClientConfig() async =>
+      const WechatClientConfig(
+        appId: 'wx-test-app-id',
+        universalLink: 'https://hostbox.virtheart.com/app/',
+      );
+
+  @override
+  Future<OAuthLoginResult> loginWithWechat({required String authCode}) async {
+    final String? ticket = wechatTicket;
+    if (ticket != null) return OAuthLoginResult(ticket: ticket);
+    return OAuthLoginResult(tokens: _tokens);
+  }
+
+  @override
+  Future<AuthTokens> registerWithWechat({required String ticket}) async {
+    wechatRegisterCalls++;
+    lastTicket = ticket;
+    return _tokens;
+  }
+
+  @override
+  Future<AuthTokens> bindWithWechat({
+    required String ticket,
+    required LoginChannel channel,
+    required String target,
+    required String code,
+  }) async {
+    wechatBindCalls++;
+    lastTicket = ticket;
+    lastBindTarget = target;
+    if (code != expectedCode) {
+      throw const ApiException(statusCode: 400, detail: 'Invalid code');
+    }
+    return _tokens;
+  }
+
   @override
   Future<void> logout(String accessToken) async => logoutCalls++;
 }
@@ -558,6 +601,34 @@ class _FakeDouyinCancelled implements DouyinAuthorizer {
   @override
   Future<String> authorize(String clientKey) async {
     throw const DouyinAuthException(DouyinAuthFailure.cancelled);
+  }
+}
+
+class _FakeWechatOk implements WechatAuthorizer {
+  @override
+  Future<String> authorize({
+    required String appId,
+    String? universalLink,
+  }) async => 'wechat-auth-code-123456';
+}
+
+class _FakeWechatCancelled implements WechatAuthorizer {
+  @override
+  Future<String> authorize({
+    required String appId,
+    String? universalLink,
+  }) async {
+    throw const WechatAuthException(WechatAuthFailure.cancelled);
+  }
+}
+
+class _FakeWechatNotInstalled implements WechatAuthorizer {
+  @override
+  Future<String> authorize({
+    required String appId,
+    String? universalLink,
+  }) async {
+    throw const WechatAuthException(WechatAuthFailure.notInstalled);
   }
 }
 
@@ -1355,7 +1426,7 @@ void main() {
     final Rect douyin = tester.getRect(
       find.byKey(LoginButton.keyOf(LoginProvider.douyin)),
     );
-    // 内容宽 362、三个 12 间距 → 每个 81.5，同一行 y=708 高 56。
+    // 内容宽 362、三个 12 间距 → 每个 81.5，同一行 y=684 高 56。
     expect(xiaomi.left, closeTo(20, 0.5));
     expect(xiaomi.width, closeTo(81.5, 0.5));
     expect(wechat.left, closeTo(113.5, 0.5));
@@ -1365,7 +1436,7 @@ void main() {
     expect(douyin.left, closeTo(300.5, 0.5));
     expect(douyin.width, closeTo(81.5, 0.5));
     for (final Rect rect in <Rect>[xiaomi, wechat, alipay, douyin]) {
-      expect(rect.top, closeTo(708, 0.5));
+      expect(rect.top, closeTo(684, 0.5));
       expect(rect.height, closeTo(56, 0.5));
     }
   });
@@ -1547,6 +1618,116 @@ void main() {
     expect(find.text('已取消抖音登录'), findsOneWidget);
   });
 
+  testWidgets('微信未关联时弹出绑定 / 注册选择', (WidgetTester tester) async {
+    final _FakeAuthApi api = _FakeAuthApi()..wechatTicket = _ticket;
+    await _pumpDesign(
+      tester,
+      WelcomePage(
+        auth: await _auth(api: api),
+        logins: LoginProviders.fallback,
+        wechat: _FakeWechatOk(),
+      ),
+      locale: const Locale('zh'),
+    );
+
+    await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.wechat)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('该微信账号还未关联 HostBox'), findsOneWidget);
+    expect(find.text('绑定现有账号'), findsOneWidget);
+    expect(find.text('注册新账号'), findsOneWidget);
+    expect(find.byType(WelcomePage), findsOneWidget);
+  });
+
+  testWidgets('微信选择注册新账号后走新账号流程', (WidgetTester tester) async {
+    final _FakeAuthApi api = _FakeAuthApi()..wechatTicket = _ticket;
+    await _pumpDesign(
+      tester,
+      WelcomePage(
+        auth: await _auth(api: api),
+        logins: LoginProviders.fallback,
+        wechat: _FakeWechatOk(),
+      ),
+      locale: const Locale('zh'),
+    );
+
+    await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.wechat)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('wechat_choice_register')));
+    await tester.pumpAndSettle();
+
+    expect(api.wechatRegisterCalls, 1);
+    expect(api.lastTicket, _ticket);
+    expect(find.byType(HomePage), findsOneWidget);
+  });
+
+  testWidgets('微信选择绑定现有账号后验证并进入主页面', (WidgetTester tester) async {
+    final _FakeAuthApi api = _FakeAuthApi()..wechatTicket = _ticket;
+    await _pumpDesign(
+      tester,
+      WelcomePage(
+        auth: await _auth(api: api),
+        logins: LoginProviders.fallback,
+        wechat: _FakeWechatOk(),
+      ),
+      locale: const Locale('zh'),
+    );
+
+    await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.wechat)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('wechat_choice_bind')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(EmailStep.inputKey),
+      'e2e.anchor@virtheart.com',
+    );
+    await tester.tap(find.byKey(EmailStep.submitKey));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(VerifyStep.inputKey), '999999');
+    await tester.pumpAndSettle();
+
+    expect(api.wechatBindCalls, 1);
+    expect(api.bindCalls, 0);
+    expect(find.byType(HomePage), findsOneWidget);
+  });
+
+  testWidgets('微信授权取消时停留在 Welcome 并提示', (WidgetTester tester) async {
+    await _pumpDesign(
+      tester,
+      WelcomePage(
+        auth: await _auth(),
+        logins: LoginProviders.fallback,
+        wechat: _FakeWechatCancelled(),
+      ),
+      locale: const Locale('zh'),
+    );
+
+    await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.wechat)));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HomePage), findsNothing);
+    expect(find.text('已取消微信登录'), findsOneWidget);
+  });
+
+  testWidgets('未安装微信时提示先安装', (WidgetTester tester) async {
+    await _pumpDesign(
+      tester,
+      WelcomePage(
+        auth: await _auth(),
+        logins: LoginProviders.fallback,
+        wechat: _FakeWechatNotInstalled(),
+      ),
+      locale: const Locale('zh'),
+    );
+
+    await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.wechat)));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HomePage), findsNothing);
+    expect(find.text('请先安装微信 App 后再登录'), findsOneWidget);
+  });
+
   testWidgets('Welcome 两个登录按钮左右并排，第三方登录暂不进入主页面', (WidgetTester tester) async {
     await _pumpDesign(
       tester,
@@ -1566,13 +1747,13 @@ void main() {
     final Rect right = tester.getRect(
       find.byKey(LoginButton.keyOf(LoginProvider.wechat)),
     );
-    // 设计稿内容宽 362，左右各 175、中间 12 间距，同一行 y=708 高 56。
+    // 设计稿内容宽 362，左右各 175、中间 12 间距，同一行 y=684 高 56。
     expect(left.left, closeTo(20, 0.5));
-    expect(left.top, closeTo(708, 0.5));
+    expect(left.top, closeTo(684, 0.5));
     expect(left.width, closeTo(175, 0.5));
     expect(left.height, closeTo(56, 0.5));
     expect(right.left, closeTo(207, 0.5));
-    expect(right.top, closeTo(708, 0.5));
+    expect(right.top, closeTo(684, 0.5));
     expect(right.width, closeTo(175, 0.5));
 
     await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.apple)));
@@ -4458,18 +4639,19 @@ void main() {
     expect(find.text('Draft Q4 launch brief'), findsOneWidget);
   });
 
-  testWidgets('L04 九颗开关默认值照稿，点击写回设置', (tester) async {
+  testWidgets('L04 十颗开关默认值照稿，点击写回设置', (tester) async {
     final AppSettings settings = AppSettings();
     await _pumpDesign(tester, const NotificationsPage(), settings: settings);
 
-    expect(find.byType(AnchorSwitch), findsNWidgets(9));
+    expect(find.byType(AnchorSwitch), findsNWidgets(10));
     expect(settings.taskReminders, isTrue);
     expect(settings.eveningReview, isFalse);
     expect(settings.comments, isFalse);
     expect(settings.quietHours, isFalse);
+    expect(settings.backgroundReminderConsent, isFalse);
 
-    // 第四颗 = Evening review（任务 / 习惯 / 简报之后）。
-    await tester.tap(find.byType(AnchorSwitch).at(3));
+    // 第五颗 = Evening review（任务 / 习惯 / 简报之后）。
+    await tester.tap(find.byType(AnchorSwitch).at(4));
     await tester.pumpAndSettle();
     expect(settings.eveningReview, isTrue);
 
@@ -4501,21 +4683,21 @@ void main() {
       auth: auth,
     );
 
-    expect(find.byType(AnchorSwitch), findsNWidgets(9));
+    expect(find.byType(AnchorSwitch), findsNWidgets(10));
     expect(
-      tester.widget<AnchorSwitch>(find.byType(AnchorSwitch).at(7)).value,
+      tester.widget<AnchorSwitch>(find.byType(AnchorSwitch).at(8)).value,
       isTrue,
       reason: 'Comments 应回显服务端的开启状态',
     );
 
-    await tester.tap(find.byType(AnchorSwitch).at(7));
+    await tester.tap(find.byType(AnchorSwitch).at(8));
     await tester.pumpAndSettle();
     expect(api.notificationUpdates.last, <String, Object?>{
       'comments_enabled': false,
     });
     expect(auth.profile?.commentsEnabled, isFalse);
 
-    await tester.tap(find.byType(AnchorSwitch).at(8));
+    await tester.tap(find.byType(AnchorSwitch).at(9));
     await tester.pumpAndSettle();
     expect(api.notificationUpdates.last, <String, Object?>{
       'quiet_hours_enabled': false,
@@ -5915,6 +6097,65 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('3 done'), findsNWidgets(2));
     });
+  });
+
+  // ── 登录页隐私合规勾选 ─────────────────────────────────────────────────────
+
+  testWidgets('未勾选同意时拦住邮箱登录，勾选后可进入账号认证页', (WidgetTester tester) async {
+    final AppSettings settings = AppSettings();
+    expect(settings.legalConsentAccepted, isFalse);
+
+    await _pumpDesign(
+      tester,
+      WelcomePage(auth: await _auth()),
+      settings: settings,
+      locale: const Locale('zh'),
+    );
+    await tester.pumpAndSettle();
+
+    // 首屏不再被全屏同意页挡住，勾选框以未选态出现。
+    expect(find.byType(LegalConsentCheckbox), findsOneWidget);
+    expect(settings.legalConsentAccepted, isFalse);
+
+    // 未勾选直接点邮箱入口：被拦住，停留在 Welcome 并提示。
+    await tester.tap(find.text('通过邮箱或手机号继续'));
+    await tester.pumpAndSettle();
+    expect(find.byType(EmailAuthPage), findsNothing);
+    expect(find.text('请先阅读并同意《隐私政策》和《用户协议》'), findsOneWidget);
+
+    // 等提示条自动消失（3s）再勾选，避免浮层挡住底部的勾选框。
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+
+    // 勾选后同意状态落盘，再点即可进入账号认证页。
+    await tester.tap(find.byKey(LegalConsentCheckbox.checkboxKey));
+    await tester.pumpAndSettle();
+    expect(settings.legalConsentAccepted, isTrue);
+
+    await tester.tap(find.text('通过邮箱或手机号继续'));
+    await tester.pumpAndSettle();
+    expect(find.byType(EmailAuthPage), findsOneWidget);
+  });
+
+  testWidgets('已同意过时勾选框默认选中，第三方登录不再被拦', (WidgetTester tester) async {
+    final AppSettings settings = AppSettings()..acceptLegalConsent();
+
+    await _pumpDesign(
+      tester,
+      WelcomePage(
+        auth: await _auth(),
+        logins: const <LoginProvider>[LoginProvider.wechat],
+      ),
+      settings: settings,
+      locale: const Locale('zh'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LegalConsentCheckbox), findsOneWidget);
+    // 已同意时点第三方入口不会被合规提示拦下（微信未接 SDK，走「即将开放」）。
+    await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.wechat)));
+    await tester.pumpAndSettle();
+    expect(find.text('请先阅读并同意《隐私政策》和《用户协议》'), findsNothing);
   });
 }
 

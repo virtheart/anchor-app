@@ -85,6 +85,7 @@ class _AssistantRebalancePageState extends State<AssistantRebalancePage> {
   bool _applying = false;
   String? _error;
   String? _summary;
+  String _source = '';
   List<_MoveRow> _moves = const <_MoveRow>[];
 
   int get _count => _moves.where((_MoveRow row) => row.enabled).length;
@@ -129,6 +130,7 @@ class _AssistantRebalancePageState extends State<AssistantRebalancePage> {
       if (!mounted) return;
       setState(() {
         _summary = result.summary;
+        _source = result.source;
         _moves = <_MoveRow>[
           for (final AssistantMoveData move in result.moves)
             _MoveRow(
@@ -451,6 +453,10 @@ class _AssistantRebalancePageState extends State<AssistantRebalancePage> {
                         color: c.textSecondary,
                       ),
                     ),
+                    if (_source == 'deepseek') ...<Widget>[
+                      const SizedBox(height: 6),
+                      const AiGeneratedBadge(compact: true),
+                    ],
                   ],
                 ),
               ),

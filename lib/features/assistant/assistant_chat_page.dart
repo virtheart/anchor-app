@@ -52,12 +52,14 @@ class _ChatMessage {
       rich = false,
       loading = false,
       isError = false,
+      isAi = false,
       actions = const <AssistantActionData>[];
 
   _ChatMessage.docket(
     this.text, {
     this.actions = const <AssistantActionData>[],
     this.isError = false,
+    this.isAi = false,
   }) : isUser = false,
        rich = false,
        loading = false;
@@ -67,6 +69,7 @@ class _ChatMessage {
       rich = true,
       loading = false,
       isError = false,
+      isAi = false,
       actions = const <AssistantActionData>[];
 
   _ChatMessage.loading()
@@ -75,6 +78,7 @@ class _ChatMessage {
       rich = false,
       loading = true,
       isError = false,
+      isAi = false,
       actions = const <AssistantActionData>[];
 
   final String text;
@@ -82,6 +86,9 @@ class _ChatMessage {
   final bool rich;
   final bool loading;
   final bool isError;
+
+  /// 服务端确认由模型生成时展示「AI生成」标识。
+  final bool isAi;
   final List<AssistantActionData> actions;
   bool applied = false;
 }
@@ -149,7 +156,13 @@ class _AssistantChatPageState extends State<AssistantChatPage> {
       _conversation.add(AssistantChatMessage.assistant(reply.reply));
       setState(() {
         _removeLoading();
-        _messages.add(_ChatMessage.docket(reply.reply, actions: reply.actions));
+        _messages.add(
+          _ChatMessage.docket(
+            reply.reply,
+            actions: reply.actions,
+            isAi: reply.source == 'deepseek',
+          ),
+        );
       });
     } catch (error) {
       if (!mounted) return;
@@ -479,11 +492,22 @@ class _AssistantChatPageState extends State<AssistantChatPage> {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    message.text,
-                    style: AppTextStyles.bodyLargeRegular.copyWith(
-                      color: message.isError ? c.textDanger : c.textPrimary,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        message.text,
+                        style: AppTextStyles.bodyLargeRegular.copyWith(
+                          color: message.isError
+                              ? c.textDanger
+                              : c.textPrimary,
+                        ),
+                      ),
+                      if (message.isAi) ...<Widget>[
+                        const SizedBox(height: 6),
+                        const AiGeneratedBadge(compact: true),
+                      ],
+                    ],
                   ),
                 ),
               ),

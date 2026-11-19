@@ -520,6 +520,10 @@ class _AssistantPlanFlowPageState extends State<AssistantPlanFlowPage> {
                   color: c.textSecondary,
                 ),
               ),
+              if (plan.source == 'deepseek') ...<Widget>[
+                const SizedBox(height: 8),
+                const AiGeneratedBadge(compact: true),
+              ],
               if (kept > 0 || focusBlocks > 0) ...<Widget>[
                 const SizedBox(height: 10),
                 Wrap(

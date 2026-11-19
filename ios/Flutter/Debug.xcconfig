@@ -1,2 +1,7 @@
 #include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"
 #include "Generated.xcconfig"
+
+// 微信开放平台移动应用的 AppID（与后台「登录与第三方 → 微信」保持一致）。
+// 它同时决定 Info.plist 里的 URL Scheme，微信授权完成后靠它回到 App。
+// 走 Universal Link 回调时可以不填；不填则只能用 Universal Link 回跳。
+WECHAT_APP_ID =
