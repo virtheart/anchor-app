@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/widgets/desktop_auth_shell.dart';
 import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/login_provider.dart';
@@ -11,7 +12,6 @@ import 'package:anchor_app/features/auth/widgets/auth_close_button.dart';
 import 'package:anchor_app/features/auth/widgets/email_step.dart';
 import 'package:anchor_app/features/auth/widgets/verify_step.dart';
 import 'package:anchor_app/widgets/flow_top_bar.dart';
-import 'package:anchor_app/widgets/home_indicator.dart';
 import 'package:anchor_app/widgets/step_header.dart';
 
 /// 第三方身份未关联时，把它绑定到已有的 Anchor 账号。
@@ -135,63 +135,43 @@ class _BindAccountPageState extends State<BindAccountPage> {
       child: Scaffold(
         backgroundColor: c.bgCanvas,
         resizeToAvoidBottomInset: false,
-        body: LayoutBuilder(
-          builder: (BuildContext context, BoxConstraints constraints) {
-            double x(double v) =>
-                v / AppOnboardingMetrics.designWidth * constraints.maxWidth;
-            double y(double v) =>
-                v / AppOnboardingMetrics.designHeight * constraints.maxHeight;
-
-            return Stack(
-              children: <Widget>[
-                Positioned(
-                  left: x(20),
-                  top: y(AppOnboardingMetrics.topBarTop),
-                  width: x(AppOnboardingMetrics.contentWidth),
-                  height: y(AppOnboardingMetrics.topBarHeight),
-                  child: FlowTopBar(
-                    label: s.oauthBindExisting,
-                    trailing: AuthCloseButton(label: s.closeLabel),
-                  ),
-                ),
-                Positioned(
-                  left: x(20),
-                  top: y(AppOnboardingMetrics.stepIconTop),
-                  width: x(AppOnboardingMetrics.contentWidth),
-                  child: StepHeader(
-                    icon: accountStep
-                        ? Icons.link
-                        : Icons.shield_outlined,
-                    title: accountStep ? s.oauthBindTitle : s.verifyTitle,
-                    description: accountStep
-                        ? s.oauthBindDescription(widget.provider)
-                        : (_deliveredTo == null
-                              ? s.verifyDescription
-                              : s.verifySentTo(_deliveredTo!)),
-                  ),
-                ),
-                Positioned(
-                  left: x(20),
-                  top: y(AppOnboardingMetrics.contentTop),
-                  width: x(AppOnboardingMetrics.contentWidth),
-                  height: y(
-                    AppOnboardingMetrics.contentHeightFor(
-                      AppOnboardingMetrics.buttonTop,
+        body: AuthCanvas(
+          slots: <AuthSlot>[
+            AuthSlot(
+              top: AppOnboardingMetrics.topBarTop,
+              height: AppOnboardingMetrics.topBarHeight,
+              child: FlowTopBar(
+                label: s.oauthBindExisting,
+                trailing: AuthCloseButton(label: s.closeLabel),
+              ),
+            ),
+            AuthSlot(
+              top: AppOnboardingMetrics.stepIconTop,
+              child: StepHeader(
+                icon: accountStep ? Icons.link : Icons.shield_outlined,
+                title: accountStep ? s.oauthBindTitle : s.verifyTitle,
+                description: accountStep
+                    ? s.oauthBindDescription(widget.provider)
+                    : (_deliveredTo == null
+                          ? s.verifyDescription
+                          : s.verifySentTo(_deliveredTo!)),
+              ),
+            ),
+            AuthSlot(
+              top: AppOnboardingMetrics.contentTop,
+              height: AppOnboardingMetrics.contentHeightFor(
+                AppOnboardingMetrics.buttonTop,
+              ),
+              child: accountStep
+                  ? EmailStep(strings: s, onSubmit: _sendCode)
+                  : VerifyStep(
+                      strings: s,
+                      retryAfter: _retryAfter,
+                      onVerify: _verify,
+                      onResend: _resend,
                     ),
-                  ),
-                  child: accountStep
-                      ? EmailStep(strings: s, onSubmit: _sendCode)
-                      : VerifyStep(
-                          strings: s,
-                          retryAfter: _retryAfter,
-                          onVerify: _verify,
-                          onResend: _resend,
-                        ),
-                ),
-                HomeIndicator(color: AppWelcomeColors.homeIndicatorOf(context)),
-              ],
-            );
-          },
+            ),
+          ],
         ),
       ),
     );

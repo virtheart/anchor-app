@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/desktop_layout.dart';
 
 /// D / G / K 三个分区共用的一组小控件。
 ///
@@ -187,6 +188,18 @@ class AnchorPageTopBar extends StatelessWidget {
   /// 右侧纯文字（D02 的 `3 of 6`），与 [trailing] 二选一。
   final String? trailingText;
 
+  /// 页面没显式传 onBack 时的默认行为。
+  ///
+  /// 手机端：弹掉当前路由；桌面详情栏里：如果详情页内还有子路由先弹子路由，
+  /// 已经是根路由就关闭详情栏。这样返回按钮和抽屉关闭语义一致，不需要额外 X。
+  static VoidCallback _fallbackBack(BuildContext context) {
+    final NavigatorState navigator = Navigator.of(context);
+    if (navigator.canPop()) return navigator.pop;
+    final DesktopDetailController? detail = DesktopDetailHost.maybeOf(context);
+    if (detail != null) return detail.close;
+    return navigator.maybePop;
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppSemanticColors c = AppSemanticColors.of(context);
@@ -198,7 +211,7 @@ class AnchorPageTopBar extends StatelessWidget {
             AnchorRoundIconButton(
               icon: leadingIcon,
               label: MaterialLocalizations.of(context).backButtonTooltip,
-              onTap: onBack ?? () => Navigator.of(context).maybePop(),
+              onTap: onBack ?? _fallbackBack(context),
             )
           else
             const SizedBox(width: 48),

@@ -1,3 +1,4 @@
+import 'package:anchor_app/widgets/anchor_sheet.dart';
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
@@ -18,7 +19,7 @@ class NewProjectSheet extends StatefulWidget {
   static Future<InboxProject?> show(
     BuildContext context, {
     required InboxStore store,
-  }) => showModalBottomSheet<InboxProject>(
+  }) => AnchorSheet.showAdaptive<InboxProject>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -221,8 +222,7 @@ class _NewProjectSheetState extends State<NewProjectSheet> {
                             value: _shared
                                 ? s.notificationsAssigned
                                 : s.newProjectJustMe,
-                            onTap: () =>
-                                setState(() => _shared = !_shared),
+                            onTap: () => setState(() => _shared = !_shared),
                           ),
                         ],
                       ],
@@ -508,7 +508,7 @@ class _ViewPickerSheet extends StatelessWidget {
   static Future<InboxProjectView?> show(
     BuildContext context, {
     required InboxProjectView current,
-  }) => showModalBottomSheet<InboxProjectView>(
+  }) => AnchorSheet.showAdaptive<InboxProjectView>(
     context: context,
     backgroundColor: AppSemanticColors.of(context).bgSurface,
     shape: const RoundedRectangleBorder(

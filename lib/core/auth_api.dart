@@ -544,6 +544,14 @@ class ApiConfig {
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       return 'https://hostbox.virtheart.com/api';
     }
+    // 桌面端没有「模拟器访问宿主机」的问题，debug 也默认连线上；
+    // 要连本地后端就显式传 --dart-define=ANCHOR_API_BASE_URL=http://127.0.0.1:8000/api。
+    if (!kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.macOS ||
+            defaultTargetPlatform == TargetPlatform.windows ||
+            defaultTargetPlatform == TargetPlatform.linux)) {
+      return 'https://hostbox.virtheart.com/api';
+    }
     if (kReleaseMode) return 'https://hostbox.virtheart.com/api';
     return 'http://127.0.0.1:8000/api';
   }

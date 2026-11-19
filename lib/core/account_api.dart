@@ -314,20 +314,15 @@ class DioAccountApi implements AccountApi {
     final Response<dynamic> response = await _guard(
       _dio.get<dynamic>(
         '/app/account/export',
-        options: _auth(
-          accessToken,
-        ).copyWith(responseType: ResponseType.bytes),
+        options: _auth(accessToken).copyWith(responseType: ResponseType.bytes),
       ),
     );
     final DateTime now = DateTime.now();
     String filename = 'anchor-export-${now.millisecondsSinceEpoch}.json';
-    final String? disposition = response.headers.value(
-      'content-disposition',
-    );
+    final String? disposition = response.headers.value('content-disposition');
     if (disposition != null) {
-      final RegExpMatch? match = RegExp(
-        'filename="?([^";]+)"?',
-      ).firstMatch(disposition);
+      final RegExpMatch? match = RegExp('filename="?([^";]+)"?')
+          .firstMatch(disposition);
       if (match != null) filename = match.group(1)!;
     }
     final dynamic data = response.data;
@@ -340,10 +335,7 @@ class DioAccountApi implements AccountApi {
   @override
   Future<LinkedAccountState> linkedAccounts(String accessToken) async {
     final Response<dynamic> response = await _guard(
-      _dio.get<dynamic>(
-        '/app/account/identities',
-        options: _auth(accessToken),
-      ),
+      _dio.get<dynamic>('/app/account/identities', options: _auth(accessToken)),
     );
     return LinkedAccountState.fromJson(response.data as Map<String, dynamic>);
   }

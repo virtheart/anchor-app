@@ -1,3 +1,5 @@
+import 'package:anchor_app/widgets/anchor_sheet.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -40,7 +42,7 @@ class TimePickerSheet extends StatefulWidget {
     required TimeOfDay value,
     required AppStrings strings,
   }) {
-    return showModalBottomSheet<TimeOfDay>(
+    return AnchorSheet.showAdaptive<TimeOfDay>(
       context: context,
       backgroundColor: Colors.transparent,
       barrierColor: const Color(0x66000000),

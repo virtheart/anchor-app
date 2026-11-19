@@ -6,6 +6,7 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/widgets/desktop_auth_shell.dart';
 import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/notification_permission.dart';
@@ -18,7 +19,6 @@ import 'package:anchor_app/features/setup/widgets/identity_tab.dart';
 import 'package:anchor_app/features/setup/widgets/reminders_tab.dart';
 import 'package:anchor_app/features/setup/widgets/setup_button.dart';
 import 'package:anchor_app/widgets/flow_top_bar.dart';
-import 'package:anchor_app/widgets/home_indicator.dart';
 import 'package:anchor_app/widgets/setup_ribbon.dart';
 import 'package:anchor_app/widgets/step_header.dart';
 
@@ -237,134 +237,104 @@ class _SetupPageState extends State<SetupPage> {
       value: AppSystemUi.of(context),
       child: Scaffold(
         backgroundColor: c.bgCanvas,
-        body: LayoutBuilder(
-          builder: (BuildContext context, BoxConstraints constraints) {
-            double x(double v) =>
-                v / AppOnboardingMetrics.designWidth * constraints.maxWidth;
-            double y(double v) =>
-                v / AppOnboardingMetrics.designHeight * constraints.maxHeight;
-
-            return Stack(
-              children: <Widget>[
-                Positioned(
-                  left: x(20),
-                  top: y(AppOnboardingMetrics.topBarTop),
-                  width: x(AppOnboardingMetrics.contentWidth),
-                  height: y(AppOnboardingMetrics.topBarHeight),
-                  child: FlowTopBar(
-                    label: s.flowSetupDay,
-                    trailing: _SkipButton(label: s.skip, onTap: _skip),
+        body: AuthCanvas(
+          slots: <AuthSlot>[
+            AuthSlot(
+              top: AppOnboardingMetrics.topBarTop,
+              height: AppOnboardingMetrics.topBarHeight,
+              child: FlowTopBar(
+                label: s.flowSetupDay,
+                trailing: _SkipButton(label: s.skip, onTap: _skip),
+              ),
+            ),
+            AuthSlot(
+              top: AppOnboardingMetrics.ribbonTop,
+              height: AppOnboardingMetrics.ribbonHeight,
+              child: SetupRibbon(
+                labels: s.setupTabs,
+                activeIndex: _index,
+                onTap: (int i) => setState(() => _index = i),
+              ),
+            ),
+            AuthSlot(
+              top: AppOnboardingMetrics.progressTop,
+              child: Text(
+                s.step(_index + 1, _tabCount),
+                style: AppTextStyles.labelSmall.copyWith(color: c.textTertiary),
+              ),
+            ),
+            AuthSlot(
+              top: AppOnboardingMetrics.stepIconTop,
+              child: StepHeader(
+                icon: _icons[_index],
+                title: titles[_index],
+                description: descriptions[_index],
+              ),
+            ),
+            AuthSlot(
+              top: AppOnboardingMetrics.contentTop,
+              height: AppOnboardingMetrics.contentHeightFor(
+                _index < _tabCount - 1
+                    ? AppOnboardingMetrics.buttonTop
+                    : AppOnboardingMetrics.remindersButtonTop,
+              ),
+              child: IndexedStack(
+                key: const Key('setup_content'),
+                index: _index,
+                sizing: StackFit.expand,
+                children: <Widget>[
+                  IdentityTab(
+                    strings: s,
+                    nickname: _nickname,
+                    age: _age,
+                    gender: _gender,
+                    nicknameError: _nicknameError,
+                    ageError: _ageError,
+                    genderError: _genderError,
+                    onGender: (String value) {
+                      setState(() {
+                        _gender = value;
+                        _genderError = null;
+                      });
+                    },
+                    onEdited: _clearIdentityErrors,
                   ),
-                ),
-                Positioned(
-                  left: x(20),
-                  top: y(AppOnboardingMetrics.ribbonTop),
-                  width: x(AppOnboardingMetrics.contentWidth),
-                  height: y(AppOnboardingMetrics.ribbonHeight),
-                  child: SetupRibbon(
-                    labels: s.setupTabs,
-                    activeIndex: _index,
-                    onTap: (int i) => setState(() => _index = i),
+                  FocusTab(
+                    strings: s,
+                    selected: _focus,
+                    onChanged: (Set<int> value) =>
+                        setState(() => _focus = value),
                   ),
-                ),
-                Positioned(
-                  left: x(20),
-                  top: y(AppOnboardingMetrics.progressTop),
-                  width: x(AppOnboardingMetrics.contentWidth),
-                  child: Text(
-                    s.step(_index + 1, _tabCount),
-                    style: AppTextStyles.labelSmall.copyWith(
-                      color: c.textTertiary,
-                    ),
+                  HoursTab(
+                    strings: s,
+                    workStart: _workStart,
+                    workEnd: _workEnd,
+                    energyIndex: _energy,
+                    onStartChanged: (TimeOfDay value) =>
+                        setState(() => _workStart = value),
+                    onEndChanged: (TimeOfDay value) =>
+                        setState(() => _workEnd = value),
+                    onEnergyChanged: (int value) =>
+                        setState(() => _energy = value),
                   ),
-                ),
-                Positioned(
-                  left: x(20),
-                  top: y(AppOnboardingMetrics.stepIconTop),
-                  width: x(AppOnboardingMetrics.contentWidth),
-                  child: StepHeader(
-                    icon: _icons[_index],
-                    title: titles[_index],
-                    description: descriptions[_index],
-                  ),
-                ),
-                Positioned(
-                  left: x(20),
-                  top: y(AppOnboardingMetrics.contentTop),
-                  width: x(AppOnboardingMetrics.contentWidth),
-                  height: y(
-                    AppOnboardingMetrics.contentHeightFor(
-                      _index < _tabCount - 1
-                          ? AppOnboardingMetrics.buttonTop
-                          : AppOnboardingMetrics.remindersButtonTop,
-                    ),
-                  ),
-                  child: IndexedStack(
-                    key: const Key('setup_content'),
-                    index: _index,
-                    sizing: StackFit.expand,
-                    children: <Widget>[
-                      IdentityTab(
-                        strings: s,
-                        nickname: _nickname,
-                        age: _age,
-                        gender: _gender,
-                        nicknameError: _nicknameError,
-                        ageError: _ageError,
-                        genderError: _genderError,
-                        onGender: (String value) {
-                          setState(() {
-                            _gender = value;
-                            _genderError = null;
-                          });
-                        },
-                        onEdited: _clearIdentityErrors,
-                      ),
-                      FocusTab(
-                        strings: s,
-                        selected: _focus,
-                        onChanged: (Set<int> value) =>
-                            setState(() => _focus = value),
-                      ),
-                      HoursTab(
-                        strings: s,
-                        workStart: _workStart,
-                        workEnd: _workEnd,
-                        energyIndex: _energy,
-                        onStartChanged: (TimeOfDay value) =>
-                            setState(() => _workStart = value),
-                        onEndChanged: (TimeOfDay value) =>
-                            setState(() => _workEnd = value),
-                        onEnergyChanged: (int value) =>
-                            setState(() => _energy = value),
-                      ),
-                      CalendarTab(strings: s),
-                      RemindersTab(strings: s),
-                    ],
-                  ),
-                ),
-                ..._bottom(s, x, y),
-                HomeIndicator(color: AppWelcomeColors.homeIndicatorOf(context)),
-              ],
-            );
-          },
+                  CalendarTab(strings: s),
+                  RemindersTab(strings: s),
+                ],
+              ),
+            ),
+            ..._bottom(s),
+          ],
         ),
       ),
     );
   }
 
-  List<Widget> _bottom(
-    AppStrings s,
-    double Function(double) x,
-    double Function(double) y,
-  ) {
+  List<AuthSlot> _bottom(AppStrings s) {
     if (_index < _tabCount - 1) {
-      return <Widget>[
-        Positioned(
-          left: x(20),
-          top: y(AppOnboardingMetrics.buttonTop),
-          width: x(AppOnboardingMetrics.contentWidth),
-          height: y(AppOnboardingMetrics.buttonHeight),
+      return <AuthSlot>[
+        AuthSlot(
+          top: AppOnboardingMetrics.buttonTop,
+          height: AppOnboardingMetrics.buttonHeight,
           child: SetupButton(
             label: _submitting ? s.setupSaving : s.continueLabel,
             onTap: _next,
@@ -372,23 +342,19 @@ class _SetupPageState extends State<SetupPage> {
         ),
       ];
     }
-    return <Widget>[
-      Positioned(
-        left: x(20),
-        top: y(AppOnboardingMetrics.remindersButtonTop),
-        width: x(AppOnboardingMetrics.contentWidth),
-        height: y(AppOnboardingMetrics.buttonHeight),
+    return <AuthSlot>[
+      AuthSlot(
+        top: AppOnboardingMetrics.remindersButtonTop,
+        height: AppOnboardingMetrics.buttonHeight,
         child: SetupButton(
           label: s.turnOnNotifications,
           icon: Icons.notifications_none,
           onTap: _submitting ? () {} : _turnOnNotifications,
         ),
       ),
-      Positioned(
-        left: x(20),
-        top: y(AppOnboardingMetrics.remindersLaterTop),
-        width: x(AppOnboardingMetrics.contentWidth),
-        height: y(AppOnboardingMetrics.topBarHeight),
+      AuthSlot(
+        top: AppOnboardingMetrics.remindersLaterTop,
+        height: AppOnboardingMetrics.topBarHeight,
         child: SetupButton(
           label: s.maybeLater,
           filled: false,

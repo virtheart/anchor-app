@@ -7,6 +7,7 @@ import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_scope.dart';
+import 'package:anchor_app/core/desktop_layout.dart';
 import 'package:anchor_app/core/task_api.dart';
 import 'package:anchor_app/core/task_scope.dart';
 import 'package:anchor_app/core/task_store.dart';
@@ -20,6 +21,7 @@ import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/widgets/anchor_edge_scrim.dart';
 import 'package:anchor_app/widgets/anchor_tab_bar.dart';
 import 'package:anchor_app/widgets/anchor_tab_spec.dart';
+import 'package:anchor_app/widgets/desktop_nav_rail.dart';
 
 /// 主页面：四个页面用 [IndexedStack] 常驻，切 Tab 不丢各自状态。
 ///
@@ -67,12 +69,23 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    _detail.dispose();
+    _indexListenable.dispose();
     _calendar.dispose();
     _inbox.dispose();
     super.dispose();
   }
 
-  void _select(int index) => setState(() => _index = index);
+  /// 桌面详情栏控制器（任务详情等显示到右侧）。
+  final DesktopDetailController _detail = DesktopDetailController();
+
+  /// 嵌套 Navigator 的根路由读取选中 Tab 用；路由内容不会随 HomePage 重建。
+  late final ValueNotifier<int> _indexListenable = ValueNotifier<int>(_index);
+
+  void _select(int index) {
+    _indexListenable.value = index;
+    setState(() => _index = index);
+  }
 
   /// 首页是根路由，系统返回默认直接结束应用。边缘右滑很容易误触，
   /// 所以第一次只提示，短时间内再次返回才退出。
@@ -159,6 +172,115 @@ class _HomePageState extends State<HomePage> {
     _ => InboxPriority.p4,
   };
 
+  /// 桌面壳层：左侧导航栏 + 右侧内容区。
+  ///
+  /// 内容区自带一个嵌套 Navigator：页面里的 push 留在内容区内，左侧导航不被盖住；
+  /// 任务详情走 [DesktopDetailHost]，显示在内容区右侧的详情栏，左边列表保持不动。
+  Widget _buildDesktop(
+    BuildContext context,
+    AppStrings s,
+    List<HomeDestination> destinations,
+    TaskStore? tasks,
+    AppSemanticColors c,
+  ) {
+    return Row(
+      children: <Widget>[
+        DesktopNavRail(
+          tabs: <AnchorTabSpec>[
+            for (final HomeDestination d in destinations) d.tab,
+          ],
+          index: _index,
+          onSelect: _select,
+          onCapture: () => _openCapture(s),
+          captureLabel: s.captureTitle,
+        ),
+        Expanded(
+          child: DesktopDetailHost(
+            controller: _detail,
+            child: ColoredBox(
+              color: c.bgCanvas,
+              child: Stack(
+                children: <Widget>[
+                  Row(children: <Widget>[Expanded(child: _desktopContent())]),
+                  // 详情栏覆盖在内容之上，而不是和主内容并排 Split。
+                  // 并排会把 Today 等页压窄、触发换行/溢出；覆盖式抽屉保持主内容宽度不变。
+                  ListenableBuilder(
+                    listenable: _detail,
+                    builder: (BuildContext context, Widget? _) {
+                      if (_detail.page == null) return const SizedBox.shrink();
+                      return Positioned.fill(
+                        child: Stack(
+                          children: <Widget>[
+                            Positioned.fill(
+                              child: GestureDetector(
+                                onTap: _detail.close,
+                                behavior: HitTestBehavior.translucent,
+                                child: const ColoredBox(
+                                  color: Color(0x33000000),
+                                ),
+                              ),
+                            ),
+                            const Positioned(
+                              top: 0,
+                              right: 0,
+                              bottom: 0,
+                              child: _DetailPane(),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                  if (tasks != null &&
+                      (tasks.offline || tasks.pendingChanges > 0))
+                    Positioned(
+                      left: 16,
+                      right: 16,
+                      bottom: 16,
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 420),
+                          child: _SyncBanner(tasks: tasks),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 嵌套 Navigator 的根路由：按 [_indexListenable] 切换四个 Tab 页面。
+  Widget _desktopContent() {
+    return Navigator(
+      onGenerateRoute: (RouteSettings _) => MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/'),
+        builder: (BuildContext context) => ValueListenableBuilder<int>(
+          valueListenable: _indexListenable,
+          builder: (BuildContext context, int index, Widget? _) {
+            final List<HomeDestination> destinations = homeDestinations(
+              AppStrings.of(context),
+              inboxStore: _inbox,
+              calendarStore: _calendar,
+              habitStore: HabitStoreScope.maybeOf(context),
+            );
+            // 内容区跟随窗口宽度自适应：各页自己按桌面宽度排版（双栏），
+            // 这里不再限宽，否则窗口最大化时右侧会出现一大块空白。
+            return IndexedStack(
+              index: index,
+              children: <Widget>[
+                for (final HomeDestination d in destinations) d.page(context),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
@@ -179,6 +301,7 @@ class _HomePageState extends State<HomePage> {
         ? systemBottom + AppTabBarMetrics.bottomInset
         : AppTabBarMetrics.bottomInsetNoSafeArea;
     final AppSemanticColors c = AppSemanticColors.of(context);
+    final bool desktop = useDesktopLayout(context);
 
     // 状态栏和悬浮胶囊各压一层渐变模糊：贴边最实、向内淡出到透明，
     // 高度只比系统栏多一点，避免吃掉页面内容。
@@ -197,58 +320,61 @@ class _HomePageState extends State<HomePage> {
           _handleBack(s);
         },
         child: Scaffold(
-          body: Stack(
-            children: <Widget>[
-              Positioned.fill(
-                child: IndexedStack(
-                  index: _index,
+          body: desktop
+              ? _buildDesktop(context, s, destinations, tasks, c)
+              : Stack(
                   children: <Widget>[
-                    for (final HomeDestination d in destinations)
-                      d.page(context),
+                    Positioned.fill(
+                      child: IndexedStack(
+                        index: _index,
+                        children: <Widget>[
+                          for (final HomeDestination d in destinations)
+                            d.page(context),
+                        ],
+                      ),
+                    ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      height: bottomScrimHeight,
+                      child: AnchorEdgeScrim(color: c.bgCanvas, fromTop: false),
+                    ),
+                    if (topScrimHeight > 0)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: 0,
+                        height: topScrimHeight,
+                        child: AnchorEdgeScrim(color: c.bgCanvas),
+                      ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: bottomInset,
+                      height: AppTabBarMetrics.height,
+                      child: Center(
+                        child: AnchorTabBar(
+                          tabs: <AnchorTabSpec>[
+                            for (final HomeDestination d in destinations) d.tab,
+                          ],
+                          index: _index,
+                          onSelect: _select,
+                          onCapture: () => _openCapture(s),
+                          captureLabel: s.captureTitle,
+                        ),
+                      ),
+                    ),
+                    if (tasks != null &&
+                        (tasks.offline || tasks.pendingChanges > 0))
+                      Positioned(
+                        left: 16,
+                        right: 16,
+                        bottom: bottomInset + AppTabBarMetrics.height + 10,
+                        child: _SyncBanner(tasks: tasks),
+                      ),
                   ],
                 ),
-              ),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: bottomScrimHeight,
-                child: AnchorEdgeScrim(color: c.bgCanvas, fromTop: false),
-              ),
-              if (topScrimHeight > 0)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: 0,
-                  height: topScrimHeight,
-                  child: AnchorEdgeScrim(color: c.bgCanvas),
-                ),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: bottomInset,
-                height: AppTabBarMetrics.height,
-                child: Center(
-                  child: AnchorTabBar(
-                    tabs: <AnchorTabSpec>[
-                      for (final HomeDestination d in destinations) d.tab,
-                    ],
-                    index: _index,
-                    onSelect: _select,
-                    onCapture: () => _openCapture(s),
-                    captureLabel: s.captureTitle,
-                  ),
-                ),
-              ),
-              if (tasks != null && (tasks.offline || tasks.pendingChanges > 0))
-                Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: bottomInset + AppTabBarMetrics.height + 10,
-                  child: _SyncBanner(tasks: tasks),
-                ),
-            ],
-          ),
         ),
       ),
     );
@@ -307,6 +433,43 @@ class _SyncBanner extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 桌面右侧详情抽屉：独立的嵌套 Navigator（详情里再 push 的页面留在栏内）。
+/// 关闭统一交给页面自带的返回按钮，不再额外叠一个 X。
+class _DetailPane extends StatelessWidget {
+  const _DetailPane();
+
+  @override
+  Widget build(BuildContext context) {
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    final DesktopDetailController controller = DesktopDetailHost.maybeOf(
+      context,
+    )!;
+    return Container(
+      width: 460,
+      decoration: BoxDecoration(
+        color: c.bgSurface,
+        border: Border(left: BorderSide(color: c.borderSubtle)),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: const Color(0x33000000),
+            blurRadius: 24,
+            offset: const Offset(-6, 0),
+          ),
+        ],
+      ),
+      child: Navigator(
+        // token 变化 = 换了一条详情，整栏重建，不残留上一条的内部路由。
+        key: ValueKey<Object>(controller.token),
+        onGenerateRoute: (RouteSettings _) => MaterialPageRoute<void>(
+          settings: const RouteSettings(name: '/'),
+          builder: (BuildContext _) =>
+              controller.page ?? const SizedBox.shrink(),
         ),
       ),
     );

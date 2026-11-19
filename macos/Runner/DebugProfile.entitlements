@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<key>com.apple.security.cs.allow-jit</key>
+	<true/>
+	<key>com.apple.security.network.server</key>
+	<true/>
+	<!-- 访问 hostbox.virtheart.com 的 API 与 WebSocket，沙盒下必须显式声明。 -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<!-- 语音记录：麦克风采集。 -->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+	<!-- 头像选取：允许读写用户通过系统面板选中的文件。 -->
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+</dict>
+</plist>

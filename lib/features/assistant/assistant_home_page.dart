@@ -114,9 +114,8 @@ class _AssistantHomePageState extends State<AssistantHomePage>
   }
 
   Future<void> _openChat(String question, {bool rich = false}) {
-    AppSettingsScope.maybeOf(
-      context,
-    )?.recordAssistantRecent(question, rich: rich);
+    AppSettingsScope.maybeOf(context)
+        ?.recordAssistantRecent(question, rich: rich);
     return Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (BuildContext _) => AssistantChatPage(

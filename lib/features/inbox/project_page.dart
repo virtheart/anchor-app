@@ -717,11 +717,7 @@ class _BoardColumn extends StatelessWidget {
                       key: Key('board_add_${title.hashCode}'),
                       onTap: onAddTask,
                       behavior: HitTestBehavior.opaque,
-                      child: Icon(
-                        Icons.add,
-                        size: 18,
-                        color: c.textTertiary,
-                      ),
+                      child: Icon(Icons.add, size: 18, color: c.textTertiary),
                     ),
                   ),
                 ],
@@ -789,10 +785,7 @@ class _BoardCard extends StatelessWidget {
           children: <Widget>[
             if (task.section != null) ...<Widget>[
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 2,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
                   color: c.bgSubtle,
                   borderRadius: BorderRadius.circular(AppRadius.full),
@@ -898,8 +891,9 @@ class _TimelineView extends StatelessWidget {
       final List<DateTime> days = byDate.keys.toList()..sort();
       for (final DateTime day in days) {
         byDate[day]!.sort(
-          (InboxTask a, InboxTask b) => (a.scheduledTime?.hour ?? 0)
-              .compareTo(b.scheduledTime?.hour ?? 0),
+          (InboxTask a, InboxTask b) => (a.scheduledTime?.hour ?? 0).compareTo(
+            b.scheduledTime?.hour ?? 0,
+          ),
         );
       }
       columns = <(String, List<InboxTask>)>[

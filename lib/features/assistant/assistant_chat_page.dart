@@ -498,9 +498,7 @@ class _AssistantChatPageState extends State<AssistantChatPage> {
                       Text(
                         message.text,
                         style: AppTextStyles.bodyLargeRegular.copyWith(
-                          color: message.isError
-                              ? c.textDanger
-                              : c.textPrimary,
+                          color: message.isError ? c.textDanger : c.textPrimary,
                         ),
                       ),
                       if (message.isAi) ...<Widget>[

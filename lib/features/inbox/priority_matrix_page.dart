@@ -1,3 +1,4 @@
+import 'package:anchor_app/widgets/anchor_sheet.dart';
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
@@ -44,7 +45,7 @@ class _PriorityMatrixPageState extends State<PriorityMatrixPage> {
   }
 
   Future<void> _pickFilter() async {
-    final _MatrixFilter? next = await showModalBottomSheet<_MatrixFilter>(
+    final _MatrixFilter? next = await AnchorSheet.showAdaptive<_MatrixFilter>(
       context: context,
       backgroundColor: AppSemanticColors.of(context).bgSurface,
       shape: const RoundedRectangleBorder(

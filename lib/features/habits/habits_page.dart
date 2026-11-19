@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/desktop_layout.dart';
 import 'package:anchor_app/features/habits/check_in_sheet.dart';
 import 'package:anchor_app/features/habits/habit_detail_page.dart';
 import 'package:anchor_app/features/habits/habit_scope.dart';
@@ -109,11 +110,13 @@ class _HabitsPageState extends State<HabitsPage> {
 
     final double systemTop = MediaQuery.viewPaddingOf(context).top;
     final double top = systemTop > 0 ? systemTop + 8 : 70;
-    const double bottom =
-        AppTabBarMetrics.height +
-        AppTabBarMetrics.bottomInset +
-        AppSplashMetrics.homeIndicatorHeight +
-        16;
+    // 桌面没有悬浮的底部胶囊，不需要给它留位。
+    final double bottom = useDesktopLayout(context)
+        ? 24
+        : AppTabBarMetrics.height +
+              AppTabBarMetrics.bottomInset +
+              AppSplashMetrics.homeIndicatorHeight +
+              16;
 
     return AnimatedBuilder(
       animation: _s,
@@ -124,7 +127,12 @@ class _HabitsPageState extends State<HabitsPage> {
         return ColoredBox(
           color: c.bgCanvas,
           child: ListView(
-            padding: EdgeInsets.fromLTRB(20, top, 20, bottom),
+            padding: EdgeInsets.fromLTRB(
+              useDesktopLayout(context) ? 32 : 20,
+              top,
+              useDesktopLayout(context) ? 32 : 20,
+              bottom,
+            ),
             children: <Widget>[
               Row(
                 children: <Widget>[
@@ -175,21 +183,49 @@ class _HabitsPageState extends State<HabitsPage> {
                   strings: s,
                 ),
                 const SizedBox(height: 24),
-                _Section(
-                  label: s.habitsMorning,
-                  habits: _s.section(HabitSection.morning),
-                  strings: s,
-                  onOpen: _openDetail,
-                  onControl: _onControlTap,
-                ),
-                const SizedBox(height: 24),
-                _Section(
-                  label: s.habitsEvening,
-                  habits: _s.section(HabitSection.evening),
-                  strings: s,
-                  onOpen: _openDetail,
-                  onControl: _onControlTap,
-                ),
+                if (useDesktopLayout(context))
+                  // 桌面：早 / 晚两组并排。
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Expanded(
+                        child: _Section(
+                          label: s.habitsMorning,
+                          habits: _s.section(HabitSection.morning),
+                          strings: s,
+                          onOpen: _openDetail,
+                          onControl: _onControlTap,
+                        ),
+                      ),
+                      const SizedBox(width: 32),
+                      Expanded(
+                        child: _Section(
+                          label: s.habitsEvening,
+                          habits: _s.section(HabitSection.evening),
+                          strings: s,
+                          onOpen: _openDetail,
+                          onControl: _onControlTap,
+                        ),
+                      ),
+                    ],
+                  )
+                else ...<Widget>[
+                  _Section(
+                    label: s.habitsMorning,
+                    habits: _s.section(HabitSection.morning),
+                    strings: s,
+                    onOpen: _openDetail,
+                    onControl: _onControlTap,
+                  ),
+                  const SizedBox(height: 24),
+                  _Section(
+                    label: s.habitsEvening,
+                    habits: _s.section(HabitSection.evening),
+                    strings: s,
+                    onOpen: _openDetail,
+                    onControl: _onControlTap,
+                  ),
+                ],
               ],
             ],
           ),

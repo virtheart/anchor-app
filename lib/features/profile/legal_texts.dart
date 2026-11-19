@@ -120,14 +120,8 @@ abstract final class LegalTexts {
       '本服务按「现状」提供。因网络、设备故障或不可抗力导致的服务中断或数据丢失，'
           '我们将尽力恢复，但不承担间接损失。我们不对 AI 生成内容的准确性作担保。',
     ),
-    LegalSection(
-      '协议变更',
-      '我们可能更新本协议，更新后会在官网页面修改生效日期；继续使用视为接受更新后的协议。',
-    ),
-    LegalSection(
-      '其他',
-      '本协议适用中华人民共和国法律。完整版见 hostbox.virtheart.com/terms。',
-    ),
+    LegalSection('协议变更', '我们可能更新本协议，更新后会在官网页面修改生效日期；继续使用视为接受更新后的协议。'),
+    LegalSection('其他', '本协议适用中华人民共和国法律。完整版见 hostbox.virtheart.com/terms。'),
   ];
 
   static const List<LegalSection> _privacyEn = <LegalSection>[

@@ -1,3 +1,4 @@
+import 'package:anchor_app/widgets/anchor_sheet.dart';
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
@@ -11,11 +12,10 @@ Future<OAuthAccountChoice?> showOAuthAccountSheet(
   BuildContext context, {
   required LoginProvider provider,
 }) {
-  return showModalBottomSheet<OAuthAccountChoice>(
+  return AnchorSheet.showAdaptive<OAuthAccountChoice>(
     context: context,
     backgroundColor: Colors.transparent,
-    builder: (BuildContext context) =>
-        _OAuthAccountSheet(provider: provider),
+    builder: (BuildContext context) => _OAuthAccountSheet(provider: provider),
   );
 }
 
@@ -73,8 +73,7 @@ class _OAuthAccountSheet extends StatelessWidget {
               key: _bindKey,
               label: s.oauthBindExisting,
               primary: true,
-              onTap: () =>
-                  Navigator.of(context).pop(OAuthAccountChoice.bind),
+              onTap: () => Navigator.of(context).pop(OAuthAccountChoice.bind),
             ),
             const SizedBox(height: 12),
             _SheetButton(

@@ -167,9 +167,7 @@ class _AvatarCropPageState extends State<AvatarCropPage> {
                           ),
                           // 圆形取景提示：只做视觉参考，导出仍是正方形 PNG。
                           IgnorePointer(
-                            child: CustomPaint(
-                              painter: _CropMaskPainter(),
-                            ),
+                            child: CustomPaint(painter: _CropMaskPainter()),
                           ),
                         ],
                       ),

@@ -205,17 +205,17 @@ class _BrowsePageState extends State<BrowsePage> {
                     )
                   : Column(
                       children: <Widget>[
-                        for (int i = 0;
-                            i < widget.store.projects.length;
-                            i++) ...[
-                          if (i > 0)
-                            Divider(height: 1, color: c.borderSubtle),
+                        for (
+                          int i = 0;
+                          i < widget.store.projects.length;
+                          i++
+                        ) ...[
+                          if (i > 0) Divider(height: 1, color: c.borderSubtle),
                           _ProjectRow(
                             project: widget.store.projects[i],
                             strings: s,
                             editing: _editing,
-                            onTap: () =>
-                                _openProject(widget.store.projects[i]),
+                            onTap: () => _openProject(widget.store.projects[i]),
                             onDelete: () =>
                                 _deleteProject(widget.store.projects[i]),
                           ),

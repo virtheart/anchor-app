@@ -1,3 +1,5 @@
+import 'package:anchor_app/widgets/anchor_sheet.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -39,7 +41,7 @@ class VoiceCaptureSheet extends StatefulWidget {
   static Future<String?> show(
     BuildContext context, {
     required AppStrings strings,
-  }) => showModalBottomSheet<String>(
+  }) => AnchorSheet.showAdaptive<String>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,

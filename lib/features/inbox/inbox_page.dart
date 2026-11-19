@@ -1,7 +1,9 @@
+import 'package:anchor_app/widgets/anchor_sheet.dart';
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/desktop_layout.dart';
 import 'package:anchor_app/features/inbox/browse_page.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/features/inbox/priority_matrix_page.dart';
@@ -61,7 +63,7 @@ class _InboxPageState extends State<InboxPage> {
   Future<void> _openMenu() async {
     final AppStrings s = AppStrings.of(context);
     final _InboxMenuAction? action =
-        await showModalBottomSheet<_InboxMenuAction>(
+        await AnchorSheet.showAdaptive<_InboxMenuAction>(
           context: context,
           backgroundColor: AppSemanticColors.of(context).bgSurface,
           shape: const RoundedRectangleBorder(
@@ -94,11 +96,56 @@ class _InboxPageState extends State<InboxPage> {
 
     final double systemTop = MediaQuery.viewPaddingOf(context).top;
     final double top = systemTop > 0 ? systemTop + 8 : 70;
-    const double bottom =
-        AppTabBarMetrics.height +
-        AppTabBarMetrics.bottomInset +
-        AppSplashMetrics.homeIndicatorHeight +
-        16;
+    // 桌面没有悬浮的底部胶囊，不需要给它留位。
+    final double bottom = useDesktopLayout(context)
+        ? 24
+        : AppTabBarMetrics.height +
+              AppTabBarMetrics.bottomInset +
+              AppSplashMetrics.homeIndicatorHeight +
+              16;
+
+    if (useDesktopLayout(context)) {
+      // 桌面：「本周」与「以后再说」并排成两栏，各自滚动。
+      return AnimatedBuilder(
+        animation: _store,
+        builder: (BuildContext context, Widget? _) => ColoredBox(
+          color: c.bgCanvas,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(32, top, 32, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                _TitleRow(
+                  count: _store.pendingCount,
+                  strings: s,
+                  onSearch: _openSearch,
+                  onMenu: _openMenu,
+                ),
+                if (_store.hasTriage) ...<Widget>[
+                  const SizedBox(height: 16),
+                  _TriageTip(
+                    count: _store.triageCount,
+                    strings: s,
+                    onTriage: () => _openTriage(),
+                  ),
+                ],
+                const SizedBox(height: 20),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      _column(s, s.inboxThisWeek, InboxBucket.thisWeek, bottom),
+                      const SizedBox(width: 32),
+                      _column(s, s.inboxSomeday, InboxBucket.someday, bottom),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return AnimatedBuilder(
       animation: _store,
@@ -131,6 +178,24 @@ class _InboxPageState extends State<InboxPage> {
             ..._cards(_store.bucketTasks(InboxBucket.someday), s),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _column(
+    AppStrings s,
+    String label,
+    InboxBucket bucket,
+    double bottom,
+  ) {
+    return Expanded(
+      child: ListView(
+        padding: EdgeInsets.only(bottom: bottom),
+        children: <Widget>[
+          AnchorSectionLabel(label),
+          const SizedBox(height: 16),
+          ..._cards(_store.bucketTasks(bucket), s),
+        ],
       ),
     );
   }

@@ -51,7 +51,11 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
       await SharePlus.instance.share(
         ShareParams(
           files: <XFile>[
-            XFile(file.path, mimeType: 'application/json', name: export.filename),
+            XFile(
+              file.path,
+              mimeType: 'application/json',
+              name: export.filename,
+            ),
           ],
           subject: 'HostBox data export',
           sharePositionOrigin: Rect.fromCenter(
@@ -129,9 +133,8 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
               showChevron: true,
               onTap: () => Navigator.of(context).push<void>(
                 MaterialPageRoute<void>(
-                  builder: (_) => const SecurityContactPage(
-                    channel: ContactChannel.email,
-                  ),
+                  builder: (_) =>
+                      const SecurityContactPage(channel: ContactChannel.email),
                 ),
               ),
             ),

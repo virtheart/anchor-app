@@ -19,12 +19,7 @@ import 'package:anchor_app/widgets/anchor_dialog.dart';
 /// 规则：同一渠道只能绑一个账号，换绑必须先解绑；解绑由服务端兜底，
 /// 不允许把最后一个登录方式也解掉。
 class LinkedAccountsPage extends StatefulWidget {
-  const LinkedAccountsPage({
-    super.key,
-    this.alipay,
-    this.douyin,
-    this.wechat,
-  });
+  const LinkedAccountsPage({super.key, this.alipay, this.douyin, this.wechat});
 
   /// 三个 SDK 包装；默认走真实实现，测试可注入假实现。
   final AlipayAuthorizer? alipay;
@@ -36,7 +31,8 @@ class LinkedAccountsPage extends StatefulWidget {
 
   static Key rowKey(String provider) => Key('linked_account_$provider');
 
-  static Key actionKey(String provider) => Key('linked_account_action_$provider');
+  static Key actionKey(String provider) =>
+      Key('linked_account_action_$provider');
 
   @override
   State<LinkedAccountsPage> createState() => _LinkedAccountsPageState();
@@ -221,9 +217,10 @@ class _LinkedAccountsPageState extends State<LinkedAccountsPage> {
       WechatAuthFailure.notInstalled => s.oauthNotInstalled(channel),
       WechatAuthFailure.cancelled => s.oauthCancelled(channel),
       // 微信的失败原因只在 detail 里，排查时全靠它。
-      WechatAuthFailure.failed => detail == null
-          ? s.oauthFailed(channel)
-          : '${s.oauthFailed(channel)}（$detail）',
+      WechatAuthFailure.failed =>
+        detail == null
+            ? s.oauthFailed(channel)
+            : '${s.oauthFailed(channel)}（$detail）',
     };
   }
 
@@ -295,7 +292,9 @@ class _LinkedAccountsPageState extends State<LinkedAccountsPage> {
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Text(
             s.linkedAccountsNote,
-            style: AppTextStyles.bodySmallRegular.copyWith(color: c.textTertiary),
+            style: AppTextStyles.bodySmallRegular.copyWith(
+              color: c.textTertiary,
+            ),
           ),
         ),
       ],
@@ -349,10 +348,7 @@ class _LinkedAccountsPageState extends State<LinkedAccountsPage> {
                   : () => canUnbind ? _unbind(provider) : _bind(provider),
               behavior: HitTestBehavior.opaque,
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 4,
-                  vertical: 8,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                 child: Text(
                   canUnbind
                       ? s.linkedUnbind

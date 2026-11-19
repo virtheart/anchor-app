@@ -1,3 +1,5 @@
+import 'package:anchor_app/widgets/anchor_sheet.dart';
+
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -44,7 +46,7 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
     if (_uploading) return;
     final AppStrings s = AppStrings.of(context);
     final AppSemanticColors c = AppSemanticColors.of(context);
-    final ImageSource? source = await showModalBottomSheet<ImageSource>(
+    final ImageSource? source = await AnchorSheet.showAdaptive<ImageSource>(
       context: context,
       backgroundColor: c.bgSurface,
       shape: const RoundedRectangleBorder(
@@ -144,7 +146,7 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
         extentOffset: auth.displayName.length,
       );
     // 请求在抽屉里发：失败时错误就显示在输入框下方，抽屉不会被关掉。
-    await showModalBottomSheet<void>(
+    await AnchorSheet.showAdaptive<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: c.bgSurface,

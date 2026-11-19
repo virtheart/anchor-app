@@ -1401,6 +1401,9 @@ void main() {
   });
 
   testWidgets('Splash 按后台开关过滤登录入口', (WidgetTester tester) async {
+    // 断言的是移动端的机型入口过滤，测试宿主是 macOS，需要显式关掉桌面分支。
+    LoginProviders.debugForceDesktop = false;
+    addTearDown(() => LoginProviders.debugForceDesktop = null);
     final AuthRepository auth = await _auth();
 
     await tester.pumpWidget(_app(const Locale('zh'), SplashPage(auth: auth)));

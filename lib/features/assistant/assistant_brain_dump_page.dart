@@ -498,7 +498,9 @@ class _AssistantBrainDumpPageState extends State<AssistantBrainDumpPage> {
                       ],
                     ),
                   ),
-                  if (!_sample && _source == 'deepseek' && _items.isNotEmpty) ...<Widget>[
+                  if (!_sample &&
+                      _source == 'deepseek' &&
+                      _items.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 8),
                     const Padding(
                       padding: EdgeInsets.only(left: 30),

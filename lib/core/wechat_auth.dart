@@ -40,10 +40,7 @@ class FluwxWechatAuthorizer implements WechatAuthorizer {
     String? universalLink,
   }) async {
     if (appId.isEmpty) {
-      throw const WechatAuthException(
-        WechatAuthFailure.failed,
-        '微信 AppID 未配置',
-      );
+      throw const WechatAuthException(WechatAuthFailure.failed, '微信 AppID 未配置');
     }
 
     final Completer<WeChatAuthResponse> completer =

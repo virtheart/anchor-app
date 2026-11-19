@@ -220,7 +220,7 @@ class SherpaVoiceSession extends VoiceSession {
     _phase = VoicePhase.preparing;
     _notify();
 
-    final PermissionStatus status = await Permission.microphone.request();
+    final PermissionStatus status = await _microphonePermission();
     if (_closed) return;
     if (!status.isGranted) {
       _fail(VoiceError.permissionDenied);
@@ -232,6 +232,15 @@ class SherpaVoiceSession extends VoiceSession {
     _elapsed = Duration.zero;
     _elapsedBefore = Duration.zero;
     await _begin();
+  }
+
+  /// permission_handler 13 没有 macOS / Windows / Linux 实现，桌面端直接放行，
+  /// 由 record 在首次采集时触发系统授权弹窗；未授权时采集失败会走错误分支。
+  Future<PermissionStatus> _microphonePermission() async {
+    if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) {
+      return PermissionStatus.granted;
+    }
+    return Permission.microphone.request();
   }
 
   /// 申请权限之后真正启动采集与识别；后台恢复也走这里。

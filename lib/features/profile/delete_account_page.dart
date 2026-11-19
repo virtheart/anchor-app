@@ -168,9 +168,7 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
           child: Text(
             s.securityDeleteWarning,
-            style: AppTextStyles.bodySmallRegular.copyWith(
-              color: c.textDanger,
-            ),
+            style: AppTextStyles.bodySmallRegular.copyWith(color: c.textDanger),
           ),
         ),
         SettingsCard(

@@ -279,9 +279,7 @@ class _SearchPageState extends State<SearchPage> {
 
     final double systemTop = MediaQuery.viewPaddingOf(context).top;
     final double top = systemTop > 0 ? systemTop + 6 : 62;
-    final SearchResponse results = _hasRemote
-        ? _remote
-        : _localResults(s);
+    final SearchResponse results = _hasRemote ? _remote : _localResults(s);
 
     return Scaffold(
       backgroundColor: c.bgCanvas,
@@ -700,7 +698,9 @@ class _TaskResultRow extends StatelessWidget {
                       query: query,
                       style: AppTextStyles.bodyMediumMedium.copyWith(
                         color: hit.done ? c.textSecondary : c.textPrimary,
-                        decoration: hit.done ? TextDecoration.lineThrough : null,
+                        decoration: hit.done
+                            ? TextDecoration.lineThrough
+                            : null,
                       ),
                       highlight: c.highlightMarkerSoft,
                       highlightText: c.textPrimary,

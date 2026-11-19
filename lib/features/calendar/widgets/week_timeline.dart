@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/desktop_layout.dart';
 import 'package:anchor_app/features/calendar/calendar_data.dart';
 import 'package:anchor_app/features/calendar/widgets/calendar_metrics.dart';
 
@@ -358,23 +359,39 @@ class _WeekBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 设计稿的窄块只写一行短标题（`Focus` / `Wiki` / `1:1`），多行会挤成
-    // 「深度工 / 作：…」这种碎字，所以统一单行省略号，全名点开看详情。
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        decoration: blockDecoration(entry.kind, colors, radius: AppRadius.sm),
-        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
-        child: Text(
-          entry.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppTextStyles.captionMicro.copyWith(
-            color: blockTitleColor(entry, colors),
+    // 桌面列宽约 100px：标题放大到 13 号，块高够（30px 及以上）就排两行，
+    // 实在放不下再省略；手机端列窄块矮，维持单行不变。
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final bool desktop = isDesktopPlatform;
+        final bool twoLines = desktop && constraints.maxHeight >= 30;
+        return GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: Container(
+            decoration: blockDecoration(
+              entry.kind,
+              colors,
+              radius: AppRadius.sm,
+            ),
+            padding: EdgeInsets.symmetric(
+              horizontal: desktop ? 4 : 3,
+              vertical: twoLines ? 2 : 3,
+            ),
+            child: Text(
+              entry.title,
+              maxLines: twoLines ? 2 : 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.captionMicro.copyWith(
+                color: blockTitleColor(entry, colors),
+                fontSize: desktop ? 13 : null,
+                height: desktop ? 1 : null,
+                letterSpacing: desktop ? 0 : null,
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

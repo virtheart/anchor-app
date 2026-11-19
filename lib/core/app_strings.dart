@@ -985,9 +985,8 @@ class AppStrings {
 
   // ── 互联登录 ───────────────────────────────────────────────────────────────
   String get linkedAccounts => _zh ? '互联登录' : 'Linked accounts';
-  String get linkedAccountsSub => _zh
-      ? '微信、支付宝、抖音的绑定与解绑'
-      : 'Link or unlink WeChat, Alipay and Douyin';
+  String get linkedAccountsSub =>
+      _zh ? '微信、支付宝、抖音的绑定与解绑' : 'Link or unlink WeChat, Alipay and Douyin';
   String get linkedAccountsSection => _zh ? '第三方账号' : 'THIRD-PARTY ACCOUNTS';
   String get linkedAccountsNote => _zh
       ? '每个渠道只能绑定一个账号，换绑需先解绑；解绑后将不能用该账号登录。'
@@ -1007,8 +1006,7 @@ class AppStrings {
     return _zh ? '绑定于 $date' : 'Linked $date';
   }
 
-  String linkedBindDone(String label) =>
-      _zh ? '已绑定$label' : '$label linked';
+  String linkedBindDone(String label) => _zh ? '已绑定$label' : '$label linked';
   String linkedUnbindTitle(String label) =>
       _zh ? '解绑$label？' : 'Unlink $label?';
   String linkedUnbindBody(String label) => _zh
@@ -1117,14 +1115,14 @@ class AppStrings {
   String get aboutAnchorSub => _zh ? '版本 1.0.0' : 'Version 1.0.0';
   String get aboutTagline => _zh ? '更少计划，更多完成。' : 'Plan less. Finish more.';
   String get aboutVersionLabel => _zh ? '版本' : 'Version';
-  String get aboutCopyright =>
-      _zh ? '© 2026 HostBox' : '© 2026 HostBox';
+  String get aboutCopyright => _zh ? '© 2026 HostBox' : '© 2026 HostBox';
   String get privacyPolicyLabel => _zh ? '隐私政策' : 'Privacy policy';
   String get termsLabel => _zh ? '用户协议' : 'Terms of service';
 
   /// 登录页一行勾选：「我已阅读并同意《隐私政策》和《用户协议》」。
   /// 拆成前缀 / 两个链接 / 连接词，方便 RichText 给链接单独加手势。
-  String get legalConsentPrefix => _zh ? '我已阅读并同意' : 'I have read and agree to ';
+  String get legalConsentPrefix =>
+      _zh ? '我已阅读并同意' : 'I have read and agree to ';
   String get legalConsentPrivacyLink => _zh ? '《隐私政策》' : 'Privacy Policy';
   String get legalConsentJoin => _zh ? '和' : ' and ';
   String get legalConsentTermsLink => _zh ? '《用户协议》' : 'Terms of Service';
@@ -1232,7 +1230,8 @@ class AppStrings {
   String get notifTaskReminders => _zh ? '任务提醒' : 'Task reminders';
   String get notifTaskRemindersSub =>
       _zh ? '默认提前 10 分钟' : '10 min before by default';
-  String get notifBackgroundReminder => _zh ? '后台提醒（自启动）' : 'Background reminders';
+  String get notifBackgroundReminder =>
+      _zh ? '后台提醒（自启动）' : 'Background reminders';
   String get notifBackgroundReminderSub => _zh
       ? '关闭后退出 App 不再由闹钟拉起提醒；开启即表示你同意这种自启动行为'
       : 'When off, alarms will not wake the app after you exit. Turning it on gives explicit consent.';

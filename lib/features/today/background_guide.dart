@@ -1,3 +1,5 @@
+import 'package:anchor_app/widgets/anchor_sheet.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -183,7 +185,7 @@ Future<void> showBackgroundGuideSheet(
   BuildContext context, {
   BackgroundStatus? status,
 }) {
-  return showModalBottomSheet<void>(
+  return AnchorSheet.showAdaptive<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: AppSemanticColors.of(context).bgSurface,

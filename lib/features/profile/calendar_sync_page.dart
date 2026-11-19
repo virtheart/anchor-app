@@ -47,11 +47,10 @@ class _CalendarSyncPageState extends State<CalendarSyncPage> {
     }
     settings.setCalendarSync(true);
     settings.setCalendarLastSync(service.lastSyncedAt);
-    _notice(AppStrings.of(context).calendarSyncSummary(
-      result.created,
-      result.updated,
-      result.removed,
-    ));
+    _notice(
+      AppStrings.of(context)
+          .calendarSyncSummary(result.created, result.updated, result.removed),
+    );
   }
 
   Future<void> _disable(
@@ -98,11 +97,10 @@ class _CalendarSyncPageState extends State<CalendarSyncPage> {
       return;
     }
     settings.setCalendarLastSync(service.lastSyncedAt);
-    _notice(AppStrings.of(context).calendarSyncSummary(
-      result.created,
-      result.updated,
-      result.removed,
-    ));
+    _notice(
+      AppStrings.of(context)
+          .calendarSyncSummary(result.created, result.updated, result.removed),
+    );
   }
 
   Future<void> _showPermissionDenied(CalendarSyncService service) async {

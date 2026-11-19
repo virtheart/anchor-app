@@ -9,6 +9,7 @@ import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
+import 'package:anchor_app/core/desktop_layout.dart';
 import 'package:anchor_app/core/douyin_auth.dart';
 import 'package:anchor_app/core/login_provider.dart';
 import 'package:anchor_app/core/wechat_auth.dart';
@@ -245,9 +246,10 @@ class _WelcomePageState extends State<WelcomePage>
         WechatAuthFailure.cancelled => s.oauthCancelled(LoginProvider.wechat),
         // 微信 SDK 的失败原因（errCode / 注册失败 / 无法唤起）只有 detail 里有，
         // 线上排查全靠它，不要吞掉。
-        WechatAuthFailure.failed => error.detail == null
-            ? s.oauthFailed(LoginProvider.wechat)
-            : '${s.oauthFailed(LoginProvider.wechat)}（${error.detail}）',
+        WechatAuthFailure.failed =>
+          error.detail == null
+              ? s.oauthFailed(LoginProvider.wechat)
+              : '${s.oauthFailed(LoginProvider.wechat)}（${error.detail}）',
       });
     } on ApiException catch (error) {
       if (!mounted) return;
@@ -336,6 +338,119 @@ class _WelcomePageState extends State<WelcomePage>
     );
   }
 
+  /// 桌面横屏：左半是品牌词轮播，右半是登录内容（设计稿下半部分截出来），
+  /// 两侧各自等比放大到窗口可容纳的大小并垂直居中。
+  Widget _desktop(
+    BuildContext context,
+    AppStrings s,
+    BoxConstraints constraints,
+  ) {
+    const double contentTop = 470;
+    const double contentBottom = 874;
+    final double half = constraints.maxWidth / 2;
+    final double scale = <double>[
+      1.2,
+      (half - 64) / AppSplashMetrics.designWidth,
+      (constraints.maxHeight - 80) / 420,
+    ].reduce((double a, double b) => a < b ? a : b);
+    double x(double v) => v * scale;
+    double y(double v) => v * scale;
+    final double w = x(AppSplashMetrics.designWidth);
+
+    return Stack(
+      children: <Widget>[
+        const Positioned.fill(child: WelcomeBackground()),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Center(
+                child: SizedBox(
+                  width: w,
+                  height: y(420),
+                  child: _wordArea(s, x, y),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Center(
+                child: SizedBox(
+                  width: w,
+                  height: y(contentBottom - contentTop),
+                  child: ClipRect(
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: <Widget>[
+                        Positioned(
+                          left: 0,
+                          top: -y(contentTop),
+                          width: w,
+                          height: y(AppSplashMetrics.designHeight),
+                          child: WelcomeContent(
+                            index: _index,
+                            strings: s,
+                            logins: widget.logins,
+                            fade: _fade,
+                            slide: _slide,
+                            onLogin: _login,
+                            onEmail: _continueWithEmail,
+                            legalAccepted: _legalAccepted,
+                            onLegalChanged: _onLegalChanged,
+                            x: x,
+                            y: y,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _wordArea(
+    AppStrings s,
+    double Function(double) x,
+    double Function(double) y,
+  ) {
+    return GestureDetector(
+      key: const Key('welcome_swipe_area'),
+      behavior: HitTestBehavior.opaque,
+      onVerticalDragEnd: (DragEndDetails d) {
+        final double dy = d.velocity.pixelsPerSecond.dy;
+        if (dy != 0) _go(dy < 0 ? 1 : -1);
+      },
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 450),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (Widget child, Animation<double> a) {
+          final bool entering = child.key == ValueKey<int>(_index);
+          return FadeTransition(
+            opacity: a,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: Offset(0, entering ? 0.3 : -0.3),
+                end: Offset.zero,
+              ).animate(a),
+              child: child,
+            ),
+          );
+        },
+        child: WordStack(
+          key: ValueKey<int>(_index),
+          index: _index,
+          strings: s,
+          x: x,
+          y: y,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
@@ -345,71 +460,58 @@ class _WelcomePageState extends State<WelcomePage>
       child: Scaffold(
         body: LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
-            final double w = constraints.maxWidth;
-            double x(double v) => v / AppSplashMetrics.designWidth * w;
-            double y(double v) =>
-                v / AppSplashMetrics.designHeight * constraints.maxHeight;
+            // 桌面横屏：按短边等比缩放后居中，避免 x / y 各自按宽高拉伸导致画面变形。
+            final double sx =
+                constraints.maxWidth / AppSplashMetrics.designWidth;
+            final double sy =
+                constraints.maxHeight / AppSplashMetrics.designHeight;
+            final double scale = sx < sy ? sx : sy;
+            final double w = AppSplashMetrics.designWidth * scale;
+            final double h = AppSplashMetrics.designHeight * scale;
+            double x(double v) => v * scale;
+            double y(double v) => v * scale;
+
+            if (useDesktopLayout(context)) {
+              return _desktop(context, s, constraints);
+            }
 
             return Stack(
               children: <Widget>[
+                // 背景铺满整个窗口：横屏下不至于只盖住中间一条。
                 const Positioned.fill(child: WelcomeBackground()),
+                Center(
+                  child: SizedBox(
+                    width: w,
+                    height: h,
+                    child: Stack(
+                      children: <Widget>[
+                        // 上半部分：每 5 秒滚动一格，也支持手动上下滑动（每次一格）。
+                        Positioned(
+                          left: 0,
+                          top: 0,
+                          width: w,
+                          height: y(420),
+                          child: _wordArea(s, x, y),
+                        ),
 
-                // 上半部分：每 5 秒滚动一格，也支持手动上下滑动（每次一格）。
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  width: w,
-                  height: y(420),
-                  child: GestureDetector(
-                    key: const Key('welcome_swipe_area'),
-                    behavior: HitTestBehavior.opaque,
-                    onVerticalDragEnd: (DragEndDetails d) {
-                      final double dy = d.velocity.pixelsPerSecond.dy;
-                      if (dy != 0) _go(dy < 0 ? 1 : -1);
-                    },
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 450),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      transitionBuilder: (Widget child, Animation<double> a) {
-                        final bool entering =
-                            child.key == ValueKey<int>(_index);
-                        return FadeTransition(
-                          opacity: a,
-                          child: SlideTransition(
-                            position: Tween<Offset>(
-                              begin: Offset(0, entering ? 0.3 : -0.3),
-                              end: Offset.zero,
-                            ).animate(a),
-                            child: child,
+                        // 下半部分：整组仅首次入场；文案随状态切换。
+                        Positioned.fill(
+                          child: WelcomeContent(
+                            index: _index,
+                            strings: s,
+                            logins: widget.logins,
+                            fade: _fade,
+                            slide: _slide,
+                            onLogin: _login,
+                            onEmail: _continueWithEmail,
+                            legalAccepted: _legalAccepted,
+                            onLegalChanged: _onLegalChanged,
+                            x: x,
+                            y: y,
                           ),
-                        );
-                      },
-                      child: WordStack(
-                        key: ValueKey<int>(_index),
-                        index: _index,
-                        strings: s,
-                        x: x,
-                        y: y,
-                      ),
+                        ),
+                      ],
                     ),
-                  ),
-                ),
-
-                // 下半部分：整组仅首次入场；文案随状态切换。
-                Positioned.fill(
-                  child: WelcomeContent(
-                    index: _index,
-                    strings: s,
-                    logins: widget.logins,
-                    fade: _fade,
-                    slide: _slide,
-                    onLogin: _login,
-                    onEmail: _continueWithEmail,
-                    legalAccepted: _legalAccepted,
-                    onLegalChanged: _onLegalChanged,
-                    x: x,
-                    y: y,
                   ),
                 ),
               ],

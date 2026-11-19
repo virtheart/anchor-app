@@ -1,9 +1,12 @@
+import 'package:anchor_app/widgets/anchor_sheet.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/desktop_layout.dart';
 import 'package:anchor_app/core/task_api.dart';
 import 'package:anchor_app/core/task_scope.dart';
 import 'package:anchor_app/core/task_store.dart';
@@ -150,7 +153,7 @@ class _CalendarPageState extends State<CalendarPage> {
   );
 
   Future<void> _openMenu(AppStrings s) async {
-    final CalendarView? picked = await showModalBottomSheet<CalendarView>(
+    final CalendarView? picked = await AnchorSheet.showAdaptive<CalendarView>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (_) => _ViewMenu(
@@ -196,6 +199,9 @@ class _CalendarPageState extends State<CalendarPage> {
     final double systemTop = MediaQuery.viewPaddingOf(context).top;
     final double systemBottom = MediaQuery.viewPaddingOf(context).bottom;
     final double top = systemTop > 0 ? systemTop + 8 : 70;
+
+    final bool desktop = useDesktopLayout(context);
+    if (desktop) return _buildDesktop(context, s, c, top);
 
     // 与 HomePage 同一套底部换算：胶囊底边 + 安全区。
     final double barBottom =
@@ -258,7 +264,7 @@ class _CalendarPageState extends State<CalendarPage> {
               Positioned(
                 left: 0,
                 right: 0,
-                bottom: barBottom + AppTabBarMetrics.height + 8,
+                bottom: desktop ? 16 : barBottom + AppTabBarMetrics.height + 8,
                 child: UnscheduledSheet(
                   store: _store,
                   strings: s,
@@ -268,6 +274,126 @@ class _CalendarPageState extends State<CalendarPage> {
                       unawaited(_schedule(entry, s)),
                 ),
               ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 桌面布局：左侧月历导航（选日 + 当日议程），右侧时间轴 / 周视图 / 月视图。
+  ///
+  /// 待安排抽屉仍留在右侧时间轴的 Stack 里：拖拽排期需要和时间轴共享同一个
+  /// DragTarget 作用域，挪到侧栏会让「拖到空闲时段」失效。
+  Widget _buildDesktop(
+    BuildContext context,
+    AppStrings s,
+    AppSemanticColors c,
+    double top,
+  ) {
+    const double sidebarWidth = 340;
+
+    return AnimatedBuilder(
+      animation: _store,
+      builder: (BuildContext context, Widget? _) => ColoredBox(
+        color: c.bgCanvas,
+        child: Column(
+          children: <Widget>[
+            Padding(
+              padding: EdgeInsets.fromLTRB(24, top, 24, 0),
+              child: CalendarHeader(
+                title: _title(s),
+                strings: s,
+                onMenu: () => _openMenu(s),
+                onSearch: _openSearch,
+                onToday: _store.goToday,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Expanded(
+              child: Row(
+                children: <Widget>[
+                  SizedBox(
+                    width: sidebarWidth,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: c.bgSurface,
+                        border: Border(
+                          right: BorderSide(color: c.borderSubtle),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                            child: CalendarViewSwitch(
+                              current: _store.view,
+                              strings: s,
+                              onChanged: _store.setView,
+                            ),
+                          ),
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              child: MonthBoard(
+                                store: _store,
+                                strings: s,
+                                // 侧栏选日后直接落到日视图，右侧同步显示这一天的日程。
+                                onSelectDay: (DateTime day) {
+                                  _store.select(day);
+                                  if (_store.view != CalendarView.day) {
+                                    _store.setView(CalendarView.day);
+                                  }
+                                },
+                                onOpen: _openEntry,
+                                bottomPadding: 12,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Stack(
+                      children: <Widget>[
+                        Positioned.fill(
+                          child: GestureDetector(
+                            onHorizontalDragEnd: (DragEndDetails details) {
+                              final double v = details.primaryVelocity ?? 0;
+                              if (v.abs() < 220) return;
+                              _store.shift(v < 0 ? 1 : -1);
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                              ),
+                              child: _body(s, 24),
+                            ),
+                          ),
+                        ),
+                        if (_sheetOpen)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 16,
+                            child: UnscheduledSheet(
+                              store: _store,
+                              strings: s,
+                              hover: _hover,
+                              onClose: () => setState(() => _sheetOpen = false),
+                              onSchedule: (CalendarEntry entry) =>
+                                  unawaited(_schedule(entry, s)),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),

@@ -69,11 +69,7 @@ class PlusCalendarAdapter implements DeviceCalendarAdapter {
     final List<Calendar> calendars = await _plugin.listCalendars();
     return <CalendarSyncRef>[
       for (final Calendar item in calendars)
-        CalendarSyncRef(
-          id: item.id,
-          name: item.name,
-          readOnly: item.readOnly,
-        ),
+        CalendarSyncRef(id: item.id, name: item.name, readOnly: item.readOnly),
     ];
   }
 
@@ -220,6 +216,7 @@ class CalendarSyncService extends ChangeNotifier {
   final SharedPreferences? _prefs;
   final DeviceCalendarAdapter _adapter;
   final DateTime Function() _clock;
+
   /// 自动同步的最小间隔，测试可调小。
   final Duration autoInterval;
   final bool? platformSupportedOverride;
@@ -236,7 +233,8 @@ class CalendarSyncService extends ChangeNotifier {
   bool _disabled = false;
 
   bool get supported =>
-      platformSupportedOverride ?? (!kIsWeb && (Platform.isAndroid || Platform.isIOS));
+      platformSupportedOverride ??
+      (!kIsWeb && (Platform.isAndroid || Platform.isIOS));
   bool get busy => _busy;
   String? get lastError => _lastError;
   CalendarSyncResult? get lastResult => _lastResult;
@@ -486,7 +484,9 @@ class CalendarSyncService extends ChangeNotifier {
 
   Map<String, _DesiredEvent> _desiredEvents(List<TaskData> tasks) {
     final DateTime today = _dateOnly(_clock());
-    final DateTime earliest = today.subtract(const Duration(days: _windowPastDays));
+    final DateTime earliest = today.subtract(
+      const Duration(days: _windowPastDays),
+    );
     final DateTime latest = today.add(const Duration(days: _windowFutureDays));
     final Map<String, _DesiredEvent> result = <String, _DesiredEvent>{};
     for (final TaskData task in tasks) {

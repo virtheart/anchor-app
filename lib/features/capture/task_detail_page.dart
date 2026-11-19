@@ -17,6 +17,7 @@ import 'package:anchor_app/features/capture/widgets/task_subtasks_card.dart';
 import 'package:anchor_app/features/focus/focus_flow_page.dart';
 import 'package:anchor_app/features/focus/focus_models.dart';
 import 'package:anchor_app/features/today/today_task.dart';
+import 'package:anchor_app/core/desktop_layout.dart';
 import 'package:anchor_app/widgets/anchor_controls.dart';
 import 'package:anchor_app/widgets/anchor_sheet.dart';
 
@@ -68,18 +69,22 @@ class TaskDetailPage extends StatefulWidget {
     TaskDetail? initialDetail,
     ValueChanged<TaskDetail>? onChanged,
     Future<void> Function()? onSkip,
-  }) => Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(
-      builder: (BuildContext _) => TaskDetailPage(
-        task: task,
-        store: store,
-        now: now,
-        initialDetail: initialDetail,
-        onChanged: onChanged,
-        onSkip: onSkip,
-      ),
-    ),
-  );
+  }) {
+    Widget build() => TaskDetailPage(
+      task: task,
+      store: store,
+      now: now,
+      initialDetail: initialDetail,
+      onChanged: onChanged,
+      onSkip: onSkip,
+    );
+    // 桌面壳层里显示到右侧详情栏，列表不被整页覆盖。
+    final DesktopDetailController? host = DesktopDetailHost.maybeOf(context);
+    if (host != null) return host.show(build());
+    return Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute<void>(builder: (BuildContext _) => build()));
+  }
 
   @override
   State<TaskDetailPage> createState() => _TaskDetailPageState();
@@ -152,7 +157,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
         : s.taskDetailText(_detail.descriptionKey);
     final TextEditingController controller = _descriptionController
       ..text = current;
-    final String? result = await showModalBottomSheet<String>(
+    final String? result = await AnchorSheet.showAdaptive<String>(
       context: context,
       isScrollControlled: true,
       backgroundColor: c.bgSurface,
@@ -223,10 +228,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
 
   void _toast(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-      ),
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
     );
   }
 
@@ -234,6 +236,16 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
 
   void _complete() {
     _save(_detail.copyWith(done: true));
+    _leave();
+  }
+
+  /// 整页 push 时返回上一页；在桌面详情栏里则关闭详情栏。
+  void _leave() {
+    final DesktopDetailController? host = DesktopDetailHost.maybeOf(context);
+    if (host != null) {
+      host.close();
+      return;
+    }
     Navigator.of(context).maybePop();
   }
 
@@ -399,7 +411,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
         await _openActivity();
       case 'skip':
         await widget.onSkip?.call();
-        if (mounted) Navigator.of(context).maybePop();
+        if (mounted) _leave();
     }
   }
 

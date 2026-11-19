@@ -25,14 +25,12 @@ class TaskActivityPage extends StatefulWidget {
   static const Key sendKey = Key('activity_send');
   static const Key retryKey = Key('activity_retry');
 
-  static Future<void> push(
-    BuildContext context, {
-    required TodayTask task,
-  }) => Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(
-      builder: (BuildContext _) => TaskActivityPage(task: task),
-    ),
-  );
+  static Future<void> push(BuildContext context, {required TodayTask task}) =>
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (BuildContext _) => TaskActivityPage(task: task),
+        ),
+      );
 
   @override
   State<TaskActivityPage> createState() => _TaskActivityPageState();
@@ -93,7 +91,9 @@ class _TaskActivityPageState extends State<TaskActivityPage> {
       _error = null;
     });
     try {
-      final List<TaskCommentData> comments = await api.listComments(widget.task.id);
+      final List<TaskCommentData> comments = await api.listComments(
+        widget.task.id,
+      );
       final List<TaskActivityData> activity = await api.listActivity(
         widget.task.id,
       );
@@ -133,7 +133,10 @@ class _TaskActivityPageState extends State<TaskActivityPage> {
     if (api == null) return;
     setState(() => _sending = true);
     try {
-      final TaskCommentData comment = await api.addComment(widget.task.id, text);
+      final TaskCommentData comment = await api.addComment(
+        widget.task.id,
+        text,
+      );
       if (!mounted) return;
       setState(() {
         _comments = <TaskCommentData>[..._comments, comment];

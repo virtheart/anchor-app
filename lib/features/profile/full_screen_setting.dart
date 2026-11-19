@@ -1,3 +1,5 @@
+import 'package:anchor_app/widgets/anchor_sheet.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -67,9 +69,7 @@ class _FullScreenReminderSettingState extends State<FullScreenReminderSetting>
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
     final bool denied =
-        _allowed == false ||
-        _exactAllowed == false ||
-        _overlayAllowed == false;
+        _allowed == false || _exactAllowed == false || _overlayAllowed == false;
 
     return SettingsRow(
       key: const Key('settings_full_screen_row'),
@@ -89,7 +89,7 @@ Future<void> showFullScreenGuideSheet(
   BuildContext context, {
   BackgroundGuard guard = FullScreenReminderSetting._guard,
 }) {
-  return showModalBottomSheet<void>(
+  return AnchorSheet.showAdaptive<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: AppSemanticColors.of(context).bgSurface,
@@ -432,9 +432,7 @@ class _FullScreenGuideSheetState extends State<_FullScreenGuideSheet>
                     size: 18,
                   ),
                   label: Text(s.fullScreenTestAction),
-                  style: TextButton.styleFrom(
-                    foregroundColor: c.accentOrange,
-                  ),
+                  style: TextButton.styleFrom(foregroundColor: c.accentOrange),
                 ),
               ),
             ],

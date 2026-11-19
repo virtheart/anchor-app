@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/desktop_layout.dart';
 import 'package:anchor_app/core/assistant_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
@@ -829,11 +830,13 @@ class _TodayPageState extends State<TodayPage> {
     final double top = systemTop > 0 ? systemTop + 8 : 70;
 
     // 底部胶囊（64）+ 留白（6）+ Home Indicator（34）之外再留 16 呼吸。
-    const double bottom =
-        AppTabBarMetrics.height +
-        AppTabBarMetrics.bottomInset +
-        AppSplashMetrics.homeIndicatorHeight +
-        16;
+    // 桌面没有悬浮的底部胶囊，不需要给它留位。
+    final double bottom = useDesktopLayout(context)
+        ? 24
+        : AppTabBarMetrics.height +
+              AppTabBarMetrics.bottomInset +
+              AppSplashMetrics.homeIndicatorHeight +
+              16;
 
     if (store != null && store.loading && !store.loaded && tasks.isEmpty) {
       // 首次拉数据：铺骨架屏而不是转圈，数据回来时版面不跳。
@@ -936,6 +939,96 @@ class _TodayPageState extends State<TodayPage> {
           ),
         ),
     ];
+
+    // 桌面宽窗口：左栏是任务清单（主角），右栏是「你的一天」与场景入口，
+    // 不再把手机的单列竖排拉到 1000 多像素宽。
+    if (useDesktopLayout(context) && tasks.isNotEmpty) {
+      return ColoredBox(
+        color: c.bgCanvas,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(32, top, 32, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              TodayHeader(
+                strings: s,
+                date: dateLabel,
+                greeting: greetingLabel,
+                showNotificationDot: unreadNotifications > 0,
+                onAvatar: () => _openProfile(context),
+                avatarUrl: auth?.user?.avatarUrl,
+                onAsk: () => _openAssistant(s),
+                onNotifications: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const NotificationsCenterPage(),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (offline) ...<Widget>[
+                OfflineBanner(onRetry: _retryConnection),
+                const SizedBox(height: 16),
+              ],
+              TodayTitleRow(strings: s, done: done, total: tasks.length),
+              const SizedBox(height: 20),
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Expanded(
+                      child: ListView(
+                        padding: EdgeInsets.only(bottom: bottom),
+                        children: <Widget>[
+                          TopThreeHeader(strings: s),
+                          const SizedBox(height: 16),
+                          ..._cards(top3, s),
+                          const SizedBox(height: 24),
+                          LaterHeader(strings: s, remaining: remaining),
+                          const SizedBox(height: 16),
+                          ..._cards(later, s),
+                          if (store != null &&
+                              store.upcomingTasks.isNotEmpty) ...<Widget>[
+                            const SizedBox(height: 24),
+                            UpcomingSection(
+                              tasks: store.upcomingTasks,
+                              strings: s,
+                              onOpen: _openData,
+                              onToggle: _toggleData,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 32),
+                    SizedBox(
+                      width: 360,
+                      child: ListView(
+                        padding: EdgeInsets.only(bottom: bottom),
+                        children: <Widget>[
+                          DayRibbon(strings: s, data: ribbon),
+                          const BackgroundGuideCard(),
+                          if (scenarioEntries.isNotEmpty) ...<Widget>[
+                            const SizedBox(height: 16),
+                            for (
+                              int i = 0;
+                              i < scenarioEntries.length;
+                              i++
+                            ) ...<Widget>[
+                              if (i > 0) const SizedBox(height: 8),
+                              scenarioEntries[i],
+                            ],
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return ColoredBox(
       color: c.bgCanvas,

@@ -7,11 +7,7 @@ import 'package:flutter/material.dart';
 /// 顶边压住滚到状态栏下面的内容；底边把悬浮 Tab 栏周围的内容收住，
 /// 避免列表和导航栏抢同一块视觉重心。自身不接收点击。
 class AnchorEdgeScrim extends StatelessWidget {
-  const AnchorEdgeScrim({
-    super.key,
-    required this.color,
-    this.fromTop = true,
-  });
+  const AnchorEdgeScrim({super.key, required this.color, this.fromTop = true});
 
   /// 页面底色。贴边一侧完全不透明，保证状态栏 / 导航栏后面是干净的底。
   final Color color;
@@ -58,10 +54,7 @@ class AnchorEdgeScrim extends StatelessWidget {
         ).createShader(rect),
         child: ClipRect(
           child: BackdropFilter(
-            filter: ImageFilter.blur(
-              sigmaX: blurSigma,
-              sigmaY: blurSigma,
-            ),
+            filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
             child: ColoredBox(color: edge),
           ),
         ),

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/desktop_layout.dart';
 import 'package:anchor_app/widgets/anchor_actions.dart';
 import 'package:anchor_app/widgets/anchor_sheet.dart';
 
@@ -70,45 +71,60 @@ class SettingsPageScaffold extends StatelessWidget {
         ? systemBottom + 8
         : AppSplashMetrics.homeIndicatorHeight.toDouble();
 
+    final Widget body = Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.screenMargin,
+        top,
+        AppSpacing.screenMargin,
+        bottom,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (showTopBar) ...<Widget>[
+            SettingsTopBar(
+              title: title,
+              titleWidget: titleWidget,
+              trailing: trailing,
+              closeIcon: closeIcon,
+              onLeading: onLeading,
+            ),
+            const SizedBox(height: 8),
+          ],
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: children,
+              ),
+            ),
+          ),
+          if (bottomBar != null) ...<Widget>[
+            const SizedBox(height: 8),
+            bottomBar!,
+          ],
+        ],
+      ),
+    );
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppSystemUi.of(context),
       child: Material(
         color: c.bgCanvas,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.screenMargin,
-            top,
-            AppSpacing.screenMargin,
-            bottom,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              if (showTopBar) ...<Widget>[
-                SettingsTopBar(
-                  title: title,
-                  titleWidget: titleWidget,
-                  trailing: trailing,
-                  closeIcon: closeIcon,
-                  onLeading: onLeading,
-                ),
-                const SizedBox(height: 8),
-              ],
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: children,
+        // 个人中心 / 设置都是单列内容：桌面端限宽居中，避免卡片被拉到整窗宽，
+        // 移动端保持原来的全宽排版。
+        child: useDesktopLayout(context)
+            ? SizedBox.expand(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: kDesktopContentMaxWidth,
+                    ),
+                    child: body,
                   ),
                 ),
-              ),
-              if (bottomBar != null) ...<Widget>[
-                const SizedBox(height: 8),
-                bottomBar!,
-              ],
-            ],
-          ),
-        ),
+              )
+            : body,
       ),
     );
   }

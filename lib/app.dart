@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -630,6 +631,10 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
                                                 .delegate,
                                           ],
                                       navigatorKey: _navigatorKey,
+                                      // macOS 是无边框窗口（fullSizeContentView）：
+                                      // 内容会延伸到标题栏下方，必须给交通灯让出顶部空间，
+                                      // 否则返回按钮 / 标题会被三个圆点压住。
+                                      builder: _borderlessTitleBarInset,
                                       home: SplashPage(auth: widget.auth),
                                     ),
                               ),
@@ -647,4 +652,29 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
       ),
     );
   }
+}
+
+/// macOS 交通灯占用的高度：无边框窗口下内容顶到窗口边缘，需要预留这条空间。
+const double _macosTrafficLightInset = 30;
+
+/// MaterialApp.builder：只给 macOS 补顶部安全区，其他平台原样返回。
+///
+/// 窗口在 MainFlutterWindow 里设置了 `fullSizeContentView`，Flutter 视图会盖到
+/// 标题栏下方；这里把交通灯高度并进 padding / viewPadding，页面里既有的
+/// `MediaQuery.viewPaddingOf(context).top` 逻辑就能自动避让。
+Widget _borderlessTitleBarInset(BuildContext context, Widget? child) {
+  if (child == null) return const SizedBox.shrink();
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.macOS) return child;
+  final MediaQueryData mq = MediaQuery.of(context);
+  return MediaQuery(
+    data: mq.copyWith(
+      padding: mq.padding.copyWith(
+        top: mq.padding.top + _macosTrafficLightInset,
+      ),
+      viewPadding: mq.viewPadding.copyWith(
+        top: mq.viewPadding.top + _macosTrafficLightInset,
+      ),
+    ),
+    child: child,
+  );
 }

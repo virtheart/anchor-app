@@ -187,8 +187,7 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
     return _completeLogin(tokens);
   }
 
-  Future<WechatClientConfig> wechatClientConfig() =>
-      _api.wechatClientConfig();
+  Future<WechatClientConfig> wechatClientConfig() => _api.wechatClientConfig();
 
   Future<OAuthLoginResult> loginWithWechat({required String authCode}) async {
     final OAuthLoginResult result = await _api.loginWithWechat(

@@ -73,7 +73,11 @@ class AddFileSheet extends StatelessWidget {
               ),
               child: Row(
                 children: <Widget>[
-                  Icon(Icons.upload_file_rounded, size: 22, color: c.textSecondary),
+                  Icon(
+                    Icons.upload_file_rounded,
+                    size: 22,
+                    color: c.textSecondary,
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(

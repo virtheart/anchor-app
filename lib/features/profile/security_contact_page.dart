@@ -76,10 +76,8 @@ class _SecurityContactPageState extends State<SecurityContactPage> {
       _error = null;
     });
     try {
-      final CodeDelivery delivery = await AuthScope.of(context).sendContactCode(
-        channel: widget.channel,
-        target: _target.text,
-      );
+      final CodeDelivery delivery = await AuthScope.of(context)
+          .sendContactCode(channel: widget.channel, target: _target.text);
       if (!mounted) return;
       setState(() {
         _sending = false;
@@ -192,7 +190,9 @@ class _SecurityContactPageState extends State<SecurityContactPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               _label(
-                _isPhone ? s.securityContactNewPhone : s.securityContactNewEmail,
+                _isPhone
+                    ? s.securityContactNewPhone
+                    : s.securityContactNewEmail,
                 c,
               ),
               const SizedBox(height: 8),

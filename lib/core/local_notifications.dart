@@ -352,6 +352,12 @@ class LocalNotificationService extends ChangeNotifier {
             requestSoundPermission: false,
             requestBadgePermission: false,
           ),
+          // macOS 与 iOS 共用 Darwin 配置：桌面端同样只在开启提醒时申请权限。
+          macOS: DarwinInitializationSettings(
+            requestAlertPermission: false,
+            requestSoundPermission: false,
+            requestBadgePermission: false,
+          ),
         ),
         onDidReceiveNotificationResponse: (NotificationResponse response) =>
             _handleTap(response.payload, response.id),
@@ -710,11 +716,14 @@ class LocalNotificationService extends ChangeNotifier {
   Future<void> _scheduleNativeLaunch(LocalReminder reminder) async {
     if (!_android) return;
     try {
-      await _launchChannel.invokeMethod<void>('scheduleLaunchAlarm', <String, Object?>{
-        'id': reminder.id,
-        'when': reminder.when.millisecondsSinceEpoch,
-        'payload': reminder.payload,
-      });
+      await _launchChannel.invokeMethod<void>(
+        'scheduleLaunchAlarm',
+        <String, Object?>{
+          'id': reminder.id,
+          'when': reminder.when.millisecondsSinceEpoch,
+          'payload': reminder.payload,
+        },
+      );
     } on MissingPluginException {
       // 测试环境 / 旧安装包里没有原生实现。
     } on PlatformException catch (error) {
@@ -725,9 +734,10 @@ class LocalNotificationService extends ChangeNotifier {
   Future<void> _cancelNativeLaunch(int id) async {
     if (!_android) return;
     try {
-      await _launchChannel.invokeMethod<void>('cancelLaunchAlarm', <String, Object?>{
-        'id': id,
-      });
+      await _launchChannel.invokeMethod<void>(
+        'cancelLaunchAlarm',
+        <String, Object?>{'id': id},
+      );
     } on MissingPluginException {
       // 同上。
     } on PlatformException catch (error) {
@@ -786,6 +796,12 @@ class LocalNotificationService extends ChangeNotifier {
         notificationDetails: NotificationDetails(
           android: android,
           iOS: DarwinNotificationDetails(
+            presentAlert: true,
+            presentBanner: true,
+            presentSound: !silent,
+          ),
+          // macOS 走同一条 Darwin 通道：桌面端提醒同样要点得出来。
+          macOS: DarwinNotificationDetails(
             presentAlert: true,
             presentBanner: true,
             presentSound: !silent,

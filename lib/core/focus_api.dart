@@ -23,7 +23,8 @@ class FocusSessionData {
         taskId: json['task_id'] as String?,
         minutes: (json['minutes'] as num?)?.toInt() ?? 0,
         completedAt:
-            DateTime.tryParse(json['completed_at'] as String? ?? '')?.toLocal() ??
+            DateTime.tryParse(json['completed_at'] as String? ?? '')
+                ?.toLocal() ??
             DateTime.now(),
       );
 }
@@ -59,8 +60,7 @@ class FocusSummaryData {
             (json['focus_sessions_total'] as num?)?.toInt() ?? 0,
         todaySessions: <FocusSessionData>[
           for (final dynamic item
-              in json['today_sessions'] as List<dynamic>? ??
-                  const <dynamic>[])
+              in json['today_sessions'] as List<dynamic>? ?? const <dynamic>[])
             FocusSessionData.fromJson(item as Map<String, dynamic>),
         ],
       );

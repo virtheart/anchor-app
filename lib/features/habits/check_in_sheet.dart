@@ -1,3 +1,4 @@
+import 'package:anchor_app/widgets/anchor_sheet.dart';
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
@@ -18,7 +19,7 @@ import 'package:anchor_app/features/habits/widgets/habit_value_slider.dart';
 /// 返回值是保存下来的数值；关掉（点遮罩 / 下滑）返回 null，调用方据此决定
 /// 是否写入 store。
 Future<int?> showCheckInSheet(BuildContext context, {required Habit habit}) =>
-    showModalBottomSheet<int>(
+    AnchorSheet.showAdaptive<int>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,

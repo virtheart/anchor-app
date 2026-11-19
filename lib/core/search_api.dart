@@ -153,30 +153,30 @@ class DioSearchApi implements SearchApi {
     if (priority != null) params['priority'] = priority;
     if (assigned) params['assigned'] = true;
 
-    final Response<dynamic> response = await _session.withAccessToken(
-      (String token) async {
-        try {
-          return await _dio.get<dynamic>(
-            '/app/search',
-            queryParameters: params,
-            options: Options(
-              headers: <String, String>{'Authorization': 'Bearer $token'},
-            ),
-          );
-        } on DioException catch (error) {
-          final Response<dynamic>? res = error.response;
-          final dynamic data = res?.data;
-          String? detail;
-          if (data is Map<String, dynamic> && data['detail'] is String) {
-            detail = data['detail'] as String;
-          }
-          if (detail == null && error.type != DioExceptionType.badResponse) {
-            detail = '网络连接失败，请稍后重试';
-          }
-          throw ApiException(statusCode: res?.statusCode, detail: detail);
+    final Response<dynamic> response = await _session.withAccessToken((
+      String token,
+    ) async {
+      try {
+        return await _dio.get<dynamic>(
+          '/app/search',
+          queryParameters: params,
+          options: Options(
+            headers: <String, String>{'Authorization': 'Bearer $token'},
+          ),
+        );
+      } on DioException catch (error) {
+        final Response<dynamic>? res = error.response;
+        final dynamic data = res?.data;
+        String? detail;
+        if (data is Map<String, dynamic> && data['detail'] is String) {
+          detail = data['detail'] as String;
         }
-      },
-    );
+        if (detail == null && error.type != DioExceptionType.badResponse) {
+          detail = '网络连接失败，请稍后重试';
+        }
+        throw ApiException(statusCode: res?.statusCode, detail: detail);
+      }
+    });
     return SearchResponse.fromJson(response.data as Map<String, dynamic>);
   }
 }

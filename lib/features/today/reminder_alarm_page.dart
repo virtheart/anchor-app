@@ -196,9 +196,7 @@ class _ReminderAlarmPageState extends State<ReminderAlarmPage>
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
     final ReminderAlarm reminder = widget.reminder;
-    final String time = TimeOfDay.fromDateTime(
-      reminder.when,
-    ).format(context);
+    final String time = TimeOfDay.fromDateTime(reminder.when).format(context);
     final bool isHabit = reminder.habitId != null;
 
     return Theme(

@@ -329,8 +329,9 @@ class _DayTimelineState extends State<DayTimeline> {
     } catch (_) {
       widget.hover.value = null;
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(widget.strings.networkErrorTitle)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(widget.strings.networkErrorTitle)));
       return;
     }
     widget.hover.value = null;
@@ -473,7 +474,9 @@ class _EntryBlock extends StatelessWidget {
       builder: (BuildContext context, BoxConstraints constraints) {
         final double h = constraints.maxHeight;
         final bool compact = h < 44;
-        final bool showSubtitle = h >= 52;
+        // 桌面窗口里时间轴很宽，但 1 小时的块只有约 66 高：
+        // 标题放大到 16 并允许两行，第三行起才用省略号；副标题要让位给换行。
+        final bool showSubtitle = h >= (compact ? 52 : 90);
         final String? subtitle = entrySubtitle(strings, entry);
         return GestureDetector(
           onTap: onTap,
@@ -502,13 +505,14 @@ class _EntryBlock extends StatelessWidget {
                     children: <Widget>[
                       Text(
                         entry.title,
-                        maxLines: 1,
+                        // 矮块（30/45 分钟）只放一行；够高的块放两行，超出才省略。
+                        maxLines: h >= 64 ? 2 : 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.labelMedium.copyWith(
                           color: blockTitleColor(entry, colors),
-                          // 半小时的块只有 29 高：默认 20 的行高加上描边会溢出 1px，
-                          // 压到 18 刚好放下，垂直居中后视觉上与设计稿一致。
-                          height: compact ? 18 / 14 : null,
+                          fontSize: 16,
+                          height: compact ? 18 / 16 : 22 / 16,
+                          fontWeight: FontWeight.w600,
                           decoration: entry.done
                               ? TextDecoration.lineThrough
                               : null,

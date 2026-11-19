@@ -34,6 +34,7 @@ class FocusTask {
   final bool highlighted;
   final String timeLabel;
   final String projectLabel;
+
   /// 1–4；P4（None）不显示。
   final int? priority;
   final String? nextSubtask;

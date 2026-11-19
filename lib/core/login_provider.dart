@@ -18,6 +18,20 @@ abstract final class LoginProviders {
     LoginProvider.douyin,
   ];
 
+  /// 桌面端不接第三方登录：微信、支付宝、抖音、小米都只有移动端 SDK。
+  ///
+  /// 返回空列表后 Welcome 页会自动隐藏第三方按钮区，只留邮箱登录。
+  static const List<LoginProvider> desktop = <LoginProvider>[];
+
+  /// 是否运行在没有第三方登录 SDK 的桌面平台（macOS / Windows / Linux）。
+  static bool get isDesktop =>
+      debugForceDesktop ??
+      (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
+
+  /// 测试用：强制指定「是否桌面端」，避免断言随宿主平台漂移
+  /// （测试通常跑在 macOS 上，会被判成桌面端）。
+  static bool? debugForceDesktop;
+
   /// 纯函数：按「是不是苹果」和「厂商 / 品牌字符串」挑入口。
   /// 抽出来是为了能直接写单测，不用真的换设备。
   static List<LoginProvider> pick({
@@ -46,8 +60,10 @@ abstract final class LoginProviders {
     return fallback;
   }
 
-  /// 读真实机型：苹果 → Apple + 微信 + 支付宝 + 抖音；小米 → 小米 + 微信 + 支付宝 + 抖音。
+  /// 读真实机型：苹果 → Apple + 微信 + 支付宝 + 抖音；小米 → 小米 + 微信 + 支付宝 + 抖音；
+  /// 桌面端 → 空（只有邮箱登录）。
   static Future<List<LoginProvider>> resolve() async {
+    if (isDesktop) return desktop;
     if (Platform.isIOS) return pick(isApple: true, vendor: '');
 
     String vendor = '';
@@ -68,14 +84,16 @@ abstract final class LoginProviders {
     List<LoginProvider> logins,
     OAuthProviderAvailability availability,
   ) {
-    return logins.where((LoginProvider provider) {
-      return switch (provider) {
-        LoginProvider.apple => true,
-        LoginProvider.wechat => availability.wechat,
-        LoginProvider.xiaomi => availability.xiaomi,
-        LoginProvider.alipay => availability.alipay,
-        LoginProvider.douyin => availability.douyin,
-      };
-    }).toList(growable: false);
+    return logins
+        .where((LoginProvider provider) {
+          return switch (provider) {
+            LoginProvider.apple => true,
+            LoginProvider.wechat => availability.wechat,
+            LoginProvider.xiaomi => availability.xiaomi,
+            LoginProvider.alipay => availability.alipay,
+            LoginProvider.douyin => availability.douyin,
+          };
+        })
+        .toList(growable: false);
   }
 }

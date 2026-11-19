@@ -1,3 +1,4 @@
+import 'package:anchor_app/widgets/anchor_sheet.dart';
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
@@ -78,7 +79,7 @@ class _TriagePageState extends State<TriagePage> {
   Future<void> _pickProject() async {
     final InboxTask? task = _current;
     if (task == null) return;
-    final String? projectId = await showModalBottomSheet<String>(
+    final String? projectId = await AnchorSheet.showAdaptive<String>(
       context: context,
       backgroundColor: AppSemanticColors.of(context).bgSurface,
       shape: const RoundedRectangleBorder(

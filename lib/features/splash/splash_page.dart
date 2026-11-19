@@ -79,9 +79,9 @@ class _SplashPageState extends State<SplashPage> {
   /// 渠道开关失败或超时都不阻断启动，由调用方回退到按机型的列表。
   Future<OAuthProviderAvailability?> _providerAvailability() async {
     try {
-      return await widget.auth
-          .oauthProviders()
-          .timeout(const Duration(seconds: 3));
+      return await widget.auth.oauthProviders().timeout(
+        const Duration(seconds: 3),
+      );
     } on Exception {
       return null;
     }
