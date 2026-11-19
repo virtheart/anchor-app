@@ -243,7 +243,11 @@ class _WelcomePageState extends State<WelcomePage>
           LoginProvider.wechat,
         ),
         WechatAuthFailure.cancelled => s.oauthCancelled(LoginProvider.wechat),
-        WechatAuthFailure.failed => s.oauthFailed(LoginProvider.wechat),
+        // 微信 SDK 的失败原因（errCode / 注册失败 / 无法唤起）只有 detail 里有，
+        // 线上排查全靠它，不要吞掉。
+        WechatAuthFailure.failed => error.detail == null
+            ? s.oauthFailed(LoginProvider.wechat)
+            : '${s.oauthFailed(LoginProvider.wechat)}（${error.detail}）',
       });
     } on ApiException catch (error) {
       if (!mounted) return;

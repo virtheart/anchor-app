@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:fluwx/fluwx.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 enum WechatAuthFailure { notInstalled, cancelled, failed }
@@ -44,9 +45,6 @@ class FluwxWechatAuthorizer implements WechatAuthorizer {
         '微信 AppID 未配置',
       );
     }
-    if (!await _isInstalled()) {
-      throw const WechatAuthException(WechatAuthFailure.notInstalled);
-    }
 
     final Completer<WeChatAuthResponse> completer =
         Completer<WeChatAuthResponse>();
@@ -65,10 +63,19 @@ class FluwxWechatAuthorizer implements WechatAuthorizer {
       // 那时订阅已经在了，能直接拿到 code，不用再跳一次微信。
       await _ensureRegistered(appId: appId, universalLink: universalLink);
 
+      // 安装检测必须放在注册之后：fluwx 的 wxApi 是 registerApi 里创建的，
+      // 先查会直接抛 "please config wxapi first"。
+      final bool installed = await _isInstalled();
+      debugPrint('[wechat] installed=$installed');
+      if (!installed) {
+        throw const WechatAuthException(WechatAuthFailure.notInstalled);
+      }
+
       if (!completer.isCompleted) {
         final bool launched = await _fluwx.authBy(
           which: NormalAuth(scope: 'snsapi_userinfo', state: state),
         );
+        debugPrint('[wechat] authBy launched=$launched state=$state');
         if (!launched) {
           throw const WechatAuthException(
             WechatAuthFailure.failed,
@@ -85,6 +92,7 @@ class FluwxWechatAuthorizer implements WechatAuthorizer {
       }
 
       final int? code = response.errCode;
+      debugPrint('[wechat] response errCode=$code errStr=${response.errStr}');
       if (code == 0) {
         final String? authCode = response.code;
         if (authCode != null && authCode.isNotEmpty) return authCode;
@@ -133,6 +141,7 @@ class FluwxWechatAuthorizer implements WechatAuthorizer {
         appId: appId,
         universalLink: link,
       );
+      debugPrint('[wechat] register appId=$appId registered=$registered');
       if (!registered) {
         throw const WechatAuthException(
           WechatAuthFailure.failed,
