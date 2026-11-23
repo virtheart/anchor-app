@@ -578,6 +578,48 @@ class AppStrings {
   String get editLabel => _zh ? '编辑' : 'Edit';
   String get laterToday => _zh ? '今天稍后' : 'Later today';
 
+  // Top 3：空态、选择弹窗与入选理由。
+  String get topThreeEmptyTitle =>
+      _zh ? '今天还没有 Top 3' : 'No Top 3 yet today';
+  String get topThreeEmptyBody => _zh
+      ? '先挑三件最影响今天的事。推荐只补空位，不会覆盖你手动选的。'
+      : 'Pick the three that shape today. Suggestions only fill empty slots.';
+  String get topThreeAdopt => _zh ? '采用推荐' : 'Use suggestions';
+  String get topThreePick => _zh ? '自己挑选' : 'Choose manually';
+  String get topThreeSheetTitle => _zh ? '今天的三件事' : "Today's Top 3";
+  String get topThreeSheetHint => _zh
+      ? '最多三件；拖动手柄调整顺序，顺序就是今天的优先级。'
+      : 'Up to three. Drag to reorder; order is today’s priority.';
+  String get topThreeSelected => _zh ? '已选' : 'Selected';
+  String get topThreeCandidates => _zh ? '候选任务' : 'Candidates';
+  String get topThreeRecommended => _zh ? '推荐' : 'Suggested';
+  String get topThreeNoCandidates => _zh
+      ? '今天没有可推荐的任务，先去添加一件吧。'
+      : 'Nothing to suggest today. Add a task first.';
+  String get topThreeSave => _zh ? '保存' : 'Save';
+  String get topThreeLimitReached =>
+      _zh ? '最多只能选三件' : 'You can pick at most three';
+  String get actionRemove => _zh ? '移除' : 'Remove';
+  String get top3ReasonManual => _zh ? '手动选择' : 'Chosen manually';
+  String get topThreeSaved => _zh ? '今天的 Top 3 已更新' : 'Today’s Top 3 updated';
+  String get topThreeSaveFailed =>
+      _zh ? '保存失败，请稍后重试' : 'Could not save. Try again.';
+  String topThreeCount(int count) =>
+      _zh ? '已选 $count/3' : '$count/3 selected';
+  String top3ReasonOverdue(int days) =>
+      _zh ? '逾期 $days 天' : '$days day${days == 1 ? '' : 's'} overdue';
+  String top3ReasonTimed(String time) =>
+      _zh ? '今天 $time 有安排' : 'Scheduled at $time';
+  String top3ReasonPriority(int priority) =>
+      _zh ? '今天到期 · P$priority' : 'Due today · P$priority';
+  String get top3ReasonDueToday => _zh ? '今天到期' : 'Due today';
+  String top3ReasonAdvanceIn(int days) =>
+      _zh ? '$days 天后到期，可提前推进' : 'Due in $days days, can move up';
+  String get top3ReasonAdvanceUnscheduled =>
+      _zh ? '还没排期，可填进今天' : 'Unscheduled, fits today';
+  String top3OverdueBadge(int days) =>
+      _zh ? '已逾期 $days 天' : '$days day${days == 1 ? '' : 's'} overdue';
+
   /// B01 底部的未来 7 天预告。
   String get upcomingTitle => _zh ? '接下来' : 'Upcoming';
 
@@ -1076,6 +1118,19 @@ class AppStrings {
   String get avatarUploaded => _zh ? '头像已更新' : 'Photo updated';
   String get avatarUploadFailed =>
       _zh ? '头像上传失败，请重试' : 'Could not upload your photo. Please try again.';
+  String get avatarPending => _zh
+      ? '头像已提交审核，通过后自动生效'
+      : 'Photo submitted for review. It goes live once approved.';
+  String get profileNamePending => _zh
+      ? '昵称已提交审核，通过后自动生效'
+      : 'Name submitted for review. It goes live once approved.';
+  String get moderationPending => _zh ? '审核中' : 'Under review';
+  String get avatarQuotaExhausted => _zh
+      ? '本月头像修改次数已用完'
+      : 'You have used all photo changes for this month';
+  String avatarQuotaLeft(int remaining) => _zh
+      ? '本月还可修改 $remaining 次'
+      : '$remaining photo changes left this month';
   String get accountNotBound => _zh ? '未绑定' : 'Not linked';
 
   String signedUpDate(DateTime date) {

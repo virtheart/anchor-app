@@ -32,6 +32,8 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
   String? _refreshToken;
   AppUser? _user;
   AppProfile? _profile;
+  List<PendingReview> _pendingReviews = const <PendingReview>[];
+  List<ModerationQuota> _moderationQuota = const <ModerationQuota>[];
   bool _hasPassword = false;
   bool _onboardingCompleted = false;
   bool _initialized = false;
@@ -50,6 +52,20 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
   String get displayName => _user?.displayName ?? 'HostBox';
   String? get email => _user?.email;
   String? get phone => _user?.phone;
+
+  /// 审核中的变更：昵称/头像提交后不会立刻变，这里给 UI 显示「审核中」。
+  List<PendingReview> get pendingReviews => _pendingReviews;
+
+  bool isPending(String target) =>
+      _pendingReviews.any((PendingReview review) => review.target == target);
+
+  /// 本月剩余修改次数；没有该目标的限额信息时返回 null。
+  ModerationQuota? quotaFor(String target) {
+    for (final ModerationQuota quota in _moderationQuota) {
+      if (quota.target == target) return quota;
+    }
+    return null;
+  }
 
   String? get _refreshTokenValue => _refreshToken;
 
@@ -306,12 +322,17 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
   }
 
   /// 昵称与档案同样走 PATCH /profile，只是它落在账号上。
-  Future<void> updateDisplayName(String displayName) =>
-      updateProfilePreferences(
-        ProfilePreferencesUpdate(displayName: displayName),
-      );
+  ///
+  /// 返回 true 表示进入了审核，此刻昵称还没变，UI 应提示「审核中」。
+  Future<bool> updateDisplayName(String displayName) async {
+    await updateProfilePreferences(
+      ProfilePreferencesUpdate(displayName: displayName),
+    );
+    return isPending('display_name');
+  }
 
-  Future<void> updateAvatar({
+  /// 换头像。返回 true 表示进入审核，旧头像继续对外展示。
+  Future<bool> updateAvatar({
     required Uint8List bytes,
     required String filename,
   }) async {
@@ -319,6 +340,7 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
       (String token) => _api.uploadAvatar(token, bytes, filename: filename),
     );
     _applyMe(me);
+    return isPending('avatar');
   }
 
   /// 服务端通过 WebSocket 推来的账号快照（`type=account`）。
@@ -509,6 +531,8 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
   void _applyMe(MeData me, {bool notify = true}) {
     _user = me.user;
     _profile = me.profile;
+    _pendingReviews = me.pendingReviews;
+    _moderationQuota = me.moderationQuota;
     _hasPassword = me.hasPassword;
     _onboardingCompleted = me.onboardingCompleted;
     _state = me.onboardingCompleted

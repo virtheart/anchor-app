@@ -124,8 +124,11 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
 
     setState(() => _uploading = true);
     try {
-      await auth.updateAvatar(bytes: bytes, filename: 'avatar.png');
-      if (mounted) _toast(s.avatarUploaded);
+      final bool pending = await auth.updateAvatar(
+        bytes: bytes,
+        filename: 'avatar.png',
+      );
+      if (mounted) _toast(pending ? s.avatarPending : s.avatarUploaded);
     } on ApiException catch (error) {
       if (mounted) _toast(error.detail ?? s.avatarUploadFailed);
     } catch (_) {
@@ -177,8 +180,13 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
                 error = null;
               });
               try {
-                await auth.updateDisplayName(value);
-                if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+                final bool pending = await auth.updateDisplayName(value);
+                if (sheetContext.mounted) {
+                  Navigator.of(sheetContext).pop();
+                  _toast(
+                    pending ? s.profileNamePending : s.profileNameSaved,
+                  );
+                }
               } on ApiException catch (apiError) {
                 if (!sheetContext.mounted) return;
                 setSheetState(() {
@@ -287,6 +295,7 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
     final AuthRepository auth = AuthScope.of(context);
     final AppUser? user = auth.user;
     final DateTime? createdAt = user?.createdAt;
+    final ModerationQuota? avatarQuota = auth.quotaFor('avatar');
 
     return SettingsPageScaffold(
       title: s.personalInfo,
@@ -319,6 +328,15 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
                 auth.displayName,
                 style: AppTextStyles.headingH5.copyWith(color: c.textPrimary),
               ),
+              if (avatarQuota != null && !avatarQuota.unlimited) ...<Widget>[
+                const SizedBox(height: 4),
+                Text(
+                  (avatarQuota.remaining ?? 0) > 0
+                      ? s.avatarQuotaLeft(avatarQuota.remaining ?? 0)
+                      : s.avatarQuotaExhausted,
+                  style: AppTextStyles.captionRegular.copyWith(color: c.textSecondary),
+                ),
+              ],
             ],
           ),
         ),
@@ -330,7 +348,9 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
               key: PersonalInfoPage.nameKey,
               icon: Icons.badge_outlined,
               title: s.personalName,
-              value: auth.displayName,
+              value: auth.isPending('display_name')
+                  ? '${s.moderationPending} · ${auth.displayName}'
+                  : auth.displayName,
               showChevron: true,
               onTap: _editName,
             ),

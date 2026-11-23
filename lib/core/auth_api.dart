@@ -250,18 +250,87 @@ class AppProfile {
   };
 }
 
+/// 审核中的变更。提交后昵称/头像不会立刻改变，通过才生效。
+class PendingReview {
+  const PendingReview({
+    required this.target,
+    required this.stage,
+    required this.submittedAt,
+  });
+
+  final String target;
+  final String stage;
+  final DateTime submittedAt;
+
+  factory PendingReview.fromJson(Map<String, dynamic> json) => PendingReview(
+    target: json['target'] as String,
+    stage: json['stage'] as String,
+    submittedAt:
+        DateTime.tryParse(json['submitted_at'] as String? ?? '')?.toLocal() ??
+        DateTime.now(),
+  );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'target': target,
+    'stage': stage,
+    'submitted_at': submittedAt.toUtc().toIso8601String(),
+  };
+}
+
+/// 本月还能改几次。limit 为 0 表示不限。
+class ModerationQuota {
+  const ModerationQuota({
+    required this.target,
+    required this.limit,
+    required this.used,
+    required this.remaining,
+    required this.resetsAt,
+  });
+
+  final String target;
+  final int limit;
+  final int used;
+  final int? remaining;
+  final DateTime resetsAt;
+
+  bool get unlimited => limit <= 0;
+
+  factory ModerationQuota.fromJson(Map<String, dynamic> json) =>
+      ModerationQuota(
+        target: json['target'] as String,
+        limit: json['limit'] as int,
+        used: json['used'] as int,
+        remaining: json['remaining'] as int?,
+        resetsAt:
+            DateTime.tryParse(json['resets_at'] as String? ?? '')?.toLocal() ??
+            DateTime.now(),
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'target': target,
+    'limit': limit,
+    'used': used,
+    'remaining': remaining,
+    'resets_at': resetsAt.toUtc().toIso8601String(),
+  };
+}
+
 class MeData {
   const MeData({
     required this.user,
     required this.hasPassword,
     required this.profile,
     required this.onboardingCompleted,
+    this.pendingReviews = const <PendingReview>[],
+    this.moderationQuota = const <ModerationQuota>[],
   });
 
   final AppUser user;
   final bool hasPassword;
   final AppProfile? profile;
   final bool onboardingCompleted;
+  final List<PendingReview> pendingReviews;
+  final List<ModerationQuota> moderationQuota;
 
   factory MeData.fromJson(Map<String, dynamic> json) => MeData(
     user: AppUser.fromJson(json['user'] as Map<String, dynamic>),
@@ -270,6 +339,14 @@ class MeData {
         ? null
         : AppProfile.fromJson(json['profile'] as Map<String, dynamic>),
     onboardingCompleted: json['onboarding_completed'] as bool,
+    pendingReviews:
+        (json['pending_reviews'] as List<dynamic>? ?? <dynamic>[])
+            .map((item) => PendingReview.fromJson(item as Map<String, dynamic>))
+            .toList(growable: false),
+    moderationQuota:
+        (json['moderation_quota'] as List<dynamic>? ?? <dynamic>[])
+            .map((item) => ModerationQuota.fromJson(item as Map<String, dynamic>))
+            .toList(growable: false),
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -277,6 +354,12 @@ class MeData {
     'has_password': hasPassword,
     'profile': profile?.toJson(),
     'onboarding_completed': onboardingCompleted,
+    'pending_reviews': pendingReviews
+        .map((item) => item.toJson())
+        .toList(growable: false),
+    'moderation_quota': moderationQuota
+        .map((item) => item.toJson())
+        .toList(growable: false),
   };
 }
 
