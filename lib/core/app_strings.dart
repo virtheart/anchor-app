@@ -1534,9 +1534,10 @@ class AppStrings {
 
   String get inboxThisWeek => _zh ? '本周' : 'THIS WEEK';
   String get inboxSomeday => _zh ? '以后再说' : 'SOMEDAY';
-  String triageTip(int count) => _zh ? '$count 项待整理' : '$count tasks to sort';
+  String triageTip(int count) =>
+      _zh ? '$count 项还没定日期' : '$count tasks without a date';
   String get triageTipBody =>
-      _zh ? '用整理功能，大约一分钟' : 'Takes about a minute with triage';
+      _zh ? '定个日期，或先放到以后' : 'Give them a date, or move them to Someday';
   String get triageAction => _zh ? '整理' : 'Triage';
 
   /// D01 首屏直出的入口：搜索 / 通知在标题栏，项目与矩阵是常驻快捷卡。
@@ -1610,8 +1611,7 @@ class AppStrings {
       _zh ? '$index / $total' : '$index of $total';
   String get triageSwipeUp => _zh ? '上滑跳过' : 'Swipe up to skip';
   String get triageDoneTitle => _zh ? '整理完了' : 'All sorted';
-  String get triageDoneBody =>
-      _zh ? '收件箱已经没有待整理的任务。' : 'Nothing left to sort in your inbox.';
+  String get triageDoneBody => _zh ? '没有需要整理的任务了。' : 'Nothing left to sort.';
   String get triagePickProjectTitle => _zh ? '放到哪个项目' : 'Move to project';
 
   /// D02 卡片底部的建议条。设计稿写死成 `Suggest: Home, tomorrow 9 AM, 10 min`，

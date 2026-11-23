@@ -608,9 +608,6 @@ class TaskStore extends ChangeNotifier {
   Future<TaskData> setSkipped(String taskId) =>
       updateTask(taskId, <String, dynamic>{'skipped': true});
 
-  Future<TaskData> setTriaged(String taskId, bool triaged) =>
-      updateTask(taskId, <String, dynamic>{'triaged': triaged});
-
   Future<void> deleteTask(String taskId, {String scope = 'this'}) async {
     final TaskData? removed = taskById(taskId);
     try {

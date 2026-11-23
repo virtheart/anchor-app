@@ -389,7 +389,8 @@ void main() {
 
       expect(inbox.attached, isTrue);
       expect(inbox.pendingCount, 1);
-      expect(inbox.triageCount, 1);
+      // 「Ship it」有项目，已经算有归宿，不再需要整理。
+      expect(inbox.triageCount, 0);
       expect(inbox.projects.single.name, 'Launch');
       expect(inbox.projects.single.total, 3);
       expect(inbox.projectTasks('p1').single.titleKey, 'Ship it');
@@ -422,14 +423,23 @@ void main() {
         expect(api.lastCreatePayload!['priority'], 1);
         expect(api.lastCreatePayload!['triaged'], isFalse);
         expect(store.tasks, hasLength(2));
-        expect(inbox.triageQueue.first.id, captured.id);
+        // 带日期 = 已经有归宿，不进入整理队列。
+        expect(
+          inbox.triageQueue.map((InboxTask t) => t.id),
+          isNot(contains(captured.id)),
+        );
+        expect(inbox.triageCount, 1); // 只剩没有日期 / 项目的 Old item
 
-        await inbox.markTriaged(captured.id);
+        // 「以后」：清掉日期并写入搁置标记。
+        await inbox.schedule(captured.id, InboxBucket.someday);
         expect(store.taskById(captured.id)!.triaged, isTrue);
+        expect(store.taskById(captured.id)!.scheduledOn, isNull);
 
         await inbox.assignToProject(captured.id, 'p1');
         expect(store.taskById(captured.id)!.projectId, 'p1');
         expect(store.taskById(captured.id)!.projectName, 'Launch');
+        // 项目本身就是归宿，搁置标记随之清掉。
+        expect(store.taskById(captured.id)!.triaged, isFalse);
         expect(inbox.projectTasks('p1').single.id, captured.id);
 
         await inbox.toggleDone(captured.id);
@@ -437,6 +447,45 @@ void main() {
         expect(inbox.pendingCount, 1);
       },
     );
+
+    test('triage follows task state instead of a sticky flag', () async {
+      final _FakeTaskApi api = _FakeTaskApi(
+        projects: <ProjectData>[_project('p1', name: 'Launch')],
+        tasks: <TaskData>[
+          _task('dated', scheduledOn: DateTime(2026, 11, 24)),
+          _task('projected', projectId: 'p1', projectName: 'Launch'),
+          _task('parked', triaged: true),
+          _task('bare'),
+        ],
+      );
+      final TaskStore store = TaskStore(api, clock: () => _now);
+      await store.load();
+      final InboxStore inbox = InboxStore(remote: store);
+      addTearDown(inbox.dispose);
+      addTearDown(store.dispose);
+
+      expect(inbox.triageQueue.map((InboxTask t) => t.id), <String>['bare']);
+
+      // 去掉日期 / 项目 / 搁置，任务会实时回到整理队列。
+      await store.updateTask('dated', <String, dynamic>{'scheduled_on': null});
+      await store.updateTask('projected', <String, dynamic>{
+        'project_id': null,
+      });
+      await store.updateTask('parked', <String, dynamic>{'triaged': false});
+      expect(inbox.triageQueue.map((InboxTask t) => t.id), <String>[
+        'dated',
+        'projected',
+        'parked',
+        'bare',
+      ]);
+
+      // 再给它一个归宿（这里点「以后」），又会离开。
+      await store.updateTask('bare', <String, dynamic>{'triaged': true});
+      expect(
+        inbox.triageQueue.map((InboxTask t) => t.id),
+        isNot(contains('bare')),
+      );
+    });
 
     test('capture with only a time fills the nearest upcoming day', () async {
       final _FakeTaskApi api = _FakeTaskApi();

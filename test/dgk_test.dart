@@ -60,6 +60,47 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
+/// 只保留两条真正需要整理的裸任务，另有日期 / 项目 / 搁置各一条用于排除。
+InboxStore _triageStore() => InboxStore(
+  tasks: const <InboxTask>[
+    InboxTask(
+      id: 'bare-p1',
+      titleKey: 'renew_passport',
+      priority: InboxPriority.p1,
+      bucket: InboxBucket.thisWeek,
+    ),
+    InboxTask(
+      id: 'bare-p2',
+      titleKey: 'watercolor',
+      priority: InboxPriority.p2,
+      bucket: InboxBucket.someday,
+      sourceKey: 'twoWeeksAgo',
+    ),
+    InboxTask(
+      id: 'dated',
+      titleKey: 'expense_report',
+      priority: InboxPriority.p1,
+      bucket: InboxBucket.thisWeek,
+      dueKey: 'today',
+    ),
+    InboxTask(
+      id: 'projected',
+      titleKey: 'call_landlord',
+      priority: InboxPriority.p1,
+      bucket: InboxBucket.thisWeek,
+      projectId: 'home',
+    ),
+    InboxTask(
+      id: 'parked',
+      titleKey: 'coffee_filters',
+      priority: InboxPriority.p1,
+      bucket: InboxBucket.someday,
+      parked: true,
+    ),
+  ],
+  projectTasks: const <InboxTask>[],
+);
+
 /// 打开 G04 弹层、点 [taps] 次加号、保存，返回保存值。
 Future<int?> _openSheet(
   WidgetTester tester,
@@ -93,9 +134,9 @@ void main() {
       expect(find.text('THIS WEEK'), findsOneWidget);
       expect(find.text('SOMEDAY'), findsOneWidget);
       expect(
-        find.text('${store.triageCount} tasks to sort'),
+        find.text('${store.triageCount} tasks without a date'),
         findsOneWidget,
-        reason: 'Triage tip 的数量来自真实队列长度',
+        reason: 'Triage tip 只统计没有归宿（日期 / 项目）的任务',
       );
       expect(find.byKey(const Key('inbox_search')), findsOneWidget);
       expect(find.byKey(const Key('inbox_notifications')), findsOneWidget);
@@ -107,6 +148,17 @@ void main() {
         find.byKey(const Key('inbox_shortcut_priority')),
         findsOneWidget,
       );
+    });
+
+    test('归宿模型：有日期、有项目、已搁置的任务都不需要整理', () {
+      final InboxStore store = _triageStore();
+      addTearDown(store.dispose);
+
+      expect(store.triageCount, 2);
+      expect(store.triageQueue.map((InboxTask t) => t.id), <String>[
+        'bare-p1',
+        'bare-p2',
+      ]);
     });
 
     testWidgets('浏览项目 / 优先级矩阵在首屏直接可点', (WidgetTester tester) async {
@@ -139,7 +191,7 @@ void main() {
     testWidgets('点 Triage 进 D02，队列按 P1 优先，动作会推进到下一条', (
       WidgetTester tester,
     ) async {
-      final InboxStore store = InboxStore();
+      final InboxStore store = _triageStore();
       await _pump(tester, InboxPage(store: store));
 
       final int total = store.triageCount;
@@ -165,7 +217,7 @@ void main() {
     });
 
     testWidgets('Someday 与 Delete 是另外两个归宿', (WidgetTester tester) async {
-      final InboxStore store = InboxStore();
+      final InboxStore store = _triageStore();
       final String firstId = store.triageQueue.first.id;
       await _pump(tester, TriagePage(store: store));
       final int total = store.triageCount;

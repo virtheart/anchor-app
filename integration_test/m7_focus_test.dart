@@ -148,9 +148,7 @@ void main() {
     await tester.tap(find.byKey(const Key('triage_today')));
     await _waitFor(
       tester,
-      () =>
-          tasks.taskById(task.id)!.triaged &&
-          tasks.taskById(task.id)!.isScheduledOn(tasks.today),
+      () => tasks.taskById(task.id)!.isScheduledOn(tasks.today),
       reason: 'triage persisted',
     );
 

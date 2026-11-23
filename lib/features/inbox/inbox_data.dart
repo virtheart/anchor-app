@@ -189,7 +189,7 @@ class InboxTask {
     this.assigneeName,
     this.done = false,
     this.highlighted = false,
-    this.triaged = false,
+    this.parked = false,
     this.addedAtKey,
 
     /// D05 看板「进行中」列。设计稿的看板按状态分列，模型里没有真正的
@@ -229,8 +229,9 @@ class InboxTask {
   /// D04 第一条任务的黄色高亮标记。
   final bool highlighted;
 
-  /// triage 是否已处理；D01 的徽标与 tip 都按未处理的条数算。
-  final bool triaged;
+  /// 已明确「以后再说」的搁置标记（后端仍存放在 `triaged_at` 里）。
+  /// 只有 D02 的「以后」会写它；它不是「看过」的意思。
+  final bool parked;
 
   /// D02 卡顶部的 `Added today, 8:12 AM`。
   final String? addedAtKey;
@@ -242,10 +243,14 @@ class InboxTask {
   /// 凡是「有没有日期」的判断都走这里，避免两套数据模型各判各的。
   bool get isScheduled => scheduledOn != null || dueKey != null;
 
+  /// 是否还需要整理：未完成，且三个归宿（日期 / 项目 / 搁置）一个都没有。
+  /// 只在状态变化时实时计算，不再依赖「是否点过整理」这种一次性标记。
+  bool get needsTriage => !done && !isScheduled && projectId == null && !parked;
+
   InboxTask copyWith({
     InboxBucket? bucket,
     bool? done,
-    bool? triaged,
+    bool? parked,
     InboxPriority? priority,
     String? projectId,
     String? projectName,
@@ -279,7 +284,7 @@ class InboxTask {
     assigneeName: clearAssignee ? null : (assigneeName ?? this.assigneeName),
     done: done ?? this.done,
     highlighted: highlighted,
-    triaged: triaged ?? this.triaged,
+    parked: parked ?? this.parked,
     addedAtKey: addedAtKey,
     doing: doing,
   );
@@ -431,8 +436,9 @@ class InboxStore extends ChangeNotifier {
   int get pendingCount => _sourceTasks.where((InboxTask t) => !t.done).length;
 
   /// Triage tip 的条数、D02 的 `3 of 6` 分母都来自这里。
+  /// 只有「没有日期、没有项目、也没搁置」的未完任务才需要整理。
   int get triageCount =>
-      _sourceTasks.where((InboxTask t) => !t.triaged && !t.done).length;
+      _sourceTasks.where((InboxTask t) => t.needsTriage).length;
 
   bool get hasTriage => triageCount > 0;
 
@@ -441,11 +447,11 @@ class InboxStore extends ChangeNotifier {
       if (t.bucket == bucket && !t.done) t,
   ];
 
-  /// Triage 队列：未 triage、未完成；P1 排前面，同优先级保持录入顺序。
+  /// Triage 队列：还没有归宿的未完任务；P1 排前面，同优先级保持录入顺序。
   List<InboxTask> get triageQueue {
     final List<InboxTask> queue = <InboxTask>[
       for (final InboxTask t in _sourceTasks)
-        if (!t.triaged && !t.done) t,
+        if (t.needsTriage) t,
     ];
     // Dart 的 List.sort 不保证稳定：同优先级按录入顺序兜底，避免每次刷新乱跳。
     final Map<String, int> order = <String, int>{
@@ -577,8 +583,8 @@ class InboxStore extends ChangeNotifier {
   /// 标题与日期直接用**用户输入的原文**：它们不在
   /// [AppStrings.inboxTaskTitle] / [AppStrings.inboxDue] 的映射表里，查不到时
   /// 原样返回，所以「key 即文案」这条路是通的 —— 用户写什么就显示什么，
-  /// 不该被翻译。带日期的进「本周」，不带的进「以后」；新任务还没 triage，
-  /// 会自然出现在 D01 的 triage 提示里。
+  /// 不该被翻译。带日期的进「本周」，不带的进「以后」；没有日期也没有
+  /// 项目的新任务会自然出现在 D01 的整理提示里。
   Future<InboxTask> addCaptured({
     required String title,
     String? dueLabel,
@@ -647,16 +653,19 @@ class InboxStore extends ChangeNotifier {
     return task;
   }
 
-  /// Triage 的六个动作最终只落到三种归宿：本周某天、Someday、删除。
-  /// 排期后不再显示「Added today」这类来源文案，日期取而代之。
+  /// Triage 的六个动作最终只落到三种归宿：某一天、Someday（搁置）、删除。
+  ///
+  /// 是否还会出现在整理队列里完全由状态决定：定了日期、归了项目、或点了
+  /// 「以后」，三者任一即可离开；反过来，清掉日期 / 项目也会自动回来。
   Future<void> schedule(String id, InboxBucket bucket, {String? dueKey}) async {
+    final bool parked = dueKey == null;
     final TaskStore? remote = _remote;
     if (remote != null) {
       final DateTime? date = _dateForDueKey(dueKey);
       await remote.updateTask(id, <String, dynamic>{
         'scheduled_on': date == null ? null : formatApiDate(date),
         'scheduled_time': null,
-        'triaged': true,
+        'triaged': parked,
       });
       return;
     }
@@ -665,9 +674,9 @@ class InboxStore extends ChangeNotifier {
         if (t.id == id)
           t.copyWith(
             bucket: bucket,
-            triaged: true,
+            parked: parked,
             dueKey: dueKey,
-            replaceDue: dueKey != null,
+            replaceDue: true,
             clearSource: dueKey != null,
           )
         else
@@ -685,7 +694,8 @@ class InboxStore extends ChangeNotifier {
     if (remote != null) {
       final Map<String, dynamic> patch = <String, dynamic>{
         'scheduled_on': formatApiDate(date),
-        'triaged': true,
+        // 有了日期就有一个归宿，顺带把之前的搁置标记清掉。
+        'triaged': false,
       };
       // 只选了日期时不覆盖已有时间：改期不该顺手清掉提醒。
       if (time != null) patch['scheduled_time'] = formatApiTime(time);
@@ -697,7 +707,7 @@ class InboxStore extends ChangeNotifier {
         if (t.id == id)
           t.copyWith(
             bucket: InboxBucket.thisWeek,
-            triaged: true,
+            parked: false,
             dueKey: _projectDueKey(date),
             replaceDue: true,
             clearSource: true,
@@ -713,26 +723,14 @@ class InboxStore extends ChangeNotifier {
     if (remote != null) {
       await remote.updateTask(id, <String, dynamic>{
         'project_id': projectId,
-        'triaged': true,
+        // 项目本身就是归宿，原来的搁置标记不再需要。
+        'triaged': false,
       });
       return;
     }
     _tasks = <InboxTask>[
       for (final InboxTask t in _tasks)
-        if (t.id == id) t.copyWith(projectId: projectId, triaged: true) else t,
-    ];
-    notifyListeners();
-  }
-
-  Future<void> markTriaged(String id) async {
-    final TaskStore? remote = _remote;
-    if (remote != null) {
-      await remote.setTriaged(id, true);
-      return;
-    }
-    _tasks = <InboxTask>[
-      for (final InboxTask t in _tasks)
-        if (t.id == id) t.copyWith(triaged: true) else t,
+        if (t.id == id) t.copyWith(projectId: projectId, parked: false) else t,
     ];
     notifyListeners();
   }
@@ -873,7 +871,6 @@ class InboxStore extends ChangeNotifier {
       if (task == null) return;
       final Map<String, dynamic> patch = <String, dynamic>{
         'priority': priority.rank,
-        'triaged': true,
       };
       if (quadrant == PriorityQuadrant.schedule && task.scheduledOn == null) {
         patch['scheduled_on'] = formatApiDate(
@@ -935,7 +932,6 @@ class InboxStore extends ChangeNotifier {
     if (remote == null) return;
     final Map<String, dynamic> patch = <String, dynamic>{
       'scheduled_on': date == null ? null : formatApiDate(date),
-      'triaged': true,
     };
     if (time != null) patch['scheduled_time'] = time;
     await remote.updateTask(id, patch);
@@ -995,7 +991,7 @@ class InboxStore extends ChangeNotifier {
     assigneeName: task.assigneeName,
     done: task.done,
     highlighted: task.isHighlighted,
-    triaged: task.triaged,
+    parked: task.triaged,
   );
 
   InboxProject _fromProject(ProjectData project) => InboxProject(

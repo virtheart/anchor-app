@@ -337,7 +337,6 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
         await store.createTask(
           title: AppStrings.of(context).taskTitle(titleKey),
           scheduledOn: store.today,
-          isTriaged: true,
         );
       } catch (_) {
         _showSyncError();
@@ -454,7 +453,6 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
           scheduledOn: day,
           scheduledTime: block.start,
           durationMinutes: block.durationMinutes,
-          isTriaged: true,
         );
       }
     } catch (_) {
