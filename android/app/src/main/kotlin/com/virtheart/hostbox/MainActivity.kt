@@ -96,6 +96,20 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "anchor_app/device")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "marketName" -> {
+                        val key = call.argument<String>("key")
+                        if (key == null || !key.startsWith("ro.product.")) {
+                            result.error("bad_key", "unsupported property", null)
+                        } else {
+                            result.success(readSystemProperty(key))
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         val reminders = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "anchor_app/reminder_launch"
@@ -156,6 +170,18 @@ class MainActivity : FlutterActivity() {
                     (entry.key as? String)?.let { key -> key to entry.value }
                 }
                 .toMap()
+        }
+    }
+
+    /// `ro.product.marketname` 是 OEM 写进系统属性的市场名（如「Xiaomi 15 Ultra」），
+    /// 不在公开 SDK 里，只能反射读取；失败就返回 null 让 Dart 侧退回机型代码。
+    private fun readSystemProperty(key: String): String? {
+        return try {
+            val systemProperties = Class.forName("android.os.SystemProperties")
+            val get = systemProperties.getMethod("get", String::class.java)
+            (get.invoke(null, key) as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        } catch (_: Throwable) {
+            null
         }
     }
 
