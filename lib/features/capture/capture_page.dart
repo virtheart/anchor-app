@@ -18,6 +18,8 @@ class CaptureResult {
     required this.draft,
     this.projectId,
     this.repeat = const RepeatSetting(),
+    this.endDate,
+    this.dailyReminderTime,
   });
 
   final CaptureDraft draft;
@@ -26,6 +28,9 @@ class CaptureResult {
   final String? projectId;
 
   final RepeatSetting repeat;
+
+  final DateTime? endDate;
+  final TimeOfDay? dailyReminderTime;
 }
 
 /// C01 Smart Capture：浮在页面之上、贴着键盘的记录卡。
@@ -121,7 +126,15 @@ class _CapturePageState extends State<CapturePage>
     if (_draft.title.trim().isEmpty) return;
     Navigator.of(
       context,
-    ).pop(CaptureResult(draft: _draft, projectId: _projectId, repeat: _repeat));
+    ).pop(
+      CaptureResult(
+        draft: _draft,
+        projectId: _projectId,
+        repeat: _repeat,
+        endDate: _draft.endDate,
+        dailyReminderTime: _draft.dailyReminderTime,
+      ),
+    );
   }
 
   Future<void> _openVoice() async {
@@ -142,7 +155,12 @@ class _CapturePageState extends State<CapturePage>
       context,
       strings: AppStrings.of(context),
       now: widget.now,
-      initial: ScheduleSelection(date: _draft.date, time: _draft.time),
+      initial: ScheduleSelection(
+        date: _draft.date,
+        time: _draft.time,
+        endDate: _draft.endDate,
+        dailyReminderTime: _draft.dailyReminderTime,
+      ),
     );
     if (!mounted || value == null) return;
     setState(() {
@@ -151,6 +169,10 @@ class _CapturePageState extends State<CapturePage>
         replaceDate: true,
         time: value.time,
         replaceTime: true,
+        endDate: value.endDate,
+        replaceEndDate: true,
+        dailyReminderTime: value.dailyReminderTime,
+        clearSpan: value.endDate == null,
       );
       _repeat = value.repeat;
     });

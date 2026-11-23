@@ -31,6 +31,8 @@ class CaptureDraft {
     this.tokens = const <CaptureToken>[],
     this.date,
     this.time,
+    this.endDate,
+    this.dailyReminderTime,
     this.priority,
     this.project,
   });
@@ -40,6 +42,8 @@ class CaptureDraft {
   final List<CaptureToken> tokens;
   final DateTime? date;
   final TimeOfDay? time;
+  final DateTime? endDate;
+  final TimeOfDay? dailyReminderTime;
 
   /// 1–4。设计稿 C06 里 P4 就是 `None`，所以 4 等于「没有优先级」。
   final int? priority;
@@ -64,12 +68,22 @@ class CaptureDraft {
     bool replaceDate = false,
     TimeOfDay? time,
     bool replaceTime = false,
+    DateTime? endDate,
+    bool replaceEndDate = false,
+    TimeOfDay? dailyReminderTime,
+    bool clearSpan = false,
   }) => CaptureDraft(
     raw: raw,
     title: title,
     tokens: tokens,
     date: replaceDate ? date : (date ?? this.date),
     time: replaceTime ? time : (time ?? this.time),
+    endDate: clearSpan
+        ? null
+        : (replaceEndDate ? endDate : (endDate ?? this.endDate)),
+    dailyReminderTime: clearSpan
+        ? null
+        : (dailyReminderTime ?? this.dailyReminderTime),
     priority: priority,
     project: project,
   );

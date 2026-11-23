@@ -578,6 +578,8 @@ class InboxStore extends ChangeNotifier {
     String? projectId,
     DateTime? scheduledOn,
     TimeOfDay? scheduledTime,
+    DateTime? endOn,
+    String? dailyReminderTime,
     String repeatKind = 'never',
     List<int> repeatWeekdays = const <int>[],
     String repeatEnd = 'never',
@@ -609,6 +611,8 @@ class InboxStore extends ChangeNotifier {
         scheduledTime: scheduledTime == null
             ? null
             : formatApiTime(scheduledTime),
+        endOn: endOn,
+        dailyReminderTime: dailyReminderTime,
         repeatKind: repeatKind,
         repeatWeekdays: repeatWeekdays,
         repeatEnd: repeatEnd,

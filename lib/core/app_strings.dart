@@ -1384,8 +1384,8 @@ class AppStrings {
   String get reminderLimitTitle =>
       _zh ? '提醒数量已达上限' : 'Reminder limit reached';
   String get reminderLimitBody => _zh
-      ? '免费版可同时保留的提醒数量已达上限，开通 Pro 后可无限设置。'
-      : 'You have reached the free-plan reminder limit. Upgrade to Pro for unlimited reminders.';
+      ? '免费版当天的提醒数量已达上限，开通 Pro 后可无限设置。'
+      : 'You have reached today\'s free-plan reminder limit. Upgrade to Pro for unlimited reminders.';
   String get reminderLimitKnown => _zh ? '知道了' : 'Got it';
   String get reminderLimitUpgrade => _zh ? '去开通' : 'Upgrade';
 

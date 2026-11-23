@@ -126,6 +126,10 @@ class _HomePageState extends State<HomePage> {
         projectId: result.projectId,
         scheduledOn: draft.date,
         scheduledTime: draft.time,
+        endOn: result.endDate,
+        dailyReminderTime: result.dailyReminderTime == null
+            ? null
+            : formatApiTime(result.dailyReminderTime!),
         repeatKind: result.repeat.kind.name,
         repeatWeekdays: result.repeat.apiWeekdays,
         repeatEnd: result.repeat.apiEnd,

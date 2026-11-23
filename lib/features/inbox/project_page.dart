@@ -7,6 +7,7 @@ import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/sharing_api.dart';
 import 'package:anchor_app/core/sharing_scope.dart';
 import 'package:anchor_app/core/sharing_store.dart';
+import 'package:anchor_app/core/task_api.dart';
 import 'package:anchor_app/features/capture/capture_page.dart';
 import 'package:anchor_app/features/capture/capture_parser.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
@@ -141,6 +142,10 @@ class _ProjectPageState extends State<ProjectPage> {
         projectId: widget.projectId,
         scheduledOn: date,
         scheduledTime: time,
+        endOn: result.endDate,
+        dailyReminderTime: result.dailyReminderTime == null
+            ? null
+            : formatApiTime(result.dailyReminderTime!),
         repeatKind: result.repeat.kind.name,
         repeatWeekdays: result.repeat.apiWeekdays,
         repeatEnd: result.repeat.apiEnd,
