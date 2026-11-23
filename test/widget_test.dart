@@ -31,6 +31,7 @@ import 'package:anchor_app/core/wechat_auth.dart';
 import 'package:anchor_app/features/assistant/assistant_breakdown_page.dart';
 import 'package:anchor_app/features/assistant/assistant_brain_dump_page.dart';
 import 'package:anchor_app/features/assistant/assistant_chat_page.dart';
+import 'package:anchor_app/features/assistant/assistant_data.dart';
 import 'package:anchor_app/features/assistant/assistant_home_page.dart';
 import 'package:anchor_app/features/assistant/assistant_plan_flow_page.dart';
 import 'package:anchor_app/features/assistant/assistant_rebalance_page.dart';
@@ -40,7 +41,6 @@ import 'package:anchor_app/features/auth/password_login_page.dart';
 import 'package:anchor_app/features/auth/reset_password_page.dart';
 import 'package:anchor_app/features/auth/widgets/email_step.dart';
 import 'package:anchor_app/features/auth/widgets/forgot_password_sheet.dart';
-import 'package:anchor_app/features/auth/widgets/legal_consent_checkbox.dart';
 import 'package:anchor_app/features/auth/widgets/verify_step.dart';
 import 'package:anchor_app/features/calendar/calendar_page.dart';
 import 'package:anchor_app/features/calendar/plan_week_page.dart';
@@ -114,6 +114,7 @@ import 'package:anchor_app/features/today/widgets/today_header.dart';
 import 'package:anchor_app/features/today/widgets/today_empty_state.dart';
 import 'package:anchor_app/features/today/widgets/today_section_header.dart';
 import 'package:anchor_app/features/today/widgets/today_title_row.dart';
+import 'package:anchor_app/features/welcome/privacy_consent_sheet.dart';
 import 'package:anchor_app/features/welcome/welcome_page.dart';
 import 'package:anchor_app/features/welcome/widgets/login_button.dart';
 import 'package:anchor_app/features/welcome/widgets/welcome_background.dart';
@@ -812,6 +813,22 @@ Future<void> _signIn(AuthRepository auth) => auth.loginWithPassword(
 
 Future<AuthRepository> _signedInAuth() async {
   final AuthRepository auth = await _auth();
+  await _signIn(auth);
+  return auth;
+}
+
+/// 内测分组（cohort = beta）用户：AI 入口只对这类账号开放。
+Future<AuthRepository> _betaAuth() async {
+  final _FakeAuthApi api = _FakeAuthApi();
+  api.user = AppUser(
+    id: 'user-1',
+    email: 'riley.carter@gmail.com',
+    phone: '13800138000',
+    displayName: 'Riley Carter',
+    createdAt: DateTime.utc(2026, 3, 8),
+    cohort: 'beta',
+  );
+  final AuthRepository auth = await _auth(api: api);
   await _signIn(auth);
   return auth;
 }
@@ -3371,7 +3388,16 @@ void main() {
     expect(const AppStrings(Locale('en')).askLabel, 'Ask');
     expect(const AppStrings(Locale('zh')).askLabel, 'Ask');
 
+    // AI 入口只对内测分组开放，普通账号看不到 Ask。
     await _pumpDesign(tester, const TodayPage(), locale: const Locale('zh'));
+    expect(find.text('Ask'), findsNothing);
+
+    await _pumpDesign(
+      tester,
+      const TodayPage(),
+      locale: const Locale('zh'),
+      auth: await _betaAuth(),
+    );
     expect(find.text('Ask'), findsOneWidget);
     expect(find.text('问一问'), findsNothing);
   });
@@ -4635,7 +4661,8 @@ void main() {
     await _pumpDesign(
       tester,
       const SecurityCenterPage(),
-      settings: AppSettings(),
+      // 已同意隐私协议：注销后回到 Welcome 时不再升起同意 sheet。
+      settings: AppSettings()..acceptLegalConsent(),
       auth: auth,
     );
 
@@ -4670,7 +4697,8 @@ void main() {
     await _pumpDesign(
       tester,
       Scaffold(body: const SecurityCenterPage()),
-      settings: AppSettings(),
+      // 已同意隐私协议：注销后回到 Welcome 时不再升起同意 sheet。
+      settings: AppSettings()..acceptLegalConsent(),
       auth: auth,
     );
 
@@ -5734,7 +5762,7 @@ void main() {
     testWidgets('B01 Ask 打开 H01：四张动作卡，无历史时不显示最近对话', (
       WidgetTester tester,
     ) async {
-      await _pumpDesign(tester, const HomePage());
+      await _pumpDesign(tester, const HomePage(), auth: await _betaAuth());
       await openAssistant(tester);
 
       expect(find.text('What should we sort out?'), findsOneWidget);
@@ -5751,7 +5779,12 @@ void main() {
       for (int i = 0; i < 3; i++) {
         settings.recordAssistantRecent('Earlier question $i');
       }
-      await _pumpDesign(tester, const HomePage(), settings: settings);
+      await _pumpDesign(
+        tester,
+        const HomePage(),
+        settings: settings,
+        auth: await _betaAuth(),
+      );
       await openAssistant(tester);
 
       // 默认只展示最近 2 条，且最新的在前。
@@ -5786,7 +5819,7 @@ void main() {
           _FakeVoiceSession('plan my week');
       addTearDown(() => VoiceCaptureSheet.debugSessionFactory = null);
 
-      await _pumpDesign(tester, const HomePage());
+      await _pumpDesign(tester, const HomePage(), auth: await _betaAuth());
       await openAssistant(tester);
 
       await tester.tap(find.byIcon(Icons.mic_none_rounded));
@@ -5817,6 +5850,7 @@ void main() {
             assistantApi: assistant,
           ),
         ),
+        auth: await _betaAuth(),
       );
       await openAssistant(tester);
 
@@ -5843,10 +5877,29 @@ void main() {
     });
 
     testWidgets('H04 精简步骤 / 隐藏时间联动总结与按钮条数', (WidgetTester tester) async {
-      await _pumpDesign(tester, const HomePage());
-      await openAssistant(tester);
-
-      await tester.tap(find.byKey(AssistantHomePage.breakdownKey));
+      // 无 AuthScope 时页面走内置示例数据（AI 入口只对内测账号开放，
+      // 这里直接挂入口，验证页面交互与回传结果）。
+      AssistantOutcome? outcome;
+      await _pumpDesign(
+        tester,
+        Builder(
+          builder: (BuildContext context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () async {
+                  outcome = await AssistantBreakdownPage.show(
+                    context,
+                    strings: AppStrings(const Locale('en')),
+                    inboxStore: InboxStore(),
+                  );
+                },
+                child: const Text('open breakdown'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open breakdown'));
       await tester.pumpAndSettle();
       expect(find.byType(AssistantBreakdownPage), findsOneWidget);
       expect(
@@ -5870,16 +5923,37 @@ void main() {
 
       await tester.tap(find.byKey(AssistantBreakdownPage.addKey));
       await tester.pumpAndSettle();
-      expect(find.text('3 subtasks added'), findsOneWidget);
+      // 页面只负责回传结果，落地提示由 Today 层展示。
+      expect(outcome?.effect, AssistantEffect.subtasksAdded);
+      expect(outcome?.count, 3);
+      expect(find.byType(AssistantBreakdownPage), findsNothing);
     });
 
     testWidgets('H05 Select all 与写入 Inbox 走同一份 store', (
       WidgetTester tester,
     ) async {
-      await _pumpDesign(tester, const HomePage());
-      await openAssistant(tester);
-
-      await tester.tap(find.byKey(AssistantHomePage.brainDumpKey));
+      final InboxStore store = InboxStore();
+      AssistantOutcome? outcome;
+      await _pumpDesign(
+        tester,
+        Builder(
+          builder: (BuildContext context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () async {
+                  outcome = await AssistantBrainDumpPage.show(
+                    context,
+                    strings: AppStrings(const Locale('en')),
+                    inboxStore: store,
+                  );
+                },
+                child: const Text('open dump'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open dump'));
       await tester.pumpAndSettle();
       expect(find.byType(AssistantBrainDumpPage), findsOneWidget);
       expect(find.text('Found 5 tasks'), findsOneWidget);
@@ -5900,22 +5974,43 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(AssistantBrainDumpPage.addKey));
       await tester.pumpAndSettle();
-      expect(find.text('5 tasks added to Inbox'), findsOneWidget);
+      // 页面负责回传结果，任务已写进传入的同一份 store。
+      expect(outcome?.effect, AssistantEffect.inboxAdded);
+      expect(outcome?.count, 5);
 
-      // 等提示条消失，否则它盖住底部导航，点击会打到提示条上。
-      await tester.pump(const Duration(seconds: 3));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(AnchorTabItem.keyFor(1)));
-      await tester.pumpAndSettle();
       // Inbox 示例数据里本来就有一条同名任务，dump 再加一条 → 两条。
-      expect(find.text('Call landlord about the sink'), findsNWidgets(2));
+      const AppStrings s = AppStrings(Locale('en'));
+      final int sameTitle = store.allOpenTasks
+          .where(
+            (InboxTask t) =>
+                s.inboxTaskTitle(t.titleKey) == 'Call landlord about the sink',
+          )
+          .length;
+      expect(sameTitle, 2);
     });
 
     testWidgets('H06 开关联动条数，Move 4 tasks 回执', (WidgetTester tester) async {
-      await _pumpDesign(tester, const HomePage());
-      await openAssistant(tester);
-
-      await tester.tap(find.byKey(AssistantHomePage.rebalanceKey));
+      AssistantOutcome? outcome;
+      await _pumpDesign(
+        tester,
+        Builder(
+          builder: (BuildContext context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () async {
+                  outcome = await AssistantRebalancePage.show(
+                    context,
+                    strings: AppStrings(const Locale('en')),
+                    inboxStore: InboxStore(),
+                  );
+                },
+                child: const Text('open rebalance'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open rebalance'));
       await tester.pumpAndSettle();
       expect(find.text('Move 3 tasks'), findsOneWidget);
       expect(
@@ -5929,7 +6024,8 @@ void main() {
 
       await tester.tap(find.byKey(AssistantRebalancePage.moveKey));
       await tester.pumpAndSettle();
-      expect(find.text('4 tasks moved'), findsOneWidget);
+      expect(outcome?.effect, AssistantEffect.rebalanced);
+      expect(outcome?.count, 4);
     });
 
     testWidgets('H07 对话：Move to Monday 与继续提问', (WidgetTester tester) async {
@@ -5938,8 +6034,16 @@ void main() {
         'What can I push to next week?',
         rich: true,
       );
-      await _pumpDesign(tester, const HomePage(), settings: settings);
-      await openAssistant(tester);
+      await _pumpDesign(
+        tester,
+        AssistantHomePage(
+          strings: AppStrings(const Locale('en')),
+          day: DateTime(2026, 11, 17),
+          inboxStore: InboxStore(),
+        ),
+        settings: settings,
+      );
+      await tester.pumpAndSettle();
 
       await tester.tap(find.text('What can I push to next week?'));
       await tester.pumpAndSettle();
@@ -6338,9 +6442,9 @@ void main() {
     });
   });
 
-  // ── 登录页隐私合规勾选 ─────────────────────────────────────────────────────
+  // ── 登录页隐私同意门禁 ─────────────────────────────────────────────────────
 
-  testWidgets('未勾选同意时拦住邮箱登录，勾选后可进入账号认证页', (WidgetTester tester) async {
+  testWidgets('首次进入先同意隐私协议，同意后邮箱登录放行', (WidgetTester tester) async {
     final AppSettings settings = AppSettings();
     expect(settings.legalConsentAccepted, isFalse);
 
@@ -6352,49 +6456,38 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 首屏不再被全屏同意页挡住，勾选框以未选态出现。
-    expect(find.byType(LegalConsentCheckbox), findsOneWidget);
+    // 未同意时唯一门禁是不可关闭的隐私 sheet。
+    expect(find.byType(PrivacyConsentSheet), findsOneWidget);
     expect(settings.legalConsentAccepted, isFalse);
 
-    // 未勾选直接点邮箱入口：被拦住，停留在 Welcome 并提示。
-    await tester.tap(find.text('通过邮箱或手机号继续'));
+    // 同意后 sheet 关闭，同意状态落盘。
+    await tester.tap(find.text('同意并继续'));
     await tester.pumpAndSettle();
-    expect(find.byType(EmailAuthPage), findsNothing);
-    expect(find.text('请先阅读并同意《隐私政策》和《用户协议》'), findsOneWidget);
-
-    // 等提示条自动消失（3s）再勾选，避免浮层挡住底部的勾选框。
-    await tester.pump(const Duration(seconds: 4));
-    await tester.pumpAndSettle();
-
-    // 勾选后同意状态落盘，再点即可进入账号认证页。
-    await tester.tap(find.byKey(LegalConsentCheckbox.checkboxKey));
-    await tester.pumpAndSettle();
+    expect(find.byType(PrivacyConsentSheet), findsNothing);
     expect(settings.legalConsentAccepted, isTrue);
 
+    // 同意后点邮箱入口进入账号认证页。
     await tester.tap(find.text('通过邮箱或手机号继续'));
     await tester.pumpAndSettle();
     expect(find.byType(EmailAuthPage), findsOneWidget);
   });
 
-  testWidgets('已同意过时勾选框默认选中，第三方登录不再被拦', (WidgetTester tester) async {
+  testWidgets('已同意时不再弹 sheet，邮箱入口直接可用', (WidgetTester tester) async {
     final AppSettings settings = AppSettings()..acceptLegalConsent();
 
     await _pumpDesign(
       tester,
-      WelcomePage(
-        auth: await _auth(),
-        logins: const <LoginProvider>[LoginProvider.wechat],
-      ),
+      WelcomePage(auth: await _auth()),
       settings: settings,
       locale: const Locale('zh'),
     );
     await tester.pumpAndSettle();
 
-    expect(find.byType(LegalConsentCheckbox), findsOneWidget);
-    // 已同意时点第三方入口不会被合规提示拦下（微信未接 SDK，走「即将开放」）。
-    await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.wechat)));
+    expect(find.byType(PrivacyConsentSheet), findsNothing);
+
+    await tester.tap(find.text('通过邮箱或手机号继续'));
     await tester.pumpAndSettle();
-    expect(find.text('请先阅读并同意《隐私政策》和《用户协议》'), findsNothing);
+    expect(find.byType(EmailAuthPage), findsOneWidget);
   });
 }
 

@@ -155,6 +155,8 @@ class TaskData {
     this.triagedAt,
     required this.todayGroup,
     required this.isHighlighted,
+    this.top3On,
+    this.top3Position,
     this.scheduledOn,
     this.scheduledTime,
     this.durationMinutes,
@@ -198,6 +200,12 @@ class TaskData {
   final DateTime? triagedAt;
   final String todayGroup;
   final bool isHighlighted;
+
+  /// Top 3 归属日；为空表示不是任何一天的 Top 3。
+  final DateTime? top3On;
+
+  /// 当天 Top 3 内的展示顺序（1–3）。
+  final int? top3Position;
   final DateTime? scheduledOn;
   final String? scheduledTime;
   final int? durationMinutes;
@@ -267,6 +275,9 @@ class TaskData {
     bool? triaged,
     String? todayGroup,
     bool? isHighlighted,
+    DateTime? top3On,
+    int? top3Position,
+    bool clearTop3 = false,
     DateTime? scheduledOn,
     bool clearSchedule = false,
     String? scheduledTime,
@@ -310,6 +321,8 @@ class TaskData {
     triagedAt: triagedAt,
     todayGroup: todayGroup ?? this.todayGroup,
     isHighlighted: isHighlighted ?? this.isHighlighted,
+    top3On: clearTop3 ? null : (top3On ?? this.top3On),
+    top3Position: clearTop3 ? null : (top3Position ?? this.top3Position),
     scheduledOn: clearSchedule ? null : (scheduledOn ?? this.scheduledOn),
     scheduledTime: clearScheduledTime
         ? null
@@ -360,6 +373,8 @@ class TaskData {
     triagedAt: DateTime.tryParse(json['triaged_at'] as String? ?? ''),
     todayGroup: json['today_group'] as String? ?? 'later',
     isHighlighted: json['is_highlighted'] as bool? ?? false,
+    top3On: parseApiDate(json['top3_on'] as String?),
+    top3Position: json['top3_position'] as int?,
     scheduledOn: parseApiDate(json['scheduled_on'] as String?),
     scheduledTime: json['scheduled_time'] as String?,
     durationMinutes: json['duration_minutes'] as int?,
@@ -414,6 +429,8 @@ class TaskData {
     'triaged_at': triagedAt?.toIso8601String(),
     'today_group': todayGroup,
     'is_highlighted': isHighlighted,
+    'top3_on': top3On == null ? null : formatApiDate(top3On!),
+    'top3_position': top3Position,
     'scheduled_on': scheduledOn == null ? null : formatApiDate(scheduledOn!),
     'scheduled_time': scheduledTime,
     'duration_minutes': durationMinutes,
@@ -512,6 +529,9 @@ abstract interface class TaskApi {
   Future<TaskData> createTask(Map<String, dynamic> payload);
 
   Future<TaskData> updateTask(String taskId, Map<String, dynamic> patch);
+
+  /// 原子替换某一天的 Top 3；[taskIds] 的顺序就是展示顺序，最多 3 个。
+  Future<List<TaskData>> setTop3(DateTime day, List<String> taskIds);
 
   Future<void> deleteTask(String taskId, {String scope = 'this'});
 }
@@ -702,6 +722,25 @@ class DioTaskApi implements TaskApi {
       ),
     );
     return TaskData.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<List<TaskData>> setTop3(DateTime day, List<String> taskIds) async {
+    final Response<dynamic> response = await _authorized(
+      (String token) => _dio.put<dynamic>(
+        '/app/top3',
+        data: <String, dynamic>{
+          'date': formatApiDate(day),
+          'task_ids': taskIds,
+        },
+        options: _auth(token),
+      ),
+    );
+    final Map<String, dynamic> body = response.data as Map<String, dynamic>;
+    return (body['items'] as List<dynamic>? ?? const <dynamic>[])
+        .whereType<Map<String, dynamic>>()
+        .map(TaskData.fromJson)
+        .toList(growable: false);
   }
 
   @override

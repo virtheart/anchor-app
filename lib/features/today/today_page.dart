@@ -37,6 +37,8 @@ import 'package:anchor_app/features/today/today_data.dart';
 import 'package:anchor_app/features/today/today_scenarios.dart';
 import 'package:anchor_app/features/today/today_scenario_launcher.dart';
 import 'package:anchor_app/features/today/today_task.dart';
+import 'package:anchor_app/features/today/top3_sheet.dart';
+import 'package:anchor_app/features/today/top3_suggestions.dart';
 import 'package:anchor_app/features/today/widgets/day_ribbon.dart';
 import 'package:anchor_app/features/today/widgets/day_ribbon_data.dart';
 import 'package:anchor_app/features/today/widgets/offline_banner.dart';
@@ -46,6 +48,7 @@ import 'package:anchor_app/features/today/widgets/today_header.dart';
 import 'package:anchor_app/features/today/widgets/today_skeleton.dart';
 import 'package:anchor_app/features/today/widgets/today_section_header.dart';
 import 'package:anchor_app/features/today/widgets/today_title_row.dart';
+import 'package:anchor_app/features/today/widgets/top3_empty_card.dart';
 import 'package:anchor_app/features/today/widgets/upcoming_section.dart';
 import 'package:anchor_app/widgets/anchor_dialog.dart';
 
@@ -439,6 +442,54 @@ class _TodayPageState extends State<TodayPage> {
     }
   }
 
+  List<Top3Suggestion> _top3Recommendations() {
+    final TaskStore? store = _store;
+    if (store == null) return const <Top3Suggestion>[];
+    final List<Top3Suggestion> picks = buildTop3Suggestions(
+      tasks: store.tasks,
+      today: store.today,
+    );
+    // 空态只推荐今天 / 逾期，未来任务已经在 Upcoming 里，避免重复露出。
+    return picks
+        .where((Top3Suggestion item) => item.tier != Top3Tier.advance)
+        .toList(growable: false);
+  }
+
+  Future<void> _openTop3Editor(AppStrings s) async {
+    final TaskStore? store = _store;
+    if (store == null) return;
+    final bool? saved = await TopThreeSheet.show(
+      context,
+      strings: s,
+      store: store,
+      day: store.today,
+    );
+    if (saved == true && mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(s.topThreeSaved)));
+    }
+  }
+
+  Future<void> _adoptTop3Suggestions(AppStrings s) async {
+    final TaskStore? store = _store;
+    if (store == null) return;
+    final List<Top3Suggestion> picks = _top3Recommendations();
+    if (picks.isEmpty) return;
+    try {
+      await store.setTop3(
+        store.today,
+        picks.map((Top3Suggestion item) => item.task.id).toList(growable: false),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(s.topThreeSaved)));
+    } catch (_) {
+      _showSyncError();
+    }
+  }
+
   /// 删除二次确认：沿用 M02 Sync error 的对话框规格，主按钮改用
   /// B04 Delete 已有的 `bg/danger`，不引入新的弹窗风格。
   Future<bool> _confirmDelete(TodayTask task) {
@@ -473,14 +524,17 @@ class _TodayPageState extends State<TodayPage> {
       MaterialLocalizations.of(context)
           .formatTimeOfDay(TimeOfDay.fromDateTime(at));
 
-  /// 计划在今天之前、仍未完成的任务。
+  /// 计划在今天之前、仍未完成、且没有进入今天 Top 3 的任务。
   List<OverdueTaskItem> _overdueItems() {
     final TaskStore? store = _store;
     if (store == null) return const <OverdueTaskItem>[];
+    final Set<String> top3Ids = <String>{
+      for (final TaskData task in store.top3For(store.today)) task.id,
+    };
     final List<OverdueTaskItem> items = <OverdueTaskItem>[];
     for (final TaskData task in store.tasks) {
       final DateTime? scheduled = task.scheduledOn;
-      if (task.done || scheduled == null) continue;
+      if (task.done || scheduled == null || top3Ids.contains(task.id)) continue;
       final DateTime day = _dateOnly(scheduled);
       if (!day.isBefore(store.today)) continue;
       items.add(
@@ -544,10 +598,15 @@ class _TodayPageState extends State<TodayPage> {
       for (final TodayTask task in todayTasks)
         if (task.done) task,
     ];
-    final List<TodayTask> top = <TodayTask>[
-      for (final TodayTask task in todayTasks)
-        if (task.group == TodayGroup.top3) task,
-    ];
+    final List<TodayTask> top = store == null
+        ? <TodayTask>[
+            for (final TodayTask task in todayTasks)
+              if (task.group == TodayGroup.top3) task,
+          ]
+        : <TodayTask>[
+            for (final TaskData task in store.top3For(store.today))
+              _todayTaskFromData(task),
+          ];
     int tomorrowCount = 0;
     String? tomorrowFirst;
     if (store != null) {
@@ -566,9 +625,7 @@ class _TodayPageState extends State<TodayPage> {
       ],
       total: todayTasks.length,
       focusMinutes: summary?.focusMinutesToday ?? 0,
-      topThreeDone: done
-          .where((TodayTask t) => t.group == TodayGroup.top3)
-          .length,
+      topThreeDone: top.where((TodayTask t) => t.done).length,
       topThreeTotal: top.length,
       streak: summary?.dayStreak ?? 0,
       tomorrowCount: tomorrowCount,
@@ -657,10 +714,7 @@ class _TodayPageState extends State<TodayPage> {
       ))
         if (!openIds.contains(task.id)) task,
     ];
-    final List<TaskData> top = <TaskData>[
-      for (final TaskData task in todayTasks)
-        if (task.todayGroup == 'top3') task,
-    ];
+    final List<TaskData> top = store.top3For(store.today);
     return EveningReviewData(
       timeLabel: timeLabel,
       wins: <String>[for (final TaskData task in done) task.title],
@@ -683,7 +737,7 @@ class _TodayPageState extends State<TodayPage> {
           ),
       ],
       focusMinutes: summary?.focusMinutesToday ?? 0,
-      topThreeDone: done.where((TaskData t) => t.todayGroup == 'top3').length,
+      topThreeDone: top.where((TaskData t) => t.done).length,
       topThreeTotal: top.length,
       streak: summary?.dayStreak ?? 0,
     );
@@ -749,8 +803,9 @@ class _TodayPageState extends State<TodayPage> {
           'scheduled_on': formatApiDate(tomorrow),
         });
       }
-      for (final String id in result.topThreeTaskIds) {
-        await store.updateTask(id, <String, dynamic>{'priority': 1});
+      if (result.topThreeTaskIds.isNotEmpty) {
+        // 晚间回顾选的是「明天的 Top 3」，直接写入当天成员，不再写优先级。
+        await store.setTop3(tomorrow, result.topThreeTaskIds);
       }
     } catch (_) {
       _showSyncError();
@@ -808,12 +863,17 @@ class _TodayPageState extends State<TodayPage> {
     if (store != null) unawaited(store.load(force: true));
   }
 
-  List<Widget> _cards(List<TodayTask> tasks, AppStrings s) => <Widget>[
+  List<Widget> _cards(
+    List<TodayTask> tasks,
+    AppStrings s, {
+    Map<String, String> notes = const <String, String>{},
+  }) => <Widget>[
     for (int i = 0; i < tasks.length; i++) ...<Widget>[
       SwipeableTaskCard(
         key: ValueKey<String>(tasks[i].id),
         task: tasks[i],
         strings: s,
+        note: notes[tasks[i].id],
         onToggleDone: () => _toggle(tasks[i].id),
         onReschedule: () => _reschedule(tasks[i].id),
         confirmDelete: () => _confirmDelete(tasks[i]),
@@ -886,14 +946,41 @@ class _TodayPageState extends State<TodayPage> {
             for (final TodayTask t in tasks)
               if (!t.done) t,
           ];
-    final List<TodayTask> top3 = <TodayTask>[
-      for (final TodayTask t in visible)
-        if (t.group == TodayGroup.top3) t,
-    ];
-    final List<TodayTask> later = <TodayTask>[
-      for (final TodayTask t in visible)
-        if (t.group == TodayGroup.later) t,
-    ];
+    final DateTime todayDate = store?.today ?? _dateOnly(now);
+    final List<TaskData> top3Data =
+        store?.top3For(todayDate) ?? const <TaskData>[];
+    final Set<String> top3Ids = <String>{
+      for (final TaskData task in top3Data) task.id,
+    };
+    final List<TodayTask> top3 = store == null
+        ? <TodayTask>[
+            for (final TodayTask t in visible)
+              if (t.group == TodayGroup.top3) t,
+          ]
+        : <TodayTask>[
+            for (final TaskData data in top3Data)
+              if (showCompleted || !data.done) _todayTaskFromData(data),
+          ];
+    final Map<String, String> top3Notes = <String, String>{
+      for (final TaskData data in top3Data)
+        if (data.done == false)
+          if ((data.endOn ?? data.scheduledOn) != null &&
+              _dateOnly((data.endOn ?? data.scheduledOn)!).isBefore(todayDate))
+            data.id: s.top3OverdueBadge(
+              todayDate
+                  .difference(_dateOnly((data.endOn ?? data.scheduledOn)!))
+                  .inDays,
+            ),
+    };
+    final List<TodayTask> later = store == null
+        ? <TodayTask>[
+            for (final TodayTask t in visible)
+              if (t.group == TodayGroup.later) t,
+          ]
+        : <TodayTask>[
+            for (final TodayTask t in visible)
+              if (t.group == TodayGroup.later && !top3Ids.contains(t.id)) t,
+          ];
     final int done = tasks.where((TodayTask t) => t.done).length;
     final int remaining = <TodayTask>[
       for (final TodayTask t in tasks)
@@ -902,7 +989,9 @@ class _TodayPageState extends State<TodayPage> {
 
     // 场景入口：逾期优先；全部完成 / 晚间（18:00 后）/ 早间（12:00 前）三选一。
     final List<OverdueTaskItem> overdueItems = _overdueItems();
-    final bool allDone = tasks.isNotEmpty && done == tasks.length;
+    final bool top3AllDone = top3Data.every((TaskData task) => task.done);
+    final bool allDone =
+        tasks.isNotEmpty && done == tasks.length && top3AllDone;
     final List<TodayTask> openTasks = <TodayTask>[
       for (final TodayTask t in tasks)
         if (!t.done) t,
@@ -990,9 +1079,21 @@ class _TodayPageState extends State<TodayPage> {
                       child: ListView(
                         padding: EdgeInsets.only(bottom: bottom),
                         children: <Widget>[
-                          TopThreeHeader(strings: s),
+                          TopThreeHeader(
+                            strings: s,
+                            onEdit: () => unawaited(_openTop3Editor(s)),
+                          ),
                           const SizedBox(height: 16),
-                          ..._cards(top3, s),
+                          if (store != null && top3.isEmpty)
+                            Top3EmptyCard(
+                              strings: s,
+                              suggestions: _top3Recommendations(),
+                              onAdopt: () =>
+                                  unawaited(_adoptTop3Suggestions(s)),
+                              onPick: () => unawaited(_openTop3Editor(s)),
+                            )
+                          else
+                            ..._cards(top3, s, notes: top3Notes),
                           const SizedBox(height: 24),
                           LaterHeader(strings: s, remaining: remaining),
                           const SizedBox(height: 16),
@@ -1097,9 +1198,20 @@ class _TodayPageState extends State<TodayPage> {
               ],
             ],
             const SizedBox(height: 16),
-            TopThreeHeader(strings: s),
+            TopThreeHeader(
+              strings: s,
+              onEdit: () => unawaited(_openTop3Editor(s)),
+            ),
             const SizedBox(height: 16),
-            ..._cards(top3, s),
+            if (store != null && top3.isEmpty)
+              Top3EmptyCard(
+                strings: s,
+                suggestions: _top3Recommendations(),
+                onAdopt: () => unawaited(_adoptTop3Suggestions(s)),
+                onPick: () => unawaited(_openTop3Editor(s)),
+              )
+            else
+              ..._cards(top3, s, notes: top3Notes),
             const SizedBox(height: 16),
             LaterHeader(strings: s, remaining: remaining),
             const SizedBox(height: 16),

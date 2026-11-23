@@ -55,6 +55,10 @@ class _FakeTaskApi implements TaskApi {
       List<TaskData>.of(tasks.where((TaskData t) => t.projectId == projectId));
 
   @override
+  Future<List<TaskData>> setTop3(DateTime day, List<String> taskIds) async =>
+      throw UnimplementedError();
+
+  @override
   Future<TaskData> updateTask(String taskId, Map<String, dynamic> patch) async {
     final int index = tasks.indexWhere((TaskData t) => t.id == taskId);
     final TaskData updated = tasks[index].copyWith(

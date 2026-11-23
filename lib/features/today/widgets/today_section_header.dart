@@ -6,7 +6,7 @@ import 'package:anchor_app/core/app_theme.dart';
 /// B01 的 `Top 3 that move the day` 区块头（y=336，高 26）。
 ///
 /// 黑底白字的 Top 3 标签在 Dark 下自动变成白底黑字（bg/primary + text/on-primary）。
-/// Edit 目前只是设计稿里的文字入口，Top 3 重排流程后续接入。
+/// 标签与 Edit 都打开 Top 3 编辑弹窗（勾选 + 拖拽排序）。
 class TopThreeHeader extends StatelessWidget {
   const TopThreeHeader({super.key, required this.strings, this.onEdit});
 

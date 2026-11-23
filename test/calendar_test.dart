@@ -271,6 +271,10 @@ class _FakeTaskApi implements TaskApi {
       throw UnimplementedError();
 
   @override
+  Future<List<TaskData>> setTop3(DateTime day, List<String> taskIds) async =>
+      throw UnimplementedError();
+
+  @override
   Future<TaskData> updateTask(String taskId, Map<String, dynamic> patch) async {
     final int index = tasks.indexWhere((TaskData t) => t.id == taskId);
     if (index < 0) throw StateError('unknown task $taskId');

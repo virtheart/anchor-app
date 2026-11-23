@@ -63,13 +63,32 @@ class TaskStore extends ChangeNotifier {
       .where((TaskData task) => task.isScheduledOn(_today))
       .toList(growable: false);
 
-  List<TaskData> get todayTop3 => todayTasks
-      .where((TaskData task) => task.todayGroup == 'top3')
-      .toList(growable: false);
+  /// 某一天的 Top 3，按服务端保存的顺序返回；逾期任务也会包含在内。
+  List<TaskData> top3For(DateTime day) {
+    final DateTime target = _dateOnly(day);
+    final List<TaskData> list = tasks.where((TaskData task) {
+      if (task.todayGroup != 'top3') return false;
+      // 旧服务端只有 today_group，没有 top3_on，按原计划日期兼容。
+      final DateTime? membership = task.top3On ?? task.scheduledOn;
+      return membership != null && _dateOnly(membership) == target;
+    }).toList(growable: false)
+      ..sort(
+        (TaskData a, TaskData b) =>
+            (a.top3Position ?? 99).compareTo(b.top3Position ?? 99),
+      );
+    return list;
+  }
 
-  List<TaskData> get todayLater => todayTasks
-      .where((TaskData task) => task.todayGroup != 'top3')
-      .toList(growable: false);
+  List<TaskData> get todayTop3 => top3For(_today);
+
+  List<TaskData> get todayLater {
+    final Set<String> top3Ids = todayTop3
+        .map((TaskData task) => task.id)
+        .toSet();
+    return todayTasks
+        .where((TaskData task) => !top3Ids.contains(task.id))
+        .toList(growable: false);
+  }
 
   List<TaskData> get inboxTasks =>
       tasks.where((TaskData task) => !task.done).toList(growable: false);
@@ -438,6 +457,32 @@ class TaskStore extends ChangeNotifier {
 
   Future<TaskData> setDone(String taskId, bool done) =>
       updateTask(taskId, <String, dynamic>{'done': done});
+
+  /// 原子保存某一天的 Top 3；[taskIds] 顺序即展示顺序。
+  Future<void> setTop3(DateTime day, List<String> taskIds) async {
+    final DateTime target = _dateOnly(day);
+    final List<TaskData> saved = await _api.setTop3(target, taskIds);
+    final Map<String, TaskData> savedById = <String, TaskData>{
+      for (final TaskData task in saved) task.id: task,
+    };
+    List<TaskData> apply(List<TaskData> list) => list.map((TaskData task) {
+      final TaskData? updated = savedById[task.id];
+      if (updated != null) return updated;
+      if (task.top3On != null && _dateOnly(task.top3On!) == target) {
+        return task.copyWith(todayGroup: 'later', clearTop3: true);
+      }
+      return task;
+    }).toList(growable: false);
+    _tasks = apply(_tasks);
+    for (final MapEntry<String, List<TaskData>> entry
+        in _projectTasks.entries) {
+      _projectTasks[entry.key] = apply(entry.value);
+    }
+    _offline = false;
+    notifyListeners();
+    _saveCache();
+    _reloadProjectsQuietly();
+  }
 
   Future<TaskData> setSkipped(String taskId) =>
       updateTask(taskId, <String, dynamic>{'skipped': true});

@@ -610,6 +610,10 @@ class AppStrings {
       _zh ? '逾期 $days 天' : '$days day${days == 1 ? '' : 's'} overdue';
   String top3ReasonTimed(String time) =>
       _zh ? '今天 $time 有安排' : 'Scheduled at $time';
+
+  /// 入选理由里的时刻始终带分钟，避免出现「今天 15 有安排」。
+  String top3Clock(TimeOfDay at) =>
+      '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
   String top3ReasonPriority(int priority) =>
       _zh ? '今天到期 · P$priority' : 'Due today · P$priority';
   String get top3ReasonDueToday => _zh ? '今天到期' : 'Due today';
@@ -1183,19 +1187,6 @@ class AppStrings {
   String get aboutCopyright => _zh ? '© 2026 HostBox' : '© 2026 HostBox';
   String get privacyPolicyLabel => _zh ? '隐私政策' : 'Privacy policy';
   String get termsLabel => _zh ? '用户协议' : 'Terms of service';
-
-  /// 登录页一行勾选：「我已阅读并同意《隐私政策》和《用户协议》」。
-  /// 拆成前缀 / 两个链接 / 连接词，方便 RichText 给链接单独加手势。
-  String get legalConsentPrefix =>
-      _zh ? '我已阅读并同意' : 'I have read and agree to ';
-  String get legalConsentPrivacyLink => _zh ? '《隐私政策》' : 'Privacy Policy';
-  String get legalConsentJoin => _zh ? '和' : ' and ';
-  String get legalConsentTermsLink => _zh ? '《用户协议》' : 'Terms of Service';
-
-  /// 未勾选就想登录时的提示。
-  String get legalConsentRequired => _zh
-      ? '请先阅读并同意《隐私政策》和《用户协议》'
-      : 'Please read and agree to the Privacy Policy and Terms of Service.';
 
   String get privacyPersonalized => _zh ? '个性化推荐' : 'Personalised suggestions';
   String get privacyPersonalizedSub => _zh

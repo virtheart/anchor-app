@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/login_provider.dart';
-import 'package:anchor_app/features/auth/widgets/legal_consent_checkbox.dart';
 import 'package:anchor_app/features/welcome/widgets/login_button.dart';
 import 'package:anchor_app/features/welcome/widgets/welcome_button.dart';
 import 'package:anchor_app/widgets/home_indicator.dart';
@@ -20,8 +19,6 @@ class WelcomeContent extends StatelessWidget {
     required this.slide,
     required this.onLogin,
     required this.onEmail,
-    required this.legalAccepted,
-    required this.onLegalChanged,
     required this.x,
     required this.y,
   });
@@ -40,10 +37,6 @@ class WelcomeContent extends StatelessWidget {
 
   /// 邮箱登录：进入 A05/A07 邮箱认证页，不再直接进主页面。
   final Future<void> Function() onEmail;
-
-  /// 首次登录的隐私合规勾选。未勾选时由页面拦住所有登录入口。
-  final bool legalAccepted;
-  final ValueChanged<bool> onLegalChanged;
 
   final double Function(double) x;
   final double Function(double) y;
@@ -138,16 +131,7 @@ class WelcomeContent extends StatelessWidget {
                 onTap: onEmail,
               ),
             ),
-            // 登录前的一次性合规勾选：未勾选时页面拦住邮箱 / 第三方入口。
-            Positioned(
-              left: x(20),
-              top: y(810),
-              width: x(362),
-              child: LegalConsentCheckbox(
-                value: legalAccepted,
-                onChanged: onLegalChanged,
-              ),
-            ),
+            // 隐私同意由页面在进入时升起的不可关闭 sheet 承担，这里不再放勾选框。
             HomeIndicator(color: AppWelcomeColors.homeIndicatorOf(context)),
           ],
         ),

@@ -18,11 +18,15 @@ class TaskCard extends StatelessWidget {
     required this.task,
     required this.strings,
     required this.onToggle,
+    this.note,
   });
 
   final TodayTask task;
   final AppStrings strings;
   final VoidCallback onToggle;
+
+  /// 覆盖时间位置的提示，例如 Top 3 里的「已逾期 2 天」。
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
@@ -71,7 +75,7 @@ class TaskCard extends StatelessWidget {
               children: <Widget>[
                 _Title(task: task, title: title, colors: c),
                 const SizedBox(height: 4),
-                _Meta(task: task, strings: strings, colors: c),
+                _Meta(task: task, strings: strings, colors: c, note: note),
               ],
             ),
           ),
@@ -128,11 +132,13 @@ class _Meta extends StatelessWidget {
     required this.task,
     required this.strings,
     required this.colors,
+    this.note,
   });
 
   final TodayTask task;
   final AppStrings strings;
   final AppSemanticColors colors;
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
@@ -159,6 +165,19 @@ class _Meta extends StatelessWidget {
               ),
               style: style.copyWith(
                 color: colors.textWarning,
+                fontWeight: FontWeight.w600,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ] else if (note != null) ...<Widget>[
+          Icon(Icons.error_outline, size: 14, color: colors.textDanger),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              note!,
+              style: style.copyWith(
+                color: colors.textDanger,
                 fontWeight: FontWeight.w600,
               ),
               overflow: TextOverflow.ellipsis,

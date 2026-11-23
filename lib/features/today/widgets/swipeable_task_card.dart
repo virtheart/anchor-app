@@ -20,12 +20,16 @@ class SwipeableTaskCard extends StatefulWidget {
     required this.confirmDelete,
     required this.onDelete,
     this.onTap,
+    this.note,
   });
 
   final TodayTask task;
   final AppStrings strings;
   final VoidCallback onToggleDone;
   final VoidCallback onReschedule;
+
+  /// 卡片时间位置的覆盖提示，例如「已逾期 2 天」。
+  final String? note;
 
   /// 卡片正文的点击（C07 任务详情）；滑动打开时点卡片只负责收起。
   final VoidCallback? onTap;
@@ -172,6 +176,7 @@ class _SwipeableTaskCardState extends State<SwipeableTaskCard>
                         child: TaskCard(
                           task: widget.task,
                           strings: s,
+                          note: widget.note,
                           onToggle: widget.onToggleDone,
                         ),
                       ),

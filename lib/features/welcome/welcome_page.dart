@@ -75,12 +75,10 @@ class _WelcomePageState extends State<WelcomePage>
   Timer? _timer;
   int _index = 0;
   bool _oauthBusy = false;
-  bool _legalAccepted = false;
 
   @override
   void initState() {
     super.initState();
-    // 同意状态在 didChangeDependencies 里读：Inherited 依赖不能在这里取。
     _alipay = widget.alipay ?? TobiasAlipayAuthorizer();
     _douyin = widget.douyin ?? DouyinSdkAuthorizer();
     _intro = AnimationController(
@@ -99,18 +97,17 @@ class _WelcomePageState extends State<WelcomePage>
     _schedule();
   }
 
-  /// 同意状态以 AppSettings 为准。Inherited 依赖必须在 initState 之后读取，
-  /// 这里只在首次拿到 Scope 时同步一次，避免把用户刚勾选的本地态覆盖回去。
-  bool _legalSynced = false;
+  /// 隐私同意是唯一门禁：未同意时弹出不可关闭的说明 sheet，
+  /// 同意后写入 AppSettings，之后进入登录页不再重复弹出。
+  bool _consentChecked = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_legalSynced) return;
-    _legalSynced = true;
-    _legalAccepted =
-        AppSettingsScope.maybeOf(context)?.legalConsentAccepted ?? false;
-    if (!_legalAccepted) {
+    if (_consentChecked) return;
+    _consentChecked = true;
+    final AppSettings? settings = AppSettingsScope.maybeOf(context);
+    if (settings != null && !settings.legalConsentAccepted) {
       // 进入登录页之后再升隐私弹窗，而不是在启动画面上直接盖一层。
       WidgetsBinding.instance.addPostFrameCallback((_) => _promptConsent());
     }
@@ -136,7 +133,6 @@ class _WelcomePageState extends State<WelcomePage>
     );
     if (!mounted || agreed != true) return;
     settings.setLegalConsent(true);
-    setState(() => _legalAccepted = true);
   }
 
   /// 每次状态变化后重新计时 5 秒：自动轮播与手动滑动共用同一节奏。
@@ -161,7 +157,6 @@ class _WelcomePageState extends State<WelcomePage>
 
   /// 第三方登录：支付宝走 Tobias、抖音走官方 SDK、微信走 fluwx。
   Future<void> _login(LoginProvider provider) async {
-    if (!_requireConsent()) return;
     switch (provider) {
       case LoginProvider.alipay:
         await _loginAlipay();
@@ -342,25 +337,8 @@ class _WelcomePageState extends State<WelcomePage>
     );
   }
 
-  /// 勾选框变化：更新本地态并持久化。真实 App 一定有 AppSettingsScope；
-  /// 单页测试没有 Scope 时只改本地态，不落盘。
-  void _onLegalChanged(bool value) {
-    setState(() => _legalAccepted = value);
-    AppSettingsScope.maybeOf(context)?.setLegalConsent(value);
-  }
-
-  /// 所有登录入口的统一守卫。只有在真实 App（挂了 Scope）里才强制勾选——
-  /// 单页 widget test 没有 Scope，放行以便登录流程本身可独立测试。
-  bool _requireConsent() {
-    final AppSettings? settings = AppSettingsScope.maybeOf(context);
-    if (settings == null || _legalAccepted) return true;
-    _toast(AppStrings.of(context).legalConsentRequired);
-    return false;
-  }
-
   /// 邮箱登录：进入 A05/A07 邮箱认证页 → A08–A11 引导 → 主页面。
   Future<void> _continueWithEmail() async {
-    if (!_requireConsent()) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(builder: (_) => EmailAuthPage(auth: widget.auth)),
     );
@@ -421,8 +399,6 @@ class _WelcomePageState extends State<WelcomePage>
                             slide: _slide,
                             onLogin: _login,
                             onEmail: _continueWithEmail,
-                            legalAccepted: _legalAccepted,
-                            onLegalChanged: _onLegalChanged,
                             x: x,
                             y: y,
                           ),
@@ -532,8 +508,6 @@ class _WelcomePageState extends State<WelcomePage>
                             slide: _slide,
                             onLogin: _login,
                             onEmail: _continueWithEmail,
-                            legalAccepted: _legalAccepted,
-                            onLegalChanged: _onLegalChanged,
                             x: x,
                             y: y,
                           ),
