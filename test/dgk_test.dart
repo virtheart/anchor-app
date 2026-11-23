@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/features/capture/task_detail_page.dart';
 import 'package:anchor_app/features/habits/check_in_sheet.dart';
 import 'package:anchor_app/features/habits/habit_detail_page.dart';
 import 'package:anchor_app/features/habits/habit_stats_page.dart';
@@ -98,6 +99,17 @@ void main() {
       );
       expect(find.byKey(const Key('inbox_search')), findsOneWidget);
       expect(find.byKey(const Key('inbox_menu')), findsOneWidget);
+    });
+
+    testWidgets('点任务卡进 C07 任务详情', (WidgetTester tester) async {
+      final InboxStore store = InboxStore();
+      await _pump(tester, InboxPage(store: store));
+
+      final InboxTask task = store.bucketTasks(InboxBucket.thisWeek).first;
+      await tester.tap(find.byKey(ValueKey<String>(task.id)));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TaskDetailPage), findsOneWidget);
     });
 
     testWidgets('点 Triage 进 D02，队列按 P1 优先，动作会推进到下一条', (
@@ -258,6 +270,27 @@ void main() {
       store.tasks.firstWhere((InboxTask t) => t.id == later.id).priority,
       InboxPriority.p1,
     );
+  });
+
+  test('真实后端的 scheduledOn 也算已排期（P2 归到 Schedule 而不是 Delegate）', () {
+    final InboxTask scheduled = InboxTask(
+      id: 'remote-1',
+      titleKey: 'remote',
+      priority: InboxPriority.p2,
+      bucket: InboxBucket.thisWeek,
+      scheduledOn: DateTime(2026, 11, 21),
+    );
+    expect(scheduled.isScheduled, isTrue);
+    expect(InboxStore.quadrantOf(scheduled), PriorityQuadrant.schedule);
+
+    const InboxTask unscheduled = InboxTask(
+      id: 'remote-2',
+      titleKey: 'remote',
+      priority: InboxPriority.p2,
+      bucket: InboxBucket.someday,
+    );
+    expect(unscheduled.isScheduled, isFalse);
+    expect(InboxStore.quadrantOf(unscheduled), PriorityQuadrant.delegate);
   });
 
   // ── G · Habits ────────────────────────────────────────────────────────────

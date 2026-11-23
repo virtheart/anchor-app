@@ -238,6 +238,10 @@ class InboxTask {
   /// D05 看板：true = 在 Doing 列。
   final bool doing;
 
+  /// 是否已排期。真实后端只有 [scheduledOn]，示例数据只有 [dueKey]；
+  /// 凡是「有没有日期」的判断都走这里，避免两套数据模型各判各的。
+  bool get isScheduled => scheduledOn != null || dueKey != null;
+
   InboxTask copyWith({
     InboxBucket? bucket,
     bool? done,
@@ -443,10 +447,14 @@ class InboxStore extends ChangeNotifier {
       for (final InboxTask t in _sourceTasks)
         if (!t.triaged && !t.done) t,
     ];
-    // List.sort 在 Dart 里是稳定排序，同 rank 的顺序不会乱跳。
-    queue.sort(
-      (InboxTask a, InboxTask b) => a.priority.rank.compareTo(b.priority.rank),
-    );
+    // Dart 的 List.sort 不保证稳定：同优先级按录入顺序兜底，避免每次刷新乱跳。
+    final Map<String, int> order = <String, int>{
+      for (int i = 0; i < queue.length; i++) queue[i].id: i,
+    };
+    queue.sort((InboxTask a, InboxTask b) {
+      final int byPriority = a.priority.rank.compareTo(b.priority.rank);
+      return byPriority != 0 ? byPriority : order[a.id]!.compareTo(order[b.id]!);
+    });
     return queue;
   }
 
@@ -532,7 +540,7 @@ class InboxStore extends ChangeNotifier {
   static PriorityQuadrant quadrantOf(InboxTask t) => switch (t.priority) {
     InboxPriority.p1 => PriorityQuadrant.doFirst,
     InboxPriority.p2 =>
-      t.dueKey != null ? PriorityQuadrant.schedule : PriorityQuadrant.delegate,
+      t.isScheduled ? PriorityQuadrant.schedule : PriorityQuadrant.delegate,
     InboxPriority.p3 || InboxPriority.p4 => PriorityQuadrant.later,
   };
 
@@ -661,6 +669,38 @@ class InboxStore extends ChangeNotifier {
             dueKey: dueKey,
             replaceDue: dueKey != null,
             clearSource: dueKey != null,
+          )
+        else
+          t,
+    ];
+    notifyListeners();
+  }
+
+  /// Triage「选日期」：按用户选择的任意日期排期（可选带时间）。
+  ///
+  /// 与 [schedule] 的 `Today / Tomorrow` 不同，这里不依赖 `dueKey` 映射，
+  /// 直接把日期写进后端；本地预览把日期折成 `Nov 21` 这类 key 供列表展示。
+  Future<void> scheduleOn(String id, DateTime date, {TimeOfDay? time}) async {
+    final TaskStore? remote = _remote;
+    if (remote != null) {
+      final Map<String, dynamic> patch = <String, dynamic>{
+        'scheduled_on': formatApiDate(date),
+        'triaged': true,
+      };
+      // 只选了日期时不覆盖已有时间：改期不该顺手清掉提醒。
+      if (time != null) patch['scheduled_time'] = formatApiTime(time);
+      await remote.updateTask(id, patch);
+      return;
+    }
+    _tasks = <InboxTask>[
+      for (final InboxTask t in _tasks)
+        if (t.id == id)
+          t.copyWith(
+            bucket: InboxBucket.thisWeek,
+            triaged: true,
+            dueKey: _projectDueKey(date),
+            replaceDue: true,
+            clearSource: true,
           )
         else
           t,

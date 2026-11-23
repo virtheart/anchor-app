@@ -35,7 +35,7 @@ class _PriorityMatrixPageState extends State<PriorityMatrixPage> {
       _MatrixFilter.all => all,
       _MatrixFilter.dated => <InboxTask>[
         for (final InboxTask t in all)
-          if (t.dueKey != null) t,
+          if (t.isScheduled) t,
       ],
       _MatrixFilter.urgent => <InboxTask>[
         for (final InboxTask t in all)

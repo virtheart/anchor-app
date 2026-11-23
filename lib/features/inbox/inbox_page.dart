@@ -1,9 +1,19 @@
+import 'dart:async';
+
 import 'package:anchor_app/widgets/anchor_sheet.dart';
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/desktop_layout.dart';
+import 'package:anchor_app/core/task_api.dart';
+import 'package:anchor_app/core/task_scope.dart';
+import 'package:anchor_app/core/task_store.dart';
+import 'package:anchor_app/features/capture/reminder_limit_guard.dart';
+import 'package:anchor_app/features/capture/task_detail_bridge.dart';
+import 'package:anchor_app/features/capture/task_detail_data.dart';
+import 'package:anchor_app/features/capture/task_detail_page.dart';
 import 'package:anchor_app/features/inbox/browse_page.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/features/inbox/priority_matrix_page.dart';
@@ -11,6 +21,7 @@ import 'package:anchor_app/features/inbox/triage_page.dart';
 import 'package:anchor_app/features/inbox/widgets/inbox_task_tile.dart';
 import 'package:anchor_app/features/search/notifications_page.dart';
 import 'package:anchor_app/features/search/search_page.dart';
+import 'package:anchor_app/features/today/today_task.dart';
 import 'package:anchor_app/widgets/anchor_controls.dart';
 
 /// D01 Inbox：Inbox Tab 的首屏。
@@ -19,7 +30,7 @@ import 'package:anchor_app/widgets/anchor_controls.dart';
 ///   标题右侧搜索 → K01 Search
 ///   标题右侧更多 → 菜单（Triage / Browse / Priority matrix / Notifications）
 ///   Triage tip 按钮 → D02 Triage
-///   点任务卡      → D02 并定位到该条
+///   点任务卡      → C07 任务详情
 ///   勾选圆点      → 直接完成（从列表消失，与 B · Today 的处理一致）
 ///
 /// [store] 可注入：主页面不传（Tab 里自建并常驻），测试里传固定数据。
@@ -34,6 +45,10 @@ class InboxPage extends StatefulWidget {
 
 class _InboxPageState extends State<InboxPage> {
   late final InboxStore _store = widget.store ?? InboxStore();
+
+  /// C07 的详情缓存：在详情里改的完成态 / 子任务都留在这里。
+  final TaskDetailStore _details = TaskDetailStore();
+  Future<void> _persistQueue = Future<void>.value();
 
   void _openSearch() => Navigator.of(context).push<void>(
     MaterialPageRoute<void>(builder: (_) => SearchPage(store: _store)),
@@ -51,11 +66,98 @@ class _InboxPageState extends State<InboxPage> {
     MaterialPageRoute<void>(builder: (_) => PriorityMatrixPage(store: _store)),
   );
 
-  Future<void> _openTriage({String? taskId}) async {
+  Future<void> _openTriage() async {
     if (!_store.hasTriage) return;
     await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => TriagePage(store: _store, initialTaskId: taskId),
+      MaterialPageRoute<void>(builder: (_) => TriagePage(store: _store)),
+    );
+  }
+
+  /// 点任务卡进 C07。真实任务仓里取出完整字段；本地示例数据没有后端任务，
+  /// 用 [InboxTask] 现拼一份详情，预览时点卡片也有反馈。
+  Future<void> _openTask(InboxTask task) async {
+    final TaskStore? tasks = TaskStoreScope.maybeOf(context);
+    final TaskData? data = tasks?.taskById(task.id);
+    await TaskDetailPage.push(
+      context,
+      task: data == null ? _todayTask(task) : todayTaskFromData(data),
+      store: _details,
+      initialDetail: data == null
+          ? _detail(task)
+          : detailFromData(data, fallbackTime: task.scheduledTime),
+      onChanged: data == null
+          ? null
+          : (TaskDetail detail) => _queueDetailSave(data.id, detail),
+      onSkip: tasks == null || data == null || data.seriesId == null
+          ? null
+          : () => _skipOccurrence(tasks, data.id),
+    );
+  }
+
+  /// 示例数据没有后端字段：按 InboxTask 的标题 / 日期 / 优先级拼一张 Today 卡。
+  static TodayTask _todayTask(InboxTask task) => TodayTask(
+    id: task.id,
+    titleKey: task.titleKey,
+    group: TodayGroup.later,
+    project: TodayProject.inbox,
+    projectName: task.projectName,
+    projectColor: task.projectColor,
+    time: task.scheduledTime,
+    priority: TodayPriority.values[task.priority.index],
+    done: task.done,
+    highlighted: task.highlighted,
+    metaKind: task.subtaskProgress == null ? null : TodayMetaKind.subtasks,
+    metaValue: task.subtaskProgress,
+  );
+
+  static TaskDetail _detail(InboxTask task) => TaskDetail(
+    id: task.id,
+    titleKey: task.titleKey,
+    descriptionKey: task.noteKey ?? '',
+    date: task.scheduledOn,
+    time: task.scheduledTime,
+    priority: TaskPriority.values[task.priority.index],
+    done: task.done,
+    isHighlighted: task.highlighted,
+  );
+
+  void _queueDetailSave(String taskId, TaskDetail detail) {
+    final TaskStore? tasks = TaskStoreScope.maybeOf(context);
+    if (tasks == null) return;
+    final Map<String, dynamic> patch = detailPatch(
+      detail,
+      fallbackDate: tasks.today,
+      strings: AppStrings.of(context),
+    );
+    _persistQueue = _persistQueue
+        .then((_) async {
+          await tasks.updateTask(taskId, patch);
+        })
+        .catchError((Object error) async {
+          if (!mounted) return;
+          if (error is ApiException &&
+              await handleReminderLimitError(context, error)) {
+            unawaited(tasks.load(force: true));
+            return;
+          }
+          if (mounted) _showSyncError();
+        });
+  }
+
+  Future<void> _skipOccurrence(TaskStore tasks, String id) async {
+    try {
+      await tasks.setSkipped(id);
+    } catch (_) {
+      if (mounted) _showSyncError();
+    }
+  }
+
+  void _showSyncError() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(AppStrings.of(context).networkErrorTitle),
+        behavior: SnackBarBehavior.floating,
       ),
     );
   }
@@ -207,7 +309,7 @@ class _InboxPageState extends State<InboxPage> {
         task: tasks[i],
         strings: s,
         onToggle: () => _store.toggleDone(tasks[i].id),
-        onTap: () => _openTriage(taskId: tasks[i].id),
+        onTap: () => _openTask(tasks[i]),
       ),
       if (i < tasks.length - 1) const SizedBox(height: 8),
     ],

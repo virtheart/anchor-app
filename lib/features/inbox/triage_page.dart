@@ -16,33 +16,21 @@ import 'package:anchor_app/widgets/anchor_dialog.dart';
 ///   Delete                       → 二次确认后删除
 /// 处理完一条就前进一条；队列走完自动返回，与「3 of 6」的进度条同步。
 class TriagePage extends StatefulWidget {
-  const TriagePage({super.key, required this.store, this.initialTaskId});
+  const TriagePage({super.key, required this.store});
 
   final InboxStore store;
-
-  /// 从 D01 点某张卡片进来时，以那条任务开头（而不是队列第一条）。
-  final String? initialTaskId;
 
   @override
   State<TriagePage> createState() => _TriagePageState();
 }
 
 class _TriagePageState extends State<TriagePage> {
-  late final List<InboxTask> _queue = _buildQueue();
+  /// 进页时拍下的队列快照：动作只推进游标，队列长度与 `3 of 6` 同步。
+  late final List<InboxTask> _queue = widget.store.triageQueue;
   int _index = 0;
 
-  List<InboxTask> _buildQueue() {
-    final List<InboxTask> source = widget.store.triageQueue;
-    final String? first = widget.initialTaskId;
-    if (first == null) return source;
-    final List<InboxTask> ordered = <InboxTask>[
-      for (final InboxTask t in source)
-        if (t.id == first) t,
-      for (final InboxTask t in source)
-        if (t.id != first) t,
-    ];
-    return ordered;
-  }
+  /// 一次动作尚未落库时忽略后续点击，避免连点导致索引 +2 跳过一条。
+  bool _busy = false;
 
   InboxTask? get _current => _index < _queue.length ? _queue[_index] : null;
 
@@ -56,14 +44,45 @@ class _TriagePageState extends State<TriagePage> {
 
   Future<void> _apply(InboxBucket bucket, {String? dueKey}) async {
     final InboxTask? task = _current;
-    if (task == null) return;
+    if (task == null || _busy) return;
+    _busy = true;
     try {
       await widget.store.schedule(task.id, bucket, dueKey: dueKey);
+      if (mounted) _advance();
     } catch (_) {
       _showSyncError();
-      return;
+    } finally {
+      _busy = false;
     }
-    if (mounted) _advance();
+  }
+
+  /// 「选日期」：弹出系统日期选择器，按真实日期排期。
+  Future<void> _pickDate() async {
+    final InboxTask? task = _current;
+    if (task == null || _busy) return;
+    final DateTime now = DateTime.now();
+    final DateTime today = DateTime(now.year, now.month, now.day);
+    final DateTime last = DateTime(today.year, today.month, today.day + 365);
+    final DateTime initial = task.scheduledOn ?? today;
+    final DateTime safeInitial = initial.isBefore(today)
+        ? today
+        : (initial.isAfter(last) ? last : initial);
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: safeInitial,
+      firstDate: today,
+      lastDate: last,
+    );
+    if (!mounted || picked == null) return;
+    _busy = true;
+    try {
+      await widget.store.scheduleOn(task.id, picked);
+      if (mounted) _advance();
+    } catch (_) {
+      _showSyncError();
+    } finally {
+      _busy = false;
+    }
   }
 
   void _showSyncError() {
@@ -76,9 +95,25 @@ class _TriagePageState extends State<TriagePage> {
     );
   }
 
+  /// 建议条里的日期：真实任务看 [InboxTask.scheduledOn]（与列表同一套格式化），
+  /// 示例数据才回落到 `dueKey` 文案；都没有时按 bucket 说「明天 / 以后」。
+  String _suggestionDue(AppStrings s, InboxTask task) {
+    final DateTime? on = task.scheduledOn;
+    if (on != null) {
+      final String day = MaterialLocalizations.of(context).formatMediumDate(on);
+      final TimeOfDay? time = task.scheduledTime;
+      return time == null ? day : '$day · ${time.format(context)}';
+    }
+    final String? dueKey = task.dueKey;
+    if (dueKey != null) return s.inboxDue(dueKey);
+    return task.bucket == InboxBucket.someday
+        ? s.triageSomeday
+        : s.triageTomorrow;
+  }
+
   Future<void> _pickProject() async {
     final InboxTask? task = _current;
-    if (task == null) return;
+    if (task == null || _busy) return;
     final String? projectId = await AnchorSheet.showAdaptive<String>(
       context: context,
       backgroundColor: AppSemanticColors.of(context).bgSurface,
@@ -93,18 +128,20 @@ class _TriagePageState extends State<TriagePage> {
       ),
     );
     if (!mounted || projectId == null) return;
+    _busy = true;
     try {
       await widget.store.assignToProject(task.id, projectId);
+      if (mounted) _advance();
     } catch (_) {
       _showSyncError();
-      return;
+    } finally {
+      _busy = false;
     }
-    if (mounted) _advance();
   }
 
   Future<void> _delete() async {
     final InboxTask? task = _current;
-    if (task == null) return;
+    if (task == null || _busy) return;
     final AppStrings s = AppStrings.of(context);
     final bool ok = await AnchorDialog.show(
       context,
@@ -117,13 +154,15 @@ class _TriagePageState extends State<TriagePage> {
       destructive: true,
     );
     if (!mounted || !ok) return;
+    _busy = true;
     try {
       await widget.store.deleteTask(task.id);
+      if (mounted) _advance();
     } catch (_) {
       _showSyncError();
-      return;
+    } finally {
+      _busy = false;
     }
-    if (mounted) _advance();
   }
 
   @override
@@ -171,6 +210,7 @@ class _TriagePageState extends State<TriagePage> {
                 child: _TriageCard(
                   task: task,
                   strings: s,
+                  suggestionDue: _suggestionDue(s, task),
                   projectName: task.projectId == null
                       ? null
                       : s.inboxProjectName(
@@ -184,7 +224,7 @@ class _TriagePageState extends State<TriagePage> {
               onToday: () => _apply(InboxBucket.thisWeek, dueKey: 'today'),
               onTomorrow: () =>
                   _apply(InboxBucket.thisWeek, dueKey: 'tomorrow'),
-              onPickDate: () => _apply(InboxBucket.thisWeek, dueKey: 'fri'),
+              onPickDate: _pickDate,
               onProject: _pickProject,
               onSomeday: () => _apply(InboxBucket.someday),
               onDelete: _delete,
@@ -244,11 +284,15 @@ class _TriageCard extends StatelessWidget {
   const _TriageCard({
     required this.task,
     required this.strings,
+    required this.suggestionDue,
     required this.projectName,
   });
 
   final InboxTask task;
   final AppStrings strings;
+
+  /// 建议条里的日期文案（Today / Nov 21 · 4:00 PM / Someday）。
+  final String suggestionDue;
 
   /// 建议条里的地点：任务所属项目名，没有项目就写「个人」。
   final String? projectName;
@@ -328,11 +372,7 @@ class _TriageCard extends StatelessWidget {
                       child: Text(
                         strings.triageSuggestion(
                           projectName ?? strings.triagePersonal,
-                          task.dueKey != null
-                              ? strings.inboxDue(task.dueKey!)
-                              : (task.bucket == InboxBucket.someday
-                                    ? strings.triageSomeday
-                                    : strings.triageTomorrow),
+                          suggestionDue,
                           10,
                         ),
                         style: AppTextStyles.labelSmall.copyWith(
