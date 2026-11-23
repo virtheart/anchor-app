@@ -5497,6 +5497,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(store.detailFor(task).done, isTrue);
 
+      // 「设为当前焦点」开关直接写回详情（真实接口会清掉同日其他高亮）。
+      expect(store.detailFor(task).isHighlighted, isTrue);
+      await tester.ensureVisible(
+        find.byKey(const Key('task_detail_highlight_switch')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('task_detail_highlight_switch')));
+      await tester.pumpAndSettle();
+      expect(store.detailFor(task).isHighlighted, isFalse);
+
       // 点 Subtasks 标题进入 C08。
       await tester.tap(find.text('Subtasks'));
       await tester.pumpAndSettle();

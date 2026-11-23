@@ -261,6 +261,8 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
   }
 
   void _syncSession() {
+    // 档案时区是判断「今天」的权威；缺档案时区时 TaskStore 回退设备本地。
+    _tasks.setTimeZone(widget.auth.profile?.timezone);
     _tasks.bindUser(widget.auth.user?.id);
     final bool ready =
         widget.auth.state == AuthSessionState.ready && widget.auth.user != null;

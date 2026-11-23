@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/task_api.dart';
@@ -27,6 +28,9 @@ class TaskStore extends ChangeNotifier {
   final Map<String, List<TaskData>> _projectTasks = <String, List<TaskData>>{};
   final Map<String, Future<void>?> _projectLoads = <String, Future<void>>{};
   DateTime _today = _dateOnly(DateTime.now());
+
+  /// 用户档案时区（IANA）。为空或无法解析时，日期判断回退设备本地时区。
+  String? _timeZone;
   bool _loading = false;
   bool _loaded = false;
   String? _error;
@@ -44,6 +48,73 @@ class TaskStore extends ChangeNotifier {
 
   /// 当前时刻（走注入的 clock，便于测试）。
   DateTime get now => _clock();
+
+  /// 档案时区下的“墙上时间”。没有档案时区或无法解析时回退设备本地。
+  DateTime get nowInZone {
+    final String? name = _timeZone;
+    if (name == null) return _clock();
+    try {
+      final tz.TZDateTime local = tz.TZDateTime.from(
+        _clock(),
+        tz.getLocation(name),
+      );
+      return DateTime(
+        local.year,
+        local.month,
+        local.day,
+        local.hour,
+        local.minute,
+        local.second,
+      );
+    } catch (_) {
+      return _clock();
+    }
+  }
+
+  /// 距离档案时区下一天 0 点还有多久（跨午夜刷新用）。
+  Duration get untilNextDay {
+    final String? name = _timeZone;
+    if (name == null) {
+      final DateTime current = _clock();
+      return DateTime(
+        current.year,
+        current.month,
+        current.day + 1,
+      ).difference(current);
+    }
+    try {
+      final tz.Location location = tz.getLocation(name);
+      final tz.TZDateTime local = tz.TZDateTime.from(_clock(), location);
+      final tz.TZDateTime next = tz.TZDateTime(
+        location,
+        local.year,
+        local.month,
+        local.day + 1,
+      );
+      return next.difference(_clock());
+    } catch (_) {
+      final DateTime current = _clock();
+      return DateTime(
+        current.year,
+        current.month,
+        current.day + 1,
+      ).difference(current);
+    }
+  }
+
+  String? get timeZone => _timeZone;
+
+  /// 档案时区是判断“今天”的唯一权威；改动后立刻重算今天。
+  void setTimeZone(String? iana) {
+    final String? next = (iana == null || iana.isEmpty) ? null : iana;
+    if (next == _timeZone) return;
+    _timeZone = next;
+    final DateTime day = _dateOnly(nowInZone);
+    if (day == _today) return;
+    _today = day;
+    if (!_disposed) notifyListeners();
+  }
+
   bool get loading => _loading;
   bool get loaded => _loaded;
   String? get error => _error;
@@ -77,17 +148,6 @@ class TaskStore extends ChangeNotifier {
             (a.top3Position ?? 99).compareTo(b.top3Position ?? 99),
       );
     return list;
-  }
-
-  List<TaskData> get todayTop3 => top3For(_today);
-
-  List<TaskData> get todayLater {
-    final Set<String> top3Ids = todayTop3
-        .map((TaskData task) => task.id)
-        .toSet();
-    return todayTasks
-        .where((TaskData task) => !top3Ids.contains(task.id))
-        .toList(growable: false);
   }
 
   List<TaskData> get inboxTasks =>
@@ -195,7 +255,7 @@ class TaskStore extends ChangeNotifier {
     _error = null;
     _loadOperation = null;
     _offline = false;
-    _today = _dateOnly(_clock());
+    _today = _dateOnly(nowInZone);
     _restoreCache(userId);
     notifyListeners();
     // 有缓存时页面不会再触发 load；这里补一次后台刷新，避免提醒时刻等
@@ -215,7 +275,7 @@ class TaskStore extends ChangeNotifier {
   }
 
   void refreshToday() {
-    final DateTime next = _dateOnly(_clock());
+    final DateTime next = _dateOnly(nowInZone);
     if (next == _today) return;
     _today = next;
     notifyListeners();
@@ -238,7 +298,7 @@ class TaskStore extends ChangeNotifier {
   Future<void> _performLoad() async {
     _loading = true;
     _error = null;
-    _today = _dateOnly(_clock());
+    _today = _dateOnly(nowInZone);
     // load() 常从 didChangeDependencies 触发；此时同步通知会让
     // TaskStoreScope 在子树构建期间标脏，推迟到当前帧之后再发。
     scheduleMicrotask(() {

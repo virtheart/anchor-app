@@ -316,6 +316,10 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
     _save(_detail.copyWith(priority: value.priority, labels: value.labels));
   }
 
+  void _toggleHighlight() {
+    _save(_detail.copyWith(isHighlighted: !_detail.isHighlighted));
+  }
+
   Future<void> _openSubtasks() async {
     await TaskSubtasksPage.push(
       context,
@@ -344,7 +348,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
     return FocusTask(
       title: s.taskTitle(_detail.titleKey),
       taskId: widget.task.id,
-      highlighted: widget.task.highlighted,
+      highlighted: _detail.isHighlighted,
       timeLabel: _detail.time == null ? '' : s.time(_detail.time!),
       projectLabel: s.projectName(widget.task.projectLabel),
       priority: _detail.priority == TaskPriority.p4
@@ -516,7 +520,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
                       horizontal: 6,
                       vertical: 2,
                     ),
-                    color: widget.task.highlighted
+                    color: _detail.isHighlighted
                         ? c.highlightMarker
                         : Colors.transparent,
                     child: _editingTitle
@@ -530,7 +534,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
                             textInputAction: TextInputAction.done,
                             onSubmitted: (_) => _commitTitle(),
                             style: AppTextStyles.headingH2.copyWith(
-                              color: widget.task.highlighted
+                              color: _detail.isHighlighted
                                   ? c.highlightOnMarker
                                   : c.textPrimary,
                             ),
@@ -553,7 +557,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
                             child: Text(
                               title,
                               style: AppTextStyles.headingH2.copyWith(
-                                color: widget.task.highlighted
+                                color: _detail.isHighlighted
                                     ? c.highlightOnMarker
                                     : c.textPrimary,
                               ),
@@ -617,6 +621,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
             onReminder: _openTimeReminder,
             onPriority: _openPriorityLabels,
             onLabels: _openPriorityLabels,
+            onHighlight: _toggleHighlight,
           ),
           const SizedBox(height: 16),
           TaskSubtasksCard(

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:timezone/data/latest.dart' as tzdata;
 
 import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/task_api.dart';
@@ -256,11 +257,30 @@ void main() {
         'top',
         'later',
       ]);
-      expect(store.todayTop3.single.id, 'top');
-      expect(store.todayLater.single.id, 'later');
+      expect(
+        store.top3For(DateTime(2026, 11, 17)).map((TaskData t) => t.id),
+        <String>['top'],
+      );
       expect(store.openTasks.length, 3);
       expect(store.projectById('p1')!.openCount, 2);
       expect(store.projectById(null), isNull);
+    });
+
+    test('档案时区决定今天，缺时区回退设备本地', () {
+      tzdata.initializeTimeZones();
+      // 上海 11/24 01:30，UTC 还是 11/23 17:30。
+      final DateTime instant = DateTime.utc(2026, 11, 23, 17, 30);
+      final TaskStore store = TaskStore(_FakeTaskApi(), clock: () => instant);
+      addTearDown(store.dispose);
+
+      expect(store.today, DateTime(2026, 11, 23));
+
+      store.setTimeZone('Asia/Shanghai');
+      expect(store.today, DateTime(2026, 11, 24));
+      expect(store.untilNextDay, const Duration(hours: 22, minutes: 30));
+
+      store.setTimeZone(null);
+      expect(store.today, DateTime(2026, 11, 23));
     });
 
     test(

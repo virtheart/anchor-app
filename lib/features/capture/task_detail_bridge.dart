@@ -79,6 +79,7 @@ TaskDetail detailFromData(TaskData data, {TimeOfDay? fallbackTime}) =>
       ],
       repeat: repeatFromData(data),
       done: data.done,
+      isHighlighted: data.isHighlighted,
     );
 
 /// 保存时回写的完整 PATCH；[fallbackDate] 是重复任务结束日期的兜底。
@@ -107,6 +108,7 @@ Map<String, dynamic> detailPatch(
         ? null
         : timeToWire(detail.dailyReminderTime),
     'priority': detail.priority.index + 1,
+    'is_highlighted': detail.isHighlighted,
     'labels': detail.labels,
     'repeat_kind': detail.repeat.kind.name,
     'repeat_weekdays': detail.repeat.apiWeekdays,

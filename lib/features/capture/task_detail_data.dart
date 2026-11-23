@@ -140,6 +140,7 @@ class TaskDetail {
     this.suggestions = const <TaskSubtask>[],
     this.repeat = const RepeatSetting(),
     this.done = false,
+    this.isHighlighted = false,
   });
 
   final String id;
@@ -160,6 +161,9 @@ class TaskDetail {
   final List<TaskSubtask> suggestions;
   final RepeatSetting repeat;
   final bool done;
+
+  /// 「当前焦点」：同一天最多一条，服务端保存时清理同日其他高亮。
+  final bool isHighlighted;
 
   int get doneSubtasks => subtasks.where((TaskSubtask s) => s.done).length;
 
@@ -182,6 +186,7 @@ class TaskDetail {
     List<TaskSubtask>? suggestions,
     RepeatSetting? repeat,
     bool? done,
+    bool? isHighlighted,
   }) => TaskDetail(
     id: id,
     titleKey: titleKey ?? this.titleKey,
@@ -202,6 +207,7 @@ class TaskDetail {
     suggestions: suggestions ?? this.suggestions,
     repeat: repeat ?? this.repeat,
     done: done ?? this.done,
+    isHighlighted: isHighlighted ?? this.isHighlighted,
   );
 }
 
@@ -250,6 +256,7 @@ class TaskDetailStore {
             ]
           : const <TaskSubtask>[],
       done: task.done,
+      isHighlighted: task.highlighted,
     );
   }
 }

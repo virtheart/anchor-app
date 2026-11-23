@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/features/capture/task_detail_data.dart';
+import 'package:anchor_app/features/profile/widgets/settings_kit.dart';
 import 'package:anchor_app/widgets/priority_badge.dart';
 
-/// C07 的属性卡：日期、时长、提醒、优先级、标签。
+/// C07 的属性卡：日期、时长、提醒、优先级、焦点、标签。
 ///
 /// 每一行都能点开对应的抽屉（C03 / C04 / C06），值由调用方重新排版。
 class TaskPropertiesCard extends StatelessWidget {
@@ -18,6 +19,7 @@ class TaskPropertiesCard extends StatelessWidget {
     required this.onReminder,
     required this.onPriority,
     required this.onLabels,
+    required this.onHighlight,
     this.today,
   });
 
@@ -28,6 +30,9 @@ class TaskPropertiesCard extends StatelessWidget {
   final VoidCallback onReminder;
   final VoidCallback onPriority;
   final VoidCallback onLabels;
+
+  /// 「设为当前焦点」：打开后同一时间由服务端清掉同日其他高亮。
+  final VoidCallback onHighlight;
 
   /// 测试注入「今天」，日期行才能稳定显示 Today。
   final DateTime? today;
@@ -144,6 +149,19 @@ class TaskPropertiesCard extends StatelessWidget {
                       color: c.textTertiary,
                     ),
                   ),
+          ),
+          _divider(c),
+          _row(
+            c,
+            icon: Icons.wb_sunny_outlined,
+            label: strings.taskDetailHighlight,
+            onTap: onHighlight,
+            trailing: AnchorSwitch(
+              key: const Key('task_detail_highlight_switch'),
+              value: detail.isHighlighted,
+              onChanged: (_) => onHighlight(),
+              label: strings.taskDetailHighlight,
+            ),
           ),
           _divider(c),
           _row(

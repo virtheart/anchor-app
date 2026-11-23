@@ -235,7 +235,13 @@ class CalendarStore extends ChangeNotifier {
   bool get loading => _tasks?.loading ?? false;
   bool get loaded => _tasks?.loaded ?? false;
   String? get error => _tasks?.error;
-  DateTime get now => _clock();
+
+  /// 墙上时间：接了带档案时区的任务仓就按档案时区走，否则用本页时钟。
+  DateTime get now {
+    final TaskStore? store = _tasks;
+    if (store != null && store.timeZone != null) return store.nowInZone;
+    return _clock();
+  }
   DateTime get today => dayOnly(now);
   DateTime get focusDate => _focus;
   CalendarView get view => _view;
@@ -247,11 +253,22 @@ class CalendarStore extends ChangeNotifier {
     _tasks?.removeListener(_onTasksChanged);
     _tasks = store;
     store?.addListener(_onTasksChanged);
+    // 首次接入时如果还停在「设备今天」，就对齐到档案时区的今天。
+    _alignFocusToZone();
     if (store != null && !store.loaded) unawaited(store.load());
     if (!_disposed) notifyListeners();
   }
 
+  /// 档案时区决定「今天」：页面还停在设备今天时，跟着档案时区对齐。
+  void _alignFocusToZone() {
+    final TaskStore? store = _tasks;
+    if (store == null || store.timeZone == null) return;
+    if (!isSameDay(_focus, dayOnly(_clock()))) return;
+    _focus = dayOnly(store.nowInZone);
+  }
+
   void _onTasksChanged() {
+    _alignFocusToZone();
     if (!_disposed) notifyListeners();
   }
 
@@ -424,16 +441,35 @@ class CalendarStore extends ChangeNotifier {
     await store.setDone(id, !task.done);
   }
 
-  /// E06 的「本周前三」：优先取高亮任务，不足三条用优先级最高的未完成任务补齐。
+  /// E06 的「本周前三」：以 `top3_on` 为唯一口径，按天读当天的 Top 3 记录。
+  ///
+  /// 历史数据回退：本次发版前没有 `top3_on` 的日期不会有记录，这类**过去**
+  /// 的日期仍按旧口径（高亮优先、再按优先级补齐）取当天未完成任务，避免旧
+  /// 周的前三凭空变成 0 条。今天及以后不再用优先级补齐：没选就是没选。
   List<CalendarEntry> weekGoals() {
     final DateTime start = weekStart(_focus);
-    final DateTime end = addDays(start, 6);
+    final DateTime today = dayOnly(now);
+    final List<CalendarEntry> goals = <CalendarEntry>[];
+    for (int offset = 0; offset < 7; offset++) {
+      final DateTime day = addDays(start, offset);
+      final List<TaskData> picks = _tasks?.top3For(day) ?? const <TaskData>[];
+      if (picks.isNotEmpty) {
+        // 记录里可能包含已完成的（画删除线），保持当天的真实选择。
+        goals.addAll(picks.map((TaskData task) => _entryFromTask(task, day: day)));
+      } else if (day.isBefore(today)) {
+        goals.addAll(_legacyGoalsOn(day));
+      }
+    }
+    return goals.take(3).toList();
+  }
+
+  /// 没有 Top 3 记录的过去日期：沿用「高亮优先 + 优先级」的旧口径。
+  List<CalendarEntry> _legacyGoalsOn(DateTime day) {
     final List<CalendarEntry> candidates = <CalendarEntry>[
       for (final TaskData task in _source)
         if (!task.done &&
             task.scheduledOn != null &&
-            !task.scheduledOn!.isBefore(start) &&
-            !task.scheduledOn!.isAfter(end))
+            isSameDay(task.scheduledOn!, day))
           _entryFromTask(task),
     ];
     final List<CalendarEntry> highlighted = candidates
@@ -445,7 +481,7 @@ class CalendarStore extends ChangeNotifier {
             final int byPriority = a.priorityValue.compareTo(b.priorityValue);
             return byPriority != 0 ? byPriority : a.start.compareTo(b.start);
           });
-    return <CalendarEntry>[...highlighted, ...rest].take(3).toList();
+    return <CalendarEntry>[...highlighted, ...rest];
   }
 
   // ── E06 规划下周 ──────────────────────────────────────────────────────────

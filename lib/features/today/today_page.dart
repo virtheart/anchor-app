@@ -91,7 +91,7 @@ class TodayPage extends StatefulWidget {
   State<TodayPage> createState() => _TodayPageState();
 }
 
-class _TodayPageState extends State<TodayPage> {
+class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
   late List<TodayTask> _tasks;
   int _sequence = 0;
 
@@ -102,19 +102,30 @@ class _TodayPageState extends State<TodayPage> {
   FocusStore? _focus;
   Future<void> _persistQueue = Future<void>.value();
 
+  /// 页面当前显示的「今天」，用来判断前台驻留时是否跨过了 0 点。
+  DateTime? _lastDay;
+
+  /// 前台跨午夜的检查定时器；退到后台就取消，避免后台空转。
+  Timer? _midnightTimer;
+
   @override
   void initState() {
     super.initState();
     _tasks = widget.initialTasks ?? todaySampleTasks();
+    WidgetsBinding.instance.addObserver(this);
+    _scheduleMidnightCheck();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _store = TaskStoreScope.maybeOf(context);
+    _lastDay ??= _store?.today;
     if (_store != null && !_store!.loaded) unawaited(_store!.load());
     _focus = FocusStoreScope.maybeOf(context);
     unawaited(_focus?.ensureLoaded());
+    // store 绑定之后按它的时钟重排一次，测试注入的假时钟也能走到这里。
+    _scheduleMidnightCheck();
     TodayScenarioLauncher.register(
       morningBrief: _launchMorningBrief,
       eveningReview: _launchEveningReview,
@@ -123,8 +134,64 @@ class _TodayPageState extends State<TodayPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _midnightTimer?.cancel();
+    _midnightTimer = null;
     TodayScenarioLauncher.unregister();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.resumed:
+        // 后台期间系统可能已经过了 0 点：先对齐日期，再重新排下一次检查。
+        _syncDay();
+        _scheduleMidnightCheck();
+      case AppLifecycleState.inactive:
+        break;
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        _midnightTimer?.cancel();
+        _midnightTimer = null;
+    }
+  }
+
+  /// 只在下一天真的到来时才刷新：已经在同一天就什么都不做，避免重复拉取。
+  void _syncDay() {
+    if (!mounted) return;
+    final TaskStore? store = _store;
+    if (store == null) {
+      // 设计稿示例数据没有真实日期，重建一次让页面上的「今天」对齐。
+      setState(() {});
+      return;
+    }
+    store.refreshToday();
+    final DateTime day = store.today;
+    final DateTime? previous = _lastDay;
+    _lastDay = day;
+    if (previous == null || isSameDay(previous, day)) return;
+    setState(() {});
+    if (store.loaded) unawaited(store.load(force: true));
+  }
+
+  void _scheduleMidnightCheck() {
+    _midnightTimer?.cancel();
+    final TaskStore? store = _store;
+    final DateTime wall = DateTime.now();
+    // 档案时区下的下一天 0 点；没有档案时区时按设备本地计算。
+    final Duration untilNextDay =
+        store?.untilNextDay ??
+        DateTime(wall.year, wall.month, wall.day + 1).difference(wall);
+    _midnightTimer = Timer(
+      // 多留 1 秒避开临界时刻的时钟误差。
+      untilNextDay + const Duration(seconds: 1),
+      () {
+        _syncDay();
+        _scheduleMidnightCheck();
+      },
+    );
   }
 
   List<TodayTask> _liveTodayTasks() {

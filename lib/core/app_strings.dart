@@ -3169,6 +3169,7 @@ class AppStrings {
   String get captureNoDescription => _zh ? '还没有描述' : 'No description yet';
 
   String get taskDetailAddDescription => _zh ? '添加描述' : 'Add description';
+  String get taskDetailHighlight => _zh ? '设为当前焦点' : 'Set focus';
   String get taskDetailDescriptionTitle => _zh ? '任务描述' : 'Task description';
   String get taskDetailTitleHint => _zh ? '任务名称' : 'Task name';
   String get taskDetailTitleEmpty => _zh ? '任务名称不能为空' : 'Task name is required';
