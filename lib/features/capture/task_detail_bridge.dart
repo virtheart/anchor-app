@@ -19,6 +19,19 @@ ReminderOption reminderFromWire(String? wire) => switch (wire) {
   _ => ReminderOption.atTime,
 };
 
+TimeOfDay? timeFromWire(String? value) {
+  if (value == null) return null;
+  final List<String> parts = value.split(':');
+  if (parts.length < 2) return null;
+  final int? hour = int.tryParse(parts[0]);
+  final int? minute = int.tryParse(parts[1]);
+  if (hour == null || minute == null) return null;
+  return TimeOfDay(hour: hour, minute: minute);
+}
+
+String? timeToWire(TimeOfDay? value) =>
+    value == null ? null : formatApiTime(value);
+
 String reminderToWire(ReminderOption reminder) => switch (reminder) {
   ReminderOption.atTime => 'at_time',
   ReminderOption.tenMinutesBefore => 'ten_minutes_before',
@@ -56,6 +69,8 @@ TaskDetail detailFromData(TaskData data, {TimeOfDay? fallbackTime}) =>
       durationMinutes: data.durationMinutes ?? 60,
       reminder: reminderFromWire(data.reminder),
       remindAtPlace: data.remindAtPlace,
+      endDate: data.endOn,
+      dailyReminderTime: timeFromWire(data.dailyReminderTime),
       priority: priorityFromValue(data.priority),
       labels: data.labels,
       subtasks: <TaskSubtask>[
@@ -85,6 +100,12 @@ Map<String, dynamic> detailPatch(
     'duration_minutes': detail.durationMinutes,
     'reminder': reminderToWire(detail.reminder),
     'remind_at_place': detail.remindAtPlace,
+    'end_on': date == null || detail.endDate == null
+        ? null
+        : formatApiDate(detail.endDate!),
+    'daily_reminder_time': date == null
+        ? null
+        : timeToWire(detail.dailyReminderTime),
     'priority': detail.priority.index + 1,
     'labels': detail.labels,
     'repeat_kind': detail.repeat.kind.name,

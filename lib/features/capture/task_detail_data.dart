@@ -132,6 +132,8 @@ class TaskDetail {
     this.durationMinutes = 60,
     this.reminder = ReminderOption.atTime,
     this.remindAtPlace = false,
+    this.endDate,
+    this.dailyReminderTime,
     this.priority = TaskPriority.p4,
     this.labels = const <String>[],
     this.subtasks = const <TaskSubtask>[],
@@ -148,6 +150,8 @@ class TaskDetail {
   final int durationMinutes;
   final ReminderOption reminder;
   final bool remindAtPlace;
+  final DateTime? endDate;
+  final TimeOfDay? dailyReminderTime;
   final TaskPriority priority;
   final List<String> labels;
   final List<TaskSubtask> subtasks;
@@ -168,6 +172,10 @@ class TaskDetail {
     int? durationMinutes,
     ReminderOption? reminder,
     bool? remindAtPlace,
+    DateTime? endDate,
+    bool replaceEndDate = false,
+    TimeOfDay? dailyReminderTime,
+    bool clearSpan = false,
     TaskPriority? priority,
     List<String>? labels,
     List<TaskSubtask>? subtasks,
@@ -183,6 +191,11 @@ class TaskDetail {
     durationMinutes: durationMinutes ?? this.durationMinutes,
     reminder: reminder ?? this.reminder,
     remindAtPlace: remindAtPlace ?? this.remindAtPlace,
+    endDate: clearSpan
+        ? null
+        : (replaceEndDate ? endDate : (endDate ?? this.endDate)),
+    dailyReminderTime:
+        clearSpan ? null : (dailyReminderTime ?? this.dailyReminderTime),
     priority: priority ?? this.priority,
     labels: labels ?? this.labels,
     subtasks: subtasks ?? this.subtasks,

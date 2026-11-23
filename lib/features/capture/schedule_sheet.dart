@@ -16,6 +16,8 @@ class ScheduleSelection {
     this.durationMinutes = 60,
     this.reminder = ReminderOption.atTime,
     this.remindAtPlace = false,
+    this.endDate,
+    this.dailyReminderTime,
     this.repeat = const RepeatSetting(),
   });
 
@@ -24,6 +26,12 @@ class ScheduleSelection {
   final int durationMinutes;
   final ReminderOption reminder;
   final bool remindAtPlace;
+
+  /// 区间任务的结束日期；为空表示单日任务。
+  final DateTime? endDate;
+
+  /// 每日提醒时刻；为空时沿用开始时间。
+  final TimeOfDay? dailyReminderTime;
   final RepeatSetting repeat;
 }
 
@@ -46,6 +54,8 @@ class ScheduleSheet extends StatefulWidget {
 
   static const Key calendarKey = Key('schedule_calendar');
   static const Key timeRowKey = Key('schedule_time_row');
+  static const Key spanRowKey = Key('schedule_span_row');
+  static const Key dailyReminderRowKey = Key('schedule_daily_reminder_row');
   static const Key repeatRowKey = Key('schedule_repeat_row');
   static const Key summaryKey = Key('schedule_summary');
   static const Key todayKey = Key('schedule_today');
@@ -75,6 +85,8 @@ class _ScheduleSheetState extends State<ScheduleSheet> {
   late int _duration = widget.initial.durationMinutes;
   late ReminderOption _reminder = widget.initial.reminder;
   late bool _place = widget.initial.remindAtPlace;
+  late DateTime? _endDate = widget.initial.endDate;
+  late TimeOfDay? _dailyReminderTime = widget.initial.dailyReminderTime;
   late RepeatSetting _repeat = widget.initial.repeat;
   late DateTime _month;
 
@@ -93,8 +105,71 @@ class _ScheduleSheetState extends State<ScheduleSheet> {
   void _pickDate(DateTime? date) {
     setState(() {
       _date = date;
-      if (date != null) _month = DateTime(date.year, date.month);
+      if (date == null) {
+        _endDate = null;
+      } else {
+        if (_endDate != null && _endDate!.isBefore(date)) _endDate = null;
+        _month = DateTime(date.year, date.month);
+      }
     });
+  }
+
+  Future<void> _pickSpan(AppStrings s) async {
+    if (_date == null) return;
+    final int? days = await showDialog<int>(
+      context: context,
+      builder: (BuildContext dialogContext) => SimpleDialog(
+        title: Text(s.captureSpanLabel),
+        children: <Widget>[
+          for (final int value in const <int>[1, 2, 3, 5, 7, 14, 30])
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(dialogContext).pop(value),
+              child: Text(s.captureSpanValue(value)),
+            ),
+        ],
+      ),
+    );
+    if (days == null || !mounted) return;
+    setState(() {
+      _endDate = days <= 1 || _date == null
+          ? null
+          : DateTime(_date!.year, _date!.month, _date!.day + days - 1);
+    });
+  }
+
+  Future<void> _pickDailyReminderTime(AppStrings s) async {
+    final bool? choose = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => SimpleDialog(
+        title: Text(s.captureDailyReminderLabel),
+        children: <Widget>[
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(s.captureDailyReminderFollow),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(s.captureTimeLabel),
+          ),
+        ],
+      ),
+    );
+    if (choose == null || !mounted) return;
+    if (!choose) {
+      _clearDailyReminderTime();
+      return;
+    }
+    final TimeOfDay? picked = await showTimePicker(
+      context: context,
+      initialTime: _dailyReminderTime ?? _time ?? const TimeOfDay(hour: 9, minute: 0),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _dailyReminderTime = picked);
+  }
+
+  void _clearDailyReminderTime() {
+    if (!mounted) return;
+    setState(() => _dailyReminderTime = null);
   }
 
   Future<void> _editTime() async {
@@ -135,6 +210,8 @@ class _ScheduleSheetState extends State<ScheduleSheet> {
       durationMinutes: _duration,
       reminder: _reminder,
       remindAtPlace: _place,
+      endDate: _endDate,
+      dailyReminderTime: _dailyReminderTime,
       repeat: _repeat,
     ),
   );
@@ -235,6 +312,31 @@ class _ScheduleSheetState extends State<ScheduleSheet> {
                       ? s.captureNoTime
                       : s.captureDurationRange(_date, _time, _duration),
                   onTap: _editTime,
+                ),
+                Divider(height: 1, thickness: 1, color: c.borderSubtle),
+                CaptureNavRow(
+                  key: ScheduleSheet.spanRowKey,
+                  icon: Icons.date_range_outlined,
+                  label: s.captureSpanLabel,
+                  value: _endDate == null || _date == null
+                      ? s.captureSpanValue(1)
+                      : s.captureSpanValue(
+                          _endDate!.difference(_date!).inDays + 1,
+                        ),
+                  onTap: () => _pickSpan(s),
+                ),
+                Divider(height: 1, thickness: 1, color: c.borderSubtle),
+                CaptureNavRow(
+                  key: ScheduleSheet.dailyReminderRowKey,
+                  icon: Icons.alarm_on_outlined,
+                  label: s.captureDailyReminderLabel,
+                  value: _dailyReminderTime == null
+                      ? s.captureDailyReminderFollow
+                      : s.captureDailyReminderValue(
+                          '${_dailyReminderTime!.hour.toString().padLeft(2, '0')}:'
+                          '${_dailyReminderTime!.minute.toString().padLeft(2, '0')}',
+                        ),
+                  onTap: () => _pickDailyReminderTime(s),
                 ),
                 Divider(height: 1, thickness: 1, color: c.borderSubtle),
                 CaptureNavRow(

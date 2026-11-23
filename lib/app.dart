@@ -458,6 +458,25 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
           body: strings.notifLocalReminderBody,
         ),
       );
+      // 区间任务：开始日用 remindAt，后续每天用服务端算好的 dailyReminds。
+      for (final DateTime daily in task.dailyReminds) {
+        final DateTime localDaily = daily.toLocal();
+        candidates.add(
+          LocalReminder(
+            id: localReminderId('${task.id}:span:${daily.toIso8601String()}'),
+            when: quiet
+                ? quietAdjusted(
+                    localDaily,
+                    startHour: quietStart,
+                    endHour: quietEnd,
+                  )
+                : localDaily,
+            taskId: task.id,
+            title: task.title,
+            body: strings.notifLocalReminderBody,
+          ),
+        );
+      }
     }
     for (final LocalReminder snooze in _localNotifications.snoozes) {
       final String? taskId = snooze.taskId;

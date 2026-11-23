@@ -297,10 +297,8 @@ class CalendarStore extends ChangeNotifier {
   List<CalendarEntry> entriesOn(DateTime day) {
     final List<CalendarEntry> list = <CalendarEntry>[
       for (final TaskData task in _source)
-        if (task.scheduledOn != null &&
-            task.scheduledAt != null &&
-            isSameDay(task.scheduledOn!, day))
-          _entryFromTask(task),
+        if (task.scheduledAt != null && task.coversDay(day))
+          _entryFromTask(task, day: day),
     ]..sort((CalendarEntry a, CalendarEntry b) => a.start.compareTo(b.start));
     return list;
   }
@@ -309,10 +307,8 @@ class CalendarStore extends ChangeNotifier {
   List<CalendarEntry> allDayOn(DateTime day) {
     final List<CalendarEntry> list = <CalendarEntry>[
       for (final TaskData task in _source)
-        if (task.scheduledOn != null &&
-            task.scheduledAt == null &&
-            isSameDay(task.scheduledOn!, day))
-          _entryFromTask(task),
+        if (task.scheduledAt == null && task.coversDay(day))
+          _entryFromTask(task, day: day),
     ]..sort((CalendarEntry a, CalendarEntry b) => a.title.compareTo(b.title));
     return list;
   }
@@ -550,17 +546,17 @@ class CalendarStore extends ChangeNotifier {
     return moved;
   }
 
-  CalendarEntry _entryFromTask(TaskData task) {
-    final DateTime day = task.scheduledOn!;
+  CalendarEntry _entryFromTask(TaskData task, {DateTime? day}) {
+    final DateTime shownDay = day ?? task.scheduledOn!;
     final TimeOfDay? time = task.scheduledAt;
     final bool allDay = time == null;
     return CalendarEntry(
       id: task.id,
       title: task.title,
       start: DateTime(
-        day.year,
-        day.month,
-        day.day,
+        shownDay.year,
+        shownDay.month,
+        shownDay.day,
         time?.hour ?? 0,
         time?.minute ?? 0,
       ),

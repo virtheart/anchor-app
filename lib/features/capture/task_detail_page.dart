@@ -260,6 +260,8 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
         durationMinutes: _detail.durationMinutes,
         reminder: _detail.reminder,
         remindAtPlace: _detail.remindAtPlace,
+        endDate: _detail.endDate,
+        dailyReminderTime: _detail.dailyReminderTime,
         repeat: _detail.repeat,
       ),
     );
@@ -272,6 +274,10 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
         durationMinutes: value.durationMinutes,
         reminder: value.reminder,
         remindAtPlace: value.remindAtPlace,
+        endDate: value.endDate,
+        replaceEndDate: true,
+        dailyReminderTime: value.dailyReminderTime,
+        clearSpan: value.endDate == null,
         repeat: value.repeat,
       ),
     );

@@ -161,6 +161,9 @@ class TaskData {
     required this.reminder,
     required this.remindAtPlace,
     this.remindAt,
+    this.endOn,
+    this.dailyReminderTime,
+    this.dailyReminds = const <DateTime>[],
     required this.repeatKind,
     required this.repeatWeekdays,
     required this.repeatEnd,
@@ -203,6 +206,15 @@ class TaskData {
 
   /// 服务端算好的绝对提醒时刻（UTC），本地系统通知按它排期。
   final DateTime? remindAt;
+
+  /// 区间任务：从 scheduledOn 到 endOn（含）每天都显示这个任务。
+  final DateTime? endOn;
+
+  /// 每日提醒时刻；为空时沿用 scheduledTime。
+  final String? dailyReminderTime;
+
+  /// 服务端算好的后续每日提醒时刻（不含开始日，开始日仍用 remindAt）。
+  final List<DateTime> dailyReminds;
   final String repeatKind;
   final List<int> repeatWeekdays;
   final String repeatEnd;
@@ -232,13 +244,20 @@ class TaskData {
   int get subtaskDoneCount =>
       subtasks.where((SubtaskData item) => item.done).length;
 
-  bool isScheduledOn(DateTime day) {
+  /// 区间任务覆盖的每一天都算「排在这一天」。
+  bool coversDay(DateTime day) {
     final DateTime? scheduled = scheduledOn;
-    return scheduled != null &&
-        scheduled.year == day.year &&
-        scheduled.month == day.month &&
-        scheduled.day == day.day;
+    if (scheduled == null) return false;
+    final DateTime target = DateTime(day.year, day.month, day.day);
+    final DateTime start = DateTime(scheduled.year, scheduled.month, scheduled.day);
+    if (target.isBefore(start)) return false;
+    final DateTime? end = endOn;
+    if (end == null) return target == start;
+    final DateTime last = DateTime(end.year, end.month, end.day);
+    return !target.isAfter(last);
   }
+
+  bool isScheduledOn(DateTime day) => coversDay(day);
 
   TaskData copyWith({
     String? title,
@@ -256,6 +275,10 @@ class TaskData {
     String? reminder,
     bool? remindAtPlace,
     DateTime? remindAt,
+    DateTime? endOn,
+    String? dailyReminderTime,
+    List<DateTime>? dailyReminds,
+    bool clearSpan = false,
     String? repeatKind,
     List<int>? repeatWeekdays,
     String? repeatEnd,
@@ -295,6 +318,13 @@ class TaskData {
     reminder: reminder ?? this.reminder,
     remindAtPlace: remindAtPlace ?? this.remindAtPlace,
     remindAt: remindAt ?? this.remindAt,
+    endOn: clearSpan ? null : (endOn ?? this.endOn),
+    dailyReminderTime: clearSpan
+        ? null
+        : (dailyReminderTime ?? this.dailyReminderTime),
+    dailyReminds: clearSpan
+        ? const <DateTime>[]
+        : (dailyReminds ?? this.dailyReminds),
     repeatKind: repeatKind ?? this.repeatKind,
     repeatWeekdays: repeatWeekdays ?? this.repeatWeekdays,
     repeatEnd: repeatEnd ?? this.repeatEnd,
@@ -336,6 +366,12 @@ class TaskData {
     reminder: json['reminder'] as String? ?? 'at_time',
     remindAtPlace: json['remind_at_place'] as bool? ?? false,
     remindAt: DateTime.tryParse(json['remind_at'] as String? ?? ''),
+    endOn: parseApiDate(json['end_on'] as String?),
+    dailyReminderTime: json['daily_reminder_time'] as String?,
+    dailyReminds: (json['daily_reminds'] as List<dynamic>? ?? const <dynamic>[])
+        .map((dynamic item) => DateTime.tryParse(item as String))
+        .whereType<DateTime>()
+        .toList(growable: false),
     repeatKind: json['repeat_kind'] as String? ?? 'never',
     repeatWeekdays: (json['repeat_weekdays'] as List<dynamic>? ?? const [])
         .whereType<int>()
@@ -384,6 +420,11 @@ class TaskData {
     'reminder': reminder,
     'remind_at_place': remindAtPlace,
     'remind_at': remindAt?.toIso8601String(),
+    'end_on': endOn == null ? null : formatApiDate(endOn!),
+    'daily_reminder_time': dailyReminderTime,
+    'daily_reminds': <String>[
+      for (final DateTime item in dailyReminds) item.toIso8601String(),
+    ],
     'repeat_kind': repeatKind,
     'repeat_weekdays': repeatWeekdays,
     'repeat_end': repeatEnd,

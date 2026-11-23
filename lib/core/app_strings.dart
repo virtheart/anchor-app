@@ -2607,6 +2607,13 @@ class AppStrings {
   String get capturePreviousMonth => _zh ? '上个月' : 'Previous month';
   String get captureNextMonth => _zh ? '下个月' : 'Next month';
   String get captureRepeatLabel => _zh ? '重复' : 'Repeat';
+  String get captureSpanLabel => _zh ? '持续天数' : 'Duration';
+  String captureSpanValue(int days) =>
+      _zh ? '$days 天（每天都提醒）' : '$days days (remind daily)';
+  String get captureDailyReminderLabel => _zh ? '每日提醒时间' : 'Daily reminder';
+  String get captureDailyReminderFollow => _zh ? '跟随开始时间' : 'Same as start time';
+  String captureDailyReminderValue(String time) =>
+      _zh ? '每天 $time' : 'Daily at $time';
 
   /// C03 顶部的一行摘要：`Wed 4pm for 1h` / `周三 16:00 · 1 小时`。
   String captureScheduleSummary(
