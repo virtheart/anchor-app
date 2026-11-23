@@ -90,6 +90,7 @@ import 'package:anchor_app/features/profile/security_phone_page.dart';
 import 'package:anchor_app/features/profile/security_sessions_page.dart';
 import 'package:anchor_app/features/profile/settings_page.dart';
 import 'package:anchor_app/features/profile/widgets/settings_kit.dart';
+import 'package:anchor_app/features/search/notifications_page.dart';
 import 'package:anchor_app/features/setup/setup_page.dart';
 import 'package:anchor_app/features/setup/widgets/setup_button.dart';
 import 'package:anchor_app/features/setup/widgets/time_picker_sheet.dart';
@@ -3495,6 +3496,14 @@ void main() {
     expect(find.text('done'), findsNothing);
     // 设计稿原写 Docket，产品名统一为 Anchor。
     expect(find.textContaining('Docket'), findsNothing);
+  });
+
+  testWidgets('B06 空态的通知铃铛也能打开通知中心', (WidgetTester tester) async {
+    await _pumpDesign(tester, const TodayPage(initialTasks: <TodayTask>[]));
+
+    await tester.tap(find.byKey(TodayHeader.notificationsKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(NotificationsCenterPage), findsOneWidget);
   });
 
   testWidgets('B06 点加号添加第一条任务，回到 B01 视图', (WidgetTester tester) async {

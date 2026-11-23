@@ -1238,6 +1238,12 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
               onAdd: _add,
               onAvatar: () => _openProfile(context),
               avatarUrl: auth?.user?.avatarUrl,
+              showNotificationDot: unreadNotifications > 0,
+              onNotifications: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => const NotificationsCenterPage(),
+                ),
+              ),
             )
           else ...<Widget>[
             TodayHeader(
