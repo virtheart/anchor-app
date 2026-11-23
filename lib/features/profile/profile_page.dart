@@ -147,6 +147,8 @@ class _ProfilePageState extends State<ProfilePage> {
           name: auth.displayName,
           contact: contact,
           avatarUrl: auth.user?.avatarUrl,
+          avatarPending: auth.isPending('avatar'),
+          namePending: auth.isPending('display_name'),
           onAvatar: () => _push(context, const PersonalInfoPage()),
         ),
         const SizedBox(height: 16),
@@ -242,6 +244,8 @@ class _ProfileHeader extends StatelessWidget {
     required this.name,
     required this.contact,
     required this.avatarUrl,
+    required this.avatarPending,
+    required this.namePending,
     required this.onAvatar,
   });
 
@@ -250,6 +254,8 @@ class _ProfileHeader extends StatelessWidget {
   final String name;
   final String contact;
   final String? avatarUrl;
+  final bool avatarPending;
+  final bool namePending;
   final VoidCallback onAvatar;
 
   @override
@@ -262,12 +268,31 @@ class _ProfileHeader extends StatelessWidget {
           size: 88,
           avatarUrl: avatarUrl,
           semanticLabel: strings.personalInfo,
+          pending: avatarPending,
           onTap: onAvatar,
         ),
         const SizedBox(height: 10),
-        Text(
-          name,
-          style: AppTextStyles.headingH3.copyWith(color: colors.textPrimary),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Flexible(
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.headingH3.copyWith(
+                  color: colors.textPrimary,
+                ),
+              ),
+            ),
+            if (namePending || avatarPending) ...<Widget>[
+              const SizedBox(width: 6),
+              _ReviewChip(
+                label: strings.moderationPending,
+                color: colors.accentOrange,
+              ),
+            ],
+          ],
         ),
         const SizedBox(height: 2),
         Text(
@@ -279,6 +304,30 @@ class _ProfileHeader extends StatelessWidget {
           ),
         ),
       ],
+    ),
+  );
+}
+
+/// 名字旁的「审核中」小标签：提交后原值继续生效，靠它告诉用户别干等。
+class _ReviewChip extends StatelessWidget {
+  const _ReviewChip({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Text(
+      label,
+      style: AppTextStyles.captionRegular.copyWith(
+        color: color,
+        fontWeight: FontWeight.w600,
+      ),
     ),
   );
 }

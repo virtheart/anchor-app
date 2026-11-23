@@ -56,8 +56,14 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
   /// 审核中的变更：昵称/头像提交后不会立刻变，这里给 UI 显示「审核中」。
   List<PendingReview> get pendingReviews => _pendingReviews;
 
-  bool isPending(String target) =>
-      _pendingReviews.any((PendingReview review) => review.target == target);
+  PendingReview? pendingFor(String target) {
+    for (final PendingReview review in _pendingReviews) {
+      if (review.target == target) return review;
+    }
+    return null;
+  }
+
+  bool isPending(String target) => pendingFor(target) != null;
 
   /// 本月剩余修改次数；没有该目标的限额信息时返回 null。
   ModerationQuota? quotaFor(String target) {
@@ -364,9 +370,15 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
         hasPassword: _hasPassword,
         profile: _profile,
         onboardingCompleted: _onboardingCompleted,
+        // 快照只带账号本身；审核状态仍以 `/me` 为准，先原样保留，别把它清空。
+        pendingReviews: _pendingReviews,
+        moderationQuota: _moderationQuota,
       ),
     );
     notifyListeners();
+    // 审核通过就是走这条推送：昵称 / 头像已经变了，但「审核中」标记得靠
+    // `/me` 重拉才会消失，顺手补一次。
+    unawaited(refreshMe());
   }
 
   /// 重新拉一次 `/me`：断线重连后补齐错过的资料 / 状态变化，失败保持静默。

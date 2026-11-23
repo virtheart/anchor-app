@@ -15,6 +15,7 @@ class UserAvatar extends StatefulWidget {
     this.avatarUrl,
     this.onTap,
     this.showEditBadge = false,
+    this.pending = false,
     this.semanticLabel,
   });
 
@@ -24,6 +25,9 @@ class UserAvatar extends StatefulWidget {
   final String? avatarUrl;
   final VoidCallback? onTap;
   final bool showEditBadge;
+
+  /// 新头像正在审核：仍显示旧图，右下角换成「审核中」角标。
+  final bool pending;
   final String? semanticLabel;
 
   @override
@@ -86,7 +90,7 @@ class _UserAvatarState extends State<UserAvatar> {
       child: ClipOval(child: image),
     );
 
-    if (widget.showEditBadge) {
+    if (widget.showEditBadge || widget.pending) {
       final double badge = (widget.size * 0.34).clamp(22.0, 32.0).toDouble();
       content = Stack(
         clipBehavior: Clip.none,
@@ -99,13 +103,15 @@ class _UserAvatarState extends State<UserAvatar> {
               width: badge,
               height: badge,
               decoration: BoxDecoration(
-                color: c.bgPrimary,
+                color: widget.pending ? c.accentOrange : c.bgPrimary,
                 shape: BoxShape.circle,
                 border: Border.all(color: c.bgCanvas, width: 2),
               ),
               alignment: Alignment.center,
               child: Icon(
-                Icons.photo_camera_outlined,
+                widget.pending
+                    ? Icons.hourglass_top
+                    : Icons.photo_camera_outlined,
                 size: badge * 0.55,
                 color: c.textOnPrimary,
               ),

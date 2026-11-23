@@ -1131,6 +1131,15 @@ class AppStrings {
   String avatarQuotaLeft(int remaining) => _zh
       ? '本月还可修改 $remaining 次'
       : '$remaining photo changes left this month';
+  String get avatarUnderReview => _zh
+      ? '新头像审核中，通过后自动替换'
+      : 'New photo is under review. Your current photo stays visible.';
+  String get nameUnderReview => _zh
+      ? '新昵称审核中，通过后自动替换'
+      : 'New name is under review. It goes live once approved.';
+  String get reviewInManual => _zh
+      ? '人工审核中，可能需要较长时间'
+      : 'Under manual review — this can take a while.';
   String get accountNotBound => _zh ? '未绑定' : 'Not linked';
 
   String signedUpDate(DateTime date) {

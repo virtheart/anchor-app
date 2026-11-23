@@ -17,6 +17,7 @@ import 'package:anchor_app/features/habits/habit_detail_page.dart';
 import 'package:anchor_app/features/habits/habit_scope.dart';
 import 'package:anchor_app/features/habits/habits_data.dart';
 import 'package:anchor_app/features/profile/notifications_page.dart';
+import 'package:anchor_app/features/profile/personal_info_page.dart';
 import 'package:anchor_app/features/search/notification_detail_page.dart';
 import 'package:anchor_app/features/search/search_data.dart';
 import 'package:anchor_app/features/today/today_scenario_launcher.dart';
@@ -71,6 +72,15 @@ class _NotificationsCenterPageState extends State<NotificationsCenterPage> {
   Future<void> _open(AppNotification notification) async {
     _store.markRead(notification.id);
     if (!mounted) return;
+
+    // 审核结果：没有任务可跳，直接落到能处理它的个人信息页。
+    if (notification.serverKind == 'content_moderation' &&
+        notification.kind == NotificationKind.moderation) {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(builder: (_) => const PersonalInfoPage()),
+      );
+      return;
+    }
 
     final String? taskId = notification.taskId;
     final TaskStore? tasks = TaskStoreScope.maybeOf(context);
@@ -433,6 +443,8 @@ class _Avatar extends StatelessWidget {
         return _IconTile(icon: Icons.workspace_premium_outlined);
       case NotificationKind.announcement:
         return _IconTile(icon: Icons.campaign_outlined);
+      case NotificationKind.moderation:
+        return _IconTile(icon: Icons.verified_user_outlined);
     }
   }
 }

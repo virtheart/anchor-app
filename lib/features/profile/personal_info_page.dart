@@ -296,49 +296,64 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
     final AppUser? user = auth.user;
     final DateTime? createdAt = user?.createdAt;
     final ModerationQuota? avatarQuota = auth.quotaFor('avatar');
+    final PendingReview? avatarReview = auth.pendingFor('avatar');
+    final PendingReview? nameReview = auth.pendingFor('display_name');
+    final bool avatarManual = avatarReview?.stage == 'manual';
+    final bool nameManual = nameReview?.stage == 'manual';
 
     return SettingsPageScaffold(
       title: s.personalInfo,
       children: <Widget>[
-        SizedBox(
-          height: 124,
-          child: Column(
-            children: <Widget>[
-              Stack(
-                alignment: Alignment.center,
-                children: <Widget>[
-                  UserAvatar(
-                    key: PersonalInfoPage.avatarKey,
-                    size: 72,
-                    avatarUrl: user?.avatarUrl,
-                    showEditBadge: true,
-                    semanticLabel: s.avatarChangeTitle,
-                    onTap: _uploading ? null : _chooseSource,
-                  ),
-                  if (_uploading)
-                    const SizedBox(
-                      width: 28,
-                      height: 28,
-                      child: CircularProgressIndicator(strokeWidth: 3),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                auth.displayName,
-                style: AppTextStyles.headingH5.copyWith(color: c.textPrimary),
-              ),
-              if (avatarQuota != null && !avatarQuota.unlimited) ...<Widget>[
-                const SizedBox(height: 4),
-                Text(
-                  (avatarQuota.remaining ?? 0) > 0
-                      ? s.avatarQuotaLeft(avatarQuota.remaining ?? 0)
-                      : s.avatarQuotaExhausted,
-                  style: AppTextStyles.captionRegular.copyWith(color: c.textSecondary),
+        Column(
+          children: <Widget>[
+            Stack(
+              alignment: Alignment.center,
+              children: <Widget>[
+                UserAvatar(
+                  key: PersonalInfoPage.avatarKey,
+                  size: 72,
+                  avatarUrl: user?.avatarUrl,
+                  showEditBadge: true,
+                  pending: avatarReview != null,
+                  semanticLabel: s.avatarChangeTitle,
+                  onTap: _uploading ? null : _chooseSource,
                 ),
+                if (_uploading)
+                  const SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: CircularProgressIndicator(strokeWidth: 3),
+                  ),
               ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              auth.displayName,
+              style: AppTextStyles.headingH5.copyWith(color: c.textPrimary),
+            ),
+            if (avatarReview != null || nameReview != null) ...<Widget>[
+              const SizedBox(height: 4),
+              Text(
+                avatarReview != null
+                    ? (avatarManual ? s.reviewInManual : s.avatarUnderReview)
+                    : (nameManual ? s.reviewInManual : s.nameUnderReview),
+                textAlign: TextAlign.center,
+                style: AppTextStyles.captionRegular.copyWith(
+                  color: c.accentOrange,
+                ),
+              ),
             ],
-          ),
+            if (avatarQuota != null && !avatarQuota.unlimited) ...<Widget>[
+              const SizedBox(height: 4),
+              Text(
+                (avatarQuota.remaining ?? 0) > 0
+                    ? s.avatarQuotaLeft(avatarQuota.remaining ?? 0)
+                    : s.avatarQuotaExhausted,
+                style: AppTextStyles.captionRegular.copyWith(color: c.textSecondary),
+              ),
+            ],
+            const SizedBox(height: 12),
+          ],
         ),
         SettingsSection(
           label: '',
