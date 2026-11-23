@@ -11,6 +11,7 @@ import 'package:anchor_app/core/sharing_store.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/features/inbox/project_page.dart';
 import 'package:anchor_app/features/profile/widgets/settings_kit.dart';
+import 'package:anchor_app/features/sharing/collaboration_pro_guard.dart';
 
 /// L01「Shared projects」：只列通过邀请加入、有多名成员的项目。
 ///
@@ -51,6 +52,8 @@ class _SharedProjectsPageState extends State<SharedProjectsPage> {
       await widget.store.refresh();
       if (mounted) setState(() => _notice = null);
     } on ApiException catch (error) {
+      if (!mounted) return;
+      if (await handleCollaborationError(context, error)) return;
       if (mounted) {
         setState(() => _notice = error.detail ?? s.sharingActionFailed);
       }
@@ -62,6 +65,8 @@ class _SharedProjectsPageState extends State<SharedProjectsPage> {
       await _sharing!.decline(invitation);
       if (mounted) setState(() => _notice = null);
     } on ApiException catch (error) {
+      if (!mounted) return;
+      if (await handleCollaborationError(context, error)) return;
       if (mounted) {
         setState(() => _notice = error.detail ?? s.sharingActionFailed);
       }

@@ -94,5 +94,10 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
+        <!-- 支付宝 App 支付：Android 11+ 查询 alipays:// 需要声明可见性。 -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="alipays"/>
+        </intent>
     </queries>
 </manifest>

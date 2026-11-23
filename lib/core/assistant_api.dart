@@ -254,7 +254,40 @@ class AssistantRebalanceData {
   final String source;
 }
 
+class AssistantQuotaData {
+  const AssistantQuotaData({
+    required this.plan,
+    required this.lifetime,
+    required this.freeDailyPoints,
+    required this.freePointsUsed,
+    required this.freePointsRemaining,
+    required this.aiCredits,
+  });
+
+  factory AssistantQuotaData.fromJson(Map<String, dynamic> json) =>
+      AssistantQuotaData(
+        plan: json['plan'] as String? ?? 'free',
+        lifetime: json['lifetime'] as bool? ?? false,
+        freeDailyPoints: (json['free_daily_points'] as num?)?.toInt() ?? 0,
+        freePointsUsed: (json['free_points_used'] as num?)?.toInt() ?? 0,
+        freePointsRemaining:
+            (json['free_points_remaining'] as num?)?.toInt() ?? 0,
+        aiCredits: (json['ai_credits'] as num?)?.toInt() ?? 0,
+      );
+
+  final String plan;
+  final bool lifetime;
+  final int freeDailyPoints;
+  final int freePointsUsed;
+  final int freePointsRemaining;
+  final int aiCredits;
+
+  bool get exhausted => freePointsRemaining <= 0 && aiCredits <= 0;
+}
+
 abstract interface class AssistantApi {
+  Future<AssistantQuotaData> fetchQuota();
+
   Future<AssistantPlanData> planFor(DateTime day);
 
   Future<AssistantChatData> chat(List<AssistantChatMessage> messages);
@@ -286,6 +319,23 @@ class DioAssistantApi implements AssistantApi {
 
   final TaskAccessTokenSource _session;
   final Dio _dio;
+
+  @override
+  Future<AssistantQuotaData> fetchQuota() async {
+    try {
+      final Response<dynamic> response = await _session.withAccessToken(
+        (String token) => _dio.get<dynamic>(
+          '/app/assistant/quota',
+          options: Options(
+            headers: <String, String>{'Authorization': 'Bearer $token'},
+          ),
+        ),
+      );
+      return AssistantQuotaData.fromJson(response.data as Map<String, dynamic>);
+    } on DioException catch (error) {
+      throw _exception(error);
+    }
+  }
 
   @override
   Future<AssistantPlanData> planFor(DateTime day) async {
@@ -361,17 +411,25 @@ class DioAssistantApi implements AssistantApi {
       );
       return response.data as Map<String, dynamic>;
     } on DioException catch (error) {
-      final dynamic body = error.response?.data;
-      String? detail;
-      if (body is Map<String, dynamic>) {
-        final dynamic raw = body['detail'];
-        if (raw is String) detail = raw;
-      }
-      throw ApiException(
-        statusCode: error.response?.statusCode,
-        detail: detail ?? '网络连接失败，请稍后重试',
-      );
+      throw _exception(error);
     }
+  }
+
+  ApiException _exception(DioException error) {
+    final dynamic body = error.response?.data;
+    String? detail;
+    if (body is Map<String, dynamic>) {
+      final dynamic raw = body['detail'];
+      if (raw is String) {
+        detail = raw;
+      } else if (raw is Map<String, dynamic> && raw['message'] is String) {
+        detail = raw['message'] as String;
+      }
+    }
+    return ApiException(
+      statusCode: error.response?.statusCode,
+      detail: detail ?? '网络连接失败，请稍后重试',
+    );
   }
 }
 

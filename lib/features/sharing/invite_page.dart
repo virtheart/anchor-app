@@ -6,6 +6,7 @@ import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/sharing_api.dart';
 import 'package:anchor_app/core/sharing_scope.dart';
 import 'package:anchor_app/core/sharing_store.dart';
+import 'package:anchor_app/features/sharing/collaboration_pro_guard.dart';
 import 'package:anchor_app/features/sharing/sharing_data.dart';
 import 'package:anchor_app/features/sharing/widgets/member_avatar.dart';
 import 'package:anchor_app/features/sharing/widgets/sharing_bits.dart';
@@ -136,6 +137,7 @@ class _InvitePageState extends State<InvitePage> {
     setState(() => _sending = true);
     final List<InviteResult> sent = <InviteResult>[];
     String? failure;
+    ApiException? proError;
     for (final String email in _recipients) {
       try {
         await sharing.invite(
@@ -146,11 +148,20 @@ class _InvitePageState extends State<InvitePage> {
         );
         sent.add(InviteResult(recipient: email, role: _role));
       } on ApiException catch (error) {
+        // 需要 Pro：立刻停下并给出会员引导，不要继续逐个尝试、也不要报通用失败。
+        if (error.isProRequired) {
+          proError = error;
+          break;
+        }
         failure ??= error.detail;
       }
     }
     if (!mounted) return;
     setState(() => _sending = false);
+    if (proError != null) {
+      await handleCollaborationError(context, proError);
+      return;
+    }
     if (sent.isEmpty) {
       _toast(failure ?? s.sharingActionFailed);
       return;

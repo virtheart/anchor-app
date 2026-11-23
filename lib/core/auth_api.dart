@@ -30,12 +30,21 @@ enum ResetChannel {
 }
 
 class ApiException implements Exception {
-  const ApiException({this.statusCode, this.detail});
+  const ApiException({this.statusCode, this.detail, this.code, this.feature});
 
   final int? statusCode;
   final String? detail;
 
+  /// 结构化错误码，例如协作接口返回的 `pro_required`。
+  final String? code;
+
+  /// 结构化错误涉及的功能名，例如 `collaboration`。
+  final String? feature;
+
   bool get isUnauthorized => statusCode == 401;
+
+  /// 需要开通 HostBox Pro 才能使用该功能。
+  bool get isProRequired => code == 'pro_required' || statusCode == 402;
 
   @override
   String toString() => 'ApiException($statusCode, $detail)';
@@ -67,6 +76,7 @@ class AppUser {
     required this.displayName,
     this.avatarUrl,
     this.createdAt,
+    this.cohort = 'standard',
   });
 
   final String id;
@@ -75,8 +85,12 @@ class AppUser {
   final String displayName;
   final String? avatarUrl;
   final DateTime? createdAt;
+  final String cohort;
 
   String get identifier => email ?? phone ?? '';
+
+  /// 内测分组才开放 AI 入口与 AI 点数。
+  bool get isBeta => cohort == 'beta';
 
   factory AppUser.fromJson(Map<String, dynamic> json) => AppUser(
     id: json['id'] as String,
@@ -87,6 +101,7 @@ class AppUser {
         : 'HostBox',
     avatarUrl: json['avatar_url'] as String?,
     createdAt: DateTime.tryParse(json['created_at'] as String? ?? ''),
+    cohort: json['cohort'] as String? ?? 'standard',
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -96,6 +111,7 @@ class AppUser {
     'display_name': displayName,
     'avatar_url': avatarUrl,
     'created_at': createdAt?.toIso8601String(),
+    'cohort': cohort,
   };
 }
 

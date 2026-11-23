@@ -7,9 +7,12 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/alipay_pay.dart';
 import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
+import 'package:anchor_app/core/billing_api.dart';
+import 'package:anchor_app/core/billing_scope.dart';
 import 'package:anchor_app/core/calendar_sync.dart';
 import 'package:anchor_app/core/connectivity_monitor.dart';
 import 'package:anchor_app/core/connectivity_scope.dart';
@@ -64,6 +67,8 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
   late FocusStore _focus;
   late SharingStore _sharing;
   late MembershipStore _membership;
+  late BillingApi _billing;
+  late AlipayPayer _payer;
   late SearchApi _search;
   late AppPushService _push;
   late CalendarSyncService _calendarSync;
@@ -104,6 +109,10 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     _focus = FocusStore(api: DioFocusApi(widget.auth));
     _sharing = SharingStore(api: DioSharingApi(widget.auth));
     _membership = MembershipStore(api: DioMembershipApi(widget.auth));
+    _billing = DioBillingApi(widget.auth);
+    _payer = TobiasAlipayPayer(
+      sandbox: const bool.fromEnvironment('ALIPAY_SANDBOX'),
+    );
     _search = DioSearchApi(widget.auth);
     _push = AppPushService(
       DioPushApi(widget.auth),
@@ -236,6 +245,10 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
       _focus = FocusStore(api: DioFocusApi(widget.auth));
       _sharing = SharingStore(api: DioSharingApi(widget.auth));
       _membership = MembershipStore(api: DioMembershipApi(widget.auth));
+      _billing = DioBillingApi(widget.auth);
+      _payer = TobiasAlipayPayer(
+        sandbox: const bool.fromEnvironment('ALIPAY_SANDBOX'),
+      );
       _search = DioSearchApi(widget.auth);
       _push = AppPushService(
         DioPushApi(widget.auth),
@@ -596,47 +609,52 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
                     store: _sharing,
                     child: MembershipStoreScope(
                       store: _membership,
-                      child: SearchApiScope(
-                        api: _search,
-                        child: AppSettingsScope(
-                          settings: widget.settings,
-                          child: CalendarSyncScope(
-                            service: _calendarSync,
-                            child: LocalReminderScope(
-                              service: _localNotifications,
-                              child: ListenableBuilder(
-                                listenable: widget.settings,
-                                builder: (BuildContext context, Widget? _) =>
-                                    MaterialApp(
-                                      title: 'HostBox',
-                                      debugShowCheckedModeBanner: false,
-                                      theme: AppTheme.light,
-                                      darkTheme: AppTheme.dark,
-                                      themeMode: widget.settings.themeMode,
-                                      // L02 的语言：null = 跟随系统；指定时强制该语言。
-                                      locale: widget.settings.locale,
-                                      // 只支持英文与中文；en 放首位，系统为其他语言时兜底到英文。
-                                      supportedLocales: const <Locale>[
-                                        Locale('en'),
-                                        Locale('zh'),
-                                      ],
-                                      localizationsDelegates:
-                                          const <
-                                            LocalizationsDelegate<dynamic>
-                                          >[
-                                            GlobalMaterialLocalizations
-                                                .delegate,
-                                            GlobalWidgetsLocalizations.delegate,
-                                            GlobalCupertinoLocalizations
-                                                .delegate,
-                                          ],
-                                      navigatorKey: _navigatorKey,
-                                      // macOS 是无边框窗口（fullSizeContentView）：
-                                      // 内容会延伸到标题栏下方，必须给交通灯让出顶部空间，
-                                      // 否则返回按钮 / 标题会被三个圆点压住。
-                                      builder: _borderlessTitleBarInset,
-                                      home: SplashPage(auth: widget.auth),
-                                    ),
+                      child: BillingScope(
+                        api: _billing,
+                        payer: _payer,
+                        child: SearchApiScope(
+                          api: _search,
+                          child: AppSettingsScope(
+                            settings: widget.settings,
+                            child: CalendarSyncScope(
+                              service: _calendarSync,
+                              child: LocalReminderScope(
+                                service: _localNotifications,
+                                child: ListenableBuilder(
+                                  listenable: widget.settings,
+                                  builder: (BuildContext context, Widget? _) =>
+                                      MaterialApp(
+                                        title: 'HostBox',
+                                        debugShowCheckedModeBanner: false,
+                                        theme: AppTheme.light,
+                                        darkTheme: AppTheme.dark,
+                                        themeMode: widget.settings.themeMode,
+                                        // L02 的语言：null = 跟随系统；指定时强制该语言。
+                                        locale: widget.settings.locale,
+                                        // 只支持英文与中文；en 放首位，系统为其他语言时兜底到英文。
+                                        supportedLocales: const <Locale>[
+                                          Locale('en'),
+                                          Locale('zh'),
+                                        ],
+                                        localizationsDelegates:
+                                            const <
+                                              LocalizationsDelegate<dynamic>
+                                            >[
+                                              GlobalMaterialLocalizations
+                                                  .delegate,
+                                              GlobalWidgetsLocalizations
+                                                  .delegate,
+                                              GlobalCupertinoLocalizations
+                                                  .delegate,
+                                            ],
+                                        navigatorKey: _navigatorKey,
+                                        // macOS 是无边框窗口（fullSizeContentView）：
+                                        // 内容会延伸到标题栏下方，必须给交通灯让出顶部空间，
+                                        // 否则返回按钮 / 标题会被三个圆点压住。
+                                        builder: _borderlessTitleBarInset,
+                                        home: SplashPage(auth: widget.auth),
+                                      ),
+                                ),
                               ),
                             ),
                           ),

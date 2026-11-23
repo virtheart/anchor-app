@@ -844,6 +844,8 @@ class _TodayPageState extends State<TodayPage> {
     }
 
     final AuthRepository? auth = AuthScope.maybeOf(context);
+    // AI 入口只对内测分组开放；普通用户完全不显示 Ask。
+    final bool showAsk = auth?.user?.isBeta ?? false;
     final int unreadNotifications =
         NotificationsScope.maybeOf(context)?.unreadCount ?? 0;
     final DateTime now = store?.now ?? DateTime.now();
@@ -957,7 +959,7 @@ class _TodayPageState extends State<TodayPage> {
                 showNotificationDot: unreadNotifications > 0,
                 onAvatar: () => _openProfile(context),
                 avatarUrl: auth?.user?.avatarUrl,
-                onAsk: () => _openAssistant(s),
+                onAsk: showAsk ? () => _openAssistant(s) : null,
                 onNotifications: () => Navigator.of(context).push<void>(
                   MaterialPageRoute<void>(
                     builder: (_) => const NotificationsCenterPage(),
@@ -1062,7 +1064,7 @@ class _TodayPageState extends State<TodayPage> {
               showNotificationDot: unreadNotifications > 0,
               onAvatar: () => _openProfile(context),
               avatarUrl: auth?.user?.avatarUrl,
-              onAsk: () => _openAssistant(s),
+              onAsk: showAsk ? () => _openAssistant(s) : null,
               onNotifications: () => Navigator.of(context).push<void>(
                 MaterialPageRoute<void>(
                   builder: (_) => const NotificationsCenterPage(),

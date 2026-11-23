@@ -9,6 +9,7 @@ import 'package:anchor_app/core/sharing_api.dart';
 import 'package:anchor_app/core/sharing_scope.dart';
 import 'package:anchor_app/core/sharing_store.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
+import 'package:anchor_app/features/sharing/collaboration_pro_guard.dart';
 import 'package:anchor_app/features/sharing/sharing_data.dart';
 import 'package:anchor_app/features/sharing/widgets/member_avatar.dart';
 import 'package:anchor_app/widgets/anchor_actions.dart';
@@ -95,6 +96,8 @@ class _AssignTaskSheetState extends State<AssignTaskSheet> {
     } on ApiException catch (error) {
       if (!mounted) return;
       setState(() => _saving = false);
+      if (await handleCollaborationError(context, error)) return;
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(

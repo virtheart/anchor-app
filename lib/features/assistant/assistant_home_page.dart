@@ -4,6 +4,8 @@ import 'package:anchor_app/core/app_settings.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/assistant_api.dart';
+import 'package:anchor_app/core/auth_api.dart';
+import 'package:anchor_app/core/auth_scope.dart';
 import 'package:anchor_app/features/assistant/assistant_breakdown_page.dart';
 import 'package:anchor_app/features/assistant/assistant_brain_dump_page.dart';
 import 'package:anchor_app/features/assistant/assistant_chat_page.dart';
@@ -13,6 +15,7 @@ import 'package:anchor_app/features/assistant/assistant_rebalance_page.dart';
 import 'package:anchor_app/features/assistant/widgets/assistant_bits.dart';
 import 'package:anchor_app/features/capture/voice/asr_warmup.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
+import 'package:anchor_app/features/profile/manage_plan_page.dart';
 import 'package:anchor_app/widgets/anchor_controls.dart';
 
 /// H01：Ask Anchor 首页（node 2015:3339）。
@@ -49,6 +52,7 @@ class AssistantHomePage extends StatefulWidget {
   static const Key brainDumpKey = Key('assistant_action_brain_dump');
   static const Key rebalanceKey = Key('assistant_action_rebalance');
   static const Key seeAllKey = Key('assistant_see_all');
+  static const Key quotaBuyKey = Key('assistant_quota_buy');
 
   static Future<AssistantOutcome?> show(
     BuildContext context, {
@@ -76,6 +80,64 @@ class AssistantHomePage extends StatefulWidget {
 class _AssistantHomePageState extends State<AssistantHomePage>
     with WidgetsBindingObserver, AsrWarmup<AssistantHomePage> {
   bool _showAllRecents = false;
+  bool _quotaRequested = false;
+  AssistantApi? _api;
+  AssistantQuotaData? _quota;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _api = widget.assistantApi ?? AuthScope.maybeOf(context)?.assistantApi;
+    if (!_quotaRequested && _api != null) {
+      _quotaRequested = true;
+      _loadQuota();
+    }
+  }
+
+  Future<void> _loadQuota() async {
+    final AssistantApi? api = _api;
+    if (api == null) return;
+    try {
+      final AssistantQuotaData quota = await api.fetchQuota();
+      if (!mounted) return;
+      setState(() => _quota = quota);
+    } on ApiException {
+      // 额度展示失败不影响主流程。
+    }
+  }
+
+  Future<void> _openPlans() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const ManagePlanPage()),
+    );
+    if (!mounted) return;
+    await _loadQuota();
+  }
+
+  /// 点数不足时先引导购买，避免用户点进流程后只看到 402 报错。
+  Future<bool> _ensureQuota(AppStrings s) async {
+    final AssistantQuotaData? quota = _quota;
+    if (quota == null || !quota.exhausted) return true;
+    final bool? buy = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: Text(s.assistantQuotaEmptyTitle),
+        content: Text(s.assistantQuotaEmptyBody),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(s.cancelLabel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(s.assistantQuotaGoBuy),
+          ),
+        ],
+      ),
+    );
+    if (buy == true) await _openPlans();
+    return false;
+  }
 
   Future<AssistantOutcome?> _run(AssistantActionType type) {
     final AppStrings s = widget.strings;
@@ -108,15 +170,20 @@ class _AssistantHomePageState extends State<AssistantHomePage>
   }
 
   Future<void> _start(AssistantActionType type) async {
+    if (!await _ensureQuota(widget.strings)) return;
     final AssistantOutcome? outcome = await _run(type);
+    if (!mounted) return;
+    await _loadQuota();
     if (!mounted || outcome == null) return;
     Navigator.of(context).pop(outcome);
   }
 
-  Future<void> _openChat(String question, {bool rich = false}) {
+  Future<void> _openChat(String question, {bool rich = false}) async {
+    if (!await _ensureQuota(widget.strings)) return;
+    if (!mounted) return;
     AppSettingsScope.maybeOf(context)
         ?.recordAssistantRecent(question, rich: rich);
-    return Navigator.of(context).push<void>(
+    await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (BuildContext _) => AssistantChatPage(
           strings: widget.strings,
@@ -127,6 +194,7 @@ class _AssistantHomePageState extends State<AssistantHomePage>
         ),
       ),
     );
+    if (mounted) await _loadQuota();
   }
 
   void _openOverview() {
@@ -183,6 +251,10 @@ class _AssistantHomePageState extends State<AssistantHomePage>
                     ),
                   ),
                   const SizedBox(height: 20),
+                  if (_quota != null) ...<Widget>[
+                    _quotaBanner(_quota!, s, c),
+                    const SizedBox(height: 16),
+                  ],
                   Row(
                     children: <Widget>[
                       Expanded(
@@ -263,6 +335,53 @@ class _AssistantHomePageState extends State<AssistantHomePage>
       ),
     );
   }
+
+  Widget _quotaBanner(
+    AssistantQuotaData quota,
+    AppStrings s,
+    AppSemanticColors c,
+  ) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    decoration: BoxDecoration(
+      color: c.bgSurface,
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      border: Border.all(color: c.borderSubtle),
+    ),
+    child: Row(
+      children: <Widget>[
+        Icon(
+          quota.exhausted ? Icons.error_outline : Icons.bolt_outlined,
+          size: 18,
+          color: quota.exhausted ? c.textDanger : c.textPrimary,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            s.assistantQuotaLine(
+              quota.freePointsRemaining,
+              quota.freeDailyPoints,
+              quota.aiCredits,
+            ),
+            style: AppTextStyles.bodySmallRegular.copyWith(
+              color: quota.exhausted ? c.textDanger : c.textSecondary,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        GestureDetector(
+          key: AssistantHomePage.quotaBuyKey,
+          onTap: _openPlans,
+          behavior: HitTestBehavior.opaque,
+          child: Text(
+            quota.exhausted ? s.assistantQuotaGoBuy : s.assistantQuotaBuy,
+            style: AppTextStyles.bodyMediumMedium.copyWith(
+              color: c.textPrimary,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _actionCard(
     AssistantActionType type,

@@ -46,6 +46,11 @@ class MembershipData {
     required this.assistantDailyLimit,
     required this.assistantUsedToday,
     this.proDailyLimit = 200,
+    this.lifetime = false,
+    this.aiCredits = 0,
+    this.freeDailyPoints = 0,
+    this.freePointsUsed = 0,
+    this.freePointsRemaining = 0,
     this.expiresAt,
     this.redemptions = const <MembershipRedemptionData>[],
   });
@@ -57,11 +62,24 @@ class MembershipData {
   final int assistantDailyLimit;
   final int assistantUsedToday;
   final int proDailyLimit;
+
+  /// 一次买断的永久会员：到期时间仍然存在（用于兼容旧查询），但不生效。
+  final bool lifetime;
+
+  /// 购买得到的 AI 点数余额，永久有效。
+  final int aiCredits;
+
+  /// 每日免费 AI 点数与今日消耗。
+  final int freeDailyPoints;
+  final int freePointsUsed;
+  final int freePointsRemaining;
+
   final List<MembershipRedemptionData> redemptions;
 
   bool get isPro => active && plan == 'pro';
 
   int get daysLeft {
+    if (lifetime) return 0;
     final DateTime? expiry = expiresAt;
     if (!active || expiry == null) return 0;
     final Duration left = expiry.difference(DateTime.now());
@@ -81,6 +99,22 @@ class MembershipData {
     assistantDailyLimit: (json['assistant_daily_limit'] as num?)?.toInt() ?? 0,
     assistantUsedToday: (json['assistant_used_today'] as num?)?.toInt() ?? 0,
     proDailyLimit: (json['pro_daily_limit'] as num?)?.toInt() ?? 200,
+    lifetime: json['lifetime'] as bool? ?? false,
+    aiCredits: (json['ai_credits'] as num?)?.toInt() ?? 0,
+    freeDailyPoints:
+        (json['free_daily_points'] as num?)?.toInt() ??
+        (json['assistant_daily_limit'] as num?)?.toInt() ??
+        0,
+    freePointsUsed:
+        (json['free_points_used'] as num?)?.toInt() ??
+        (json['assistant_used_today'] as num?)?.toInt() ??
+        0,
+    freePointsRemaining:
+        (json['free_points_remaining'] as num?)?.toInt() ??
+        (((json['free_daily_points'] as num?)?.toInt() ?? 0) -
+                ((json['free_points_used'] as num?)?.toInt() ?? 0))
+            .clamp(0, 1 << 30)
+            .toInt(),
     redemptions: <MembershipRedemptionData>[
       for (final dynamic item
           in json['redemptions'] as List<dynamic>? ?? const <dynamic>[])

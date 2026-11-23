@@ -9,6 +9,7 @@ import 'package:anchor_app/core/sharing_api.dart';
 import 'package:anchor_app/core/sharing_scope.dart';
 import 'package:anchor_app/core/sharing_store.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
+import 'package:anchor_app/features/sharing/collaboration_pro_guard.dart';
 import 'package:anchor_app/features/sharing/invite_page.dart';
 import 'package:anchor_app/features/sharing/sharing_data.dart';
 import 'package:anchor_app/features/sharing/widgets/member_avatar.dart';
@@ -94,6 +95,8 @@ class _MembersPageState extends State<MembersPage> {
     try {
       await save(role);
     } on ApiException catch (error) {
+      if (!mounted) return;
+      if (await handleCollaborationError(context, error)) return;
       if (mounted) _toast(error.detail ?? s.sharingActionFailed);
     }
   }
@@ -128,6 +131,8 @@ class _MembersPageState extends State<MembersPage> {
       await sharing.resend(widget.projectId, invitation.id);
       if (mounted) _toast(s.sharingInviteResent);
     } on ApiException catch (error) {
+      if (!mounted) return;
+      if (await handleCollaborationError(context, error)) return;
       if (mounted) _toast(error.detail ?? s.sharingActionFailed);
     }
   }

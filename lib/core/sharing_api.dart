@@ -174,6 +174,8 @@ class DioSharingApi implements SharingApi {
     final Response<dynamic>? response = error.response;
     final dynamic data = response?.data;
     String? detail;
+    String? code;
+    String? feature;
     if (data is Map<String, dynamic>) {
       final dynamic raw = data['detail'];
       if (raw is String) {
@@ -184,12 +186,22 @@ class DioSharingApi implements SharingApi {
             .map((Map<String, dynamic> item) => item['msg'])
             .whereType<String>()
             .join('；');
+      } else if (raw is Map<String, dynamic>) {
+        // 结构化错误：{"code":"pro_required","feature":"collaboration","message":"..."}
+        detail = raw['message'] as String?;
+        code = raw['code'] as String?;
+        feature = raw['feature'] as String?;
       }
     }
     if (detail == null && error.type != DioExceptionType.badResponse) {
       detail = '网络连接失败，请稍后重试';
     }
-    throw ApiException(statusCode: response?.statusCode, detail: detail);
+    throw ApiException(
+      statusCode: response?.statusCode,
+      detail: detail,
+      code: code,
+      feature: feature,
+    );
   }
 
   Future<Response<dynamic>> _authorized(

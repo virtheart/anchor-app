@@ -64,11 +64,24 @@ class MembershipStore extends ChangeNotifier {
             planName: incoming.planName,
             active: incoming.active,
             expiresAt: incoming.expiresAt,
+            lifetime: incoming.lifetime,
             assistantDailyLimit: incoming.assistantDailyLimit,
             assistantUsedToday: json.containsKey('assistant_used_today')
                 ? incoming.assistantUsedToday
                 : current.assistantUsedToday,
             proDailyLimit: incoming.proDailyLimit,
+            aiCredits: json.containsKey('ai_credits')
+                ? incoming.aiCredits
+                : current.aiCredits,
+            freeDailyPoints:
+                (json['free_daily_points'] as num?)?.toInt() ??
+                current.freeDailyPoints,
+            freePointsUsed:
+                (json['free_points_used'] as num?)?.toInt() ??
+                current.freePointsUsed,
+            freePointsRemaining:
+                (json['free_points_remaining'] as num?)?.toInt() ??
+                current.freePointsRemaining,
             redemptions: incoming.redemptions.isEmpty
                 ? current.redemptions
                 : incoming.redemptions,

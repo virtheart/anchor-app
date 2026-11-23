@@ -190,11 +190,19 @@ class _ProfilePageState extends State<ProfilePage> {
               icon: Icons.bar_chart,
               title: s.profileInsights,
               showChevron: true,
-              onTap: () => Navigator.of(context).push<void>(
-                MaterialPageRoute<void>(
-                  builder: (_) => const WeeklyInsightsPage(),
-                ),
-              ),
+              onTap: () {
+                final bool isPro =
+                    MembershipStoreScope.maybeOf(context)?.isPro ?? false;
+                if (!isPro) {
+                  _openPro(context);
+                  return;
+                }
+                Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const WeeklyInsightsPage(),
+                  ),
+                );
+              },
             ),
           ],
         ),

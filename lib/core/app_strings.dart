@@ -879,8 +879,9 @@ class AppStrings {
   String get profileDayStreak => _zh ? '连续天数' : 'Day streak';
   String get profileFocus => _zh ? '专注' : 'Focus';
   String get proPlanName => 'HostBox Pro';
-  String get proBenefits =>
-      _zh ? '更高的 AI 助手额度与会员权益' : 'Higher AI limits and member perks';
+  String get proBenefits => _zh
+      ? '一次买断，永久解锁全部非 AI 功能'
+      : 'One-time purchase, every non-AI feature forever';
   String get proTryFree => _zh ? '兑换 Pro' : 'Redeem';
   String get proManage => _zh ? '管理' : 'Manage';
   String get profilePlanning => _zh ? '规划' : 'Planning';
@@ -1361,44 +1362,81 @@ class AppStrings {
   String get paywallPlanLess => _zh ? '少规划。' : 'Plan less.';
   String get paywallDoMore => _zh ? '多完成。' : 'Do more.';
   String get paywallTagline => _zh
-      ? 'HostBox Pro 每天为你安排好一天。'
-      : 'HostBox Pro plans your day for you, every day.';
+      ? '一次买断，永久解锁全部非 AI 功能。'
+      : 'One payment. Every non-AI feature, forever.';
   List<List<String>> get paywallFeatures => _zh
       ? const <List<String>>[
-          <String>['更高的 AI 额度', '规划、拆解与回顾更从容'],
-          <String>['会员状态云端同步', '换设备也能保持 Pro'],
-          <String>['即将支持在线支付', '支付宝 / 微信支付正在接入'],
+          <String>['不限任务提醒', '想设多少提醒就设多少，不再受 3 个限制'],
+          <String>['完整历史与高级统计', '查看全部历史记录与更深的完成趋势'],
+          <String>['协作与数据导出', '共享项目协作，随时导出自己的数据'],
         ]
       : const <List<String>>[
+          <String>['Unlimited reminders', 'Set as many reminders as you need'],
           <String>[
-            'Higher AI limits',
-            'Plan, break down and review with room to spare',
+            'Full history and advanced stats',
+            'See every record and deeper trends',
           ],
-          <String>['Membership sync', 'Pro follows you across devices'],
           <String>[
-            'Online payments soon',
-            'Alipay and WeChat Pay are on the way',
+            'Collaboration and data export',
+            'Share projects and export your data',
           ],
         ];
   String get paywallRedeemCta => _zh ? '使用兑换码开通 Pro' : 'Redeem Pro with a code';
-  String get paywallPaymentSoon => _zh
-      ? '支付宝 / 微信支付即将开放。已有兑换码？现在就能开通。'
-      : 'Alipay / WeChat Pay are coming soon. Have a code? Redeem it now.';
+  String get paywallBuyCta =>
+      _zh ? '支付宝支付 · 永久开通' : 'Pay with Alipay · Lifetime';
+  String get paywallAlipayOnly =>
+      _zh ? '当前仅支持支付宝 App 支付' : 'Alipay app payment only';
+  String get paywallDesktopOnly =>
+      _zh ? '请在手机 App 内完成购买' : 'Please purchase in the mobile app';
+  String get paywallGiftPoints =>
+      _zh ? '开通即送 100 AI 点，点数永久有效' : 'Includes 100 AI credits, valid forever';
+  String get paywallPaymentSoon =>
+      _zh ? '已有兑换码？现在也能直接开通。' : 'Have a code? You can still redeem it now.';
   String paywallAiPro(int limit) =>
-      _zh ? 'Pro 额度：每日 $limit 次' : 'Pro: $limit calls per day';
+      _zh ? '每日免费 AI 点数：$limit 点' : '$limit free AI credits per day';
+
+  // ── Billing / payments ─────────────────────────────────────────────────────
+  String paywallPrice(String price) => _zh ? '¥$price' : '¥$price';
+  String get billingCreatingOrder => _zh ? '正在创建订单…' : 'Creating order…';
+  String get billingPaying => _zh ? '正在唤起支付宝…' : 'Opening Alipay…';
+  String get billingPaySuccess => _zh ? '支付成功，权益已到账' : 'Payment successful';
+  String get billingPayCancelled => _zh ? '支付已取消' : 'Payment cancelled';
+  String get billingPayFailed =>
+      _zh ? '支付失败，请稍后重试' : 'Payment failed, please try again';
+  String get billingPayPending =>
+      _zh ? '支付结果确认中，请稍后刷新' : 'Confirming payment, please refresh shortly';
+  String get billingNotInstalled =>
+      _zh ? '未检测到支付宝 App，请先安装' : 'Alipay app is not installed';
+  String get billingUnavailable =>
+      _zh ? '支付暂未开放，请稍后再试' : 'Payments are not available yet';
+  String get billingDesktopHint => _zh
+      ? '购买请在手机 App 内操作，桌面端可查看当前权益。'
+      : 'Purchase in the mobile app; desktop shows your current plan.';
+  String get billingPayNow => _zh ? '支付宝支付' : 'Pay with Alipay';
+  String get billingAmountLabel => _zh ? '金额' : 'Amount';
+  String get billingOrderStatusLabel => _zh ? '订单状态' : 'Status';
 
   // ── L08 Membership & redemption ────────────────────────────────────────────
   String get planYourPlan => _zh ? '你的方案' : 'Your plan';
   String get membershipFreeName => _zh ? 'HostBox Free' : 'HostBox Free';
   String get membershipCurrentPlan => _zh ? '当前方案' : 'CURRENT PLAN';
   String get membershipProActive => _zh ? 'Pro 会员生效中' : 'Pro is active';
+  String get membershipLifetime => _zh ? '永久有效' : 'Lifetime';
   String membershipExpiresOn(String date) =>
       _zh ? '有效期至 $date' : 'Valid until $date';
   String membershipDaysLeft(int days) => _zh ? '剩余 $days 天' : '$days days left';
   String membershipAiLimit(int limit) =>
-      _zh ? 'AI 助手每日 $limit 次' : '$limit AI assistant calls per day';
+      _zh ? '每日免费 AI 点数 $limit 点' : '$limit free AI credits per day';
   String membershipAiUsed(int used, int limit) =>
-      _zh ? '今日已用 $used / $limit 次' : '$used of $limit used today';
+      _zh ? '今日已用 $used / $limit 点' : '$used of $limit credits used today';
+  String membershipAiCredits(int balance) =>
+      _zh ? 'AI 点数余额：$balance' : 'AI credit balance: $balance';
+  String get membershipCreditsTitle => _zh ? 'AI 点数包' : 'AI CREDITS';
+  String get membershipCreditsDesc => _zh
+      ? '点数永久有效，AI 规划、对话、拆解按功能消耗。'
+      : 'Credits never expire and are used across AI features.';
+  String membershipCreditsUnit(int points) =>
+      _zh ? '$points 点' : '$points credits';
   String get membershipRedeemTitle => _zh ? '兑换会员' : 'Redeem membership';
   String get membershipRedeemHint => _zh ? '输入兑换码' : 'Enter redemption code';
   String get membershipRedeemButton => _zh ? '立即兑换' : 'Redeem now';
@@ -1416,9 +1454,9 @@ class AppStrings {
       _zh ? '$days 天 Pro' : '$days days of Pro';
   String get membershipPerks => _zh ? '会员权益' : 'MEMBER PERKS';
   String get membershipPerkAi =>
-      _zh ? '更高的 AI 助手每日额度' : 'Higher daily AI assistant limits';
+      _zh ? '每日免费 AI 点数' : 'Free AI credits every day';
   String get membershipPerkCloud =>
-      _zh ? '会员状态云端同步' : 'Membership synced across devices';
+      _zh ? '非 AI 功能一次买断' : 'All non-AI features, one-time purchase';
   String get membershipLoadFailed =>
       _zh ? '会员信息加载失败，请稍后重试' : 'Could not load membership';
   String get membershipRedeemFailed =>
@@ -2768,6 +2806,16 @@ class AppStrings {
       : 'I can see your tasks, calendar and habits. '
             'Nothing changes until you accept.';
   String get assistantAskHint => _zh ? '问 HostBox 任何事' : 'Ask HostBox anything';
+  String assistantQuotaLine(int freeLeft, int freeTotal, int credits) => _zh
+      ? '今日免费 $freeLeft/$freeTotal 点 · 点数余额 $credits'
+      : '$freeLeft/$freeTotal free today · $credits credits';
+  String get assistantQuotaBuy => _zh ? '购买点数' : 'Buy credits';
+  String get assistantQuotaEmptyTitle =>
+      _zh ? '免费 AI 点数已用完' : 'Free AI credits used up';
+  String get assistantQuotaEmptyBody => _zh
+      ? '今天的免费点数已用完，购买 AI 点数包即可继续使用。'
+      : 'Today\'s free credits are used up. Buy an AI credit pack to keep going.';
+  String get assistantQuotaGoBuy => _zh ? '去购买' : 'Buy now';
   String get assistantReplyHint => _zh ? '回复 HostBox' : 'Reply to HostBox';
   String get assistantMicLabel => _zh ? '语音输入' : 'Voice input';
   String get assistantSend => _zh ? '发送' : 'Send';

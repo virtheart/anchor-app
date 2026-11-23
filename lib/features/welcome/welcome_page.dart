@@ -16,6 +16,7 @@ import 'package:anchor_app/core/wechat_auth.dart';
 import 'package:anchor_app/features/auth/auth_flow.dart';
 import 'package:anchor_app/features/auth/bind_account_page.dart';
 import 'package:anchor_app/features/auth/email_auth_page.dart';
+import 'package:anchor_app/features/welcome/privacy_consent_sheet.dart';
 import 'package:anchor_app/features/welcome/widgets/oauth_account_sheet.dart';
 import 'package:anchor_app/features/welcome/widgets/welcome_background.dart';
 import 'package:anchor_app/features/welcome/widgets/welcome_content.dart';
@@ -109,6 +110,33 @@ class _WelcomePageState extends State<WelcomePage>
     _legalSynced = true;
     _legalAccepted =
         AppSettingsScope.maybeOf(context)?.legalConsentAccepted ?? false;
+    if (!_legalAccepted) {
+      // 进入登录页之后再升隐私弹窗，而不是在启动画面上直接盖一层。
+      WidgetsBinding.instance.addPostFrameCallback((_) => _promptConsent());
+    }
+  }
+
+  bool _consentPrompted = false;
+
+  /// 首次进入登录页弹出隐私说明：同意后才允许登录，不同意直接退出应用。
+  Future<void> _promptConsent() async {
+    if (!mounted || _consentPrompted) return;
+    final AppSettings? settings = AppSettingsScope.maybeOf(context);
+    if (settings == null || settings.legalConsentAccepted) return;
+    _consentPrompted = true;
+    await Future<void>.delayed(const Duration(milliseconds: 320));
+    if (!mounted) return;
+    final bool? agreed = await showModalBottomSheet<bool>(
+      context: context,
+      isDismissible: false,
+      enableDrag: false,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const PrivacyConsentSheet(),
+    );
+    if (!mounted || agreed != true) return;
+    settings.setLegalConsent(true);
+    setState(() => _legalAccepted = true);
   }
 
   /// 每次状态变化后重新计时 5 秒：自动轮播与手动滑动共用同一节奏。

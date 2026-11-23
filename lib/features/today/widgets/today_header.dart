@@ -80,34 +80,40 @@ class TodayHeader extends StatelessWidget {
               ],
             ),
           ),
-          Semantics(
-            label: strings.askLabel,
-            child: GestureDetector(
-              onTap: onAsk,
-              child: Container(
-                width: 75,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: c.bgPrimary,
-                  borderRadius: BorderRadius.circular(AppRadius.full),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    Icon(Icons.auto_awesome, size: 18, color: c.textOnPrimary),
-                    const SizedBox(width: 6),
-                    Text(
-                      strings.askLabel,
-                      style: AppTextStyles.labelMedium.copyWith(
+          if (onAsk != null) ...<Widget>[
+            Semantics(
+              label: strings.askLabel,
+              child: GestureDetector(
+                onTap: onAsk,
+                child: Container(
+                  width: 75,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: c.bgPrimary,
+                    borderRadius: BorderRadius.circular(AppRadius.full),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      Icon(
+                        Icons.auto_awesome,
+                        size: 18,
                         color: c.textOnPrimary,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 6),
+                      Text(
+                        strings.askLabel,
+                        style: AppTextStyles.labelMedium.copyWith(
+                          color: c.textOnPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 8),
+            const SizedBox(width: 8),
+          ],
           Semantics(
             label: strings.notificationsLabel,
             child: GestureDetector(

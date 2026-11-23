@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.3.0+2026111902
+version: 1.4.5+2026112003
 
 environment:
   sdk: ^3.13.4
@@ -63,6 +63,14 @@ dependencies:
   device_calendar_plus: ^0.12.0
   sherpa_onnx: ^2.0.1
   record: ^7.2.0
+  webview_flutter: ^4.14.1
+  url_launcher: ^6.3.3
+
+dependency_overrides:
+  # 2.3.x 改用 jni 实现，生成的 Context.type 缺少 className，运行时
+  # JClass.forName 会拿描述符 "Landroid/content/Context;" 去查类并抛异常，
+  # 导致 getTemporaryDirectory / 图片磁盘缓存全部不可用。
+  path_provider_android: 2.2.23
 
 dev_dependencies:
   flutter_test:

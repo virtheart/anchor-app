@@ -933,6 +933,16 @@ class _FakeAssistantApi implements AssistantApi {
   int calls = 0;
 
   @override
+  Future<AssistantQuotaData> fetchQuota() async => const AssistantQuotaData(
+    plan: 'free',
+    lifetime: false,
+    freeDailyPoints: 5,
+    freePointsUsed: 0,
+    freePointsRemaining: 5,
+    aiCredits: 0,
+  );
+
+  @override
   Future<AssistantPlanData> planFor(DateTime day) async {
     calls += 1;
     return plan;
@@ -1020,6 +1030,10 @@ class _FakeMembershipApi implements MembershipApi {
         expiresAt: expiresAt,
         assistantDailyLimit: expiresAt == null ? 60 : 200,
         assistantUsedToday: 3,
+        freeDailyPoints: 5,
+        freePointsUsed: 3,
+        freePointsRemaining: 2,
+        aiCredits: expiresAt == null ? 0 : 100,
       );
 
   MembershipData data;
@@ -3982,7 +3996,7 @@ void main() {
       '86h',
       'Focus',
       'HostBox Pro',
-      'Higher AI limits and member perks',
+      'One-time purchase, every non-AI feature forever',
       'Redeem',
       'Planning',
       'Work hours, morning brief',
@@ -4722,8 +4736,10 @@ void main() {
     await tester.tap(find.byKey(AboutPage.termsRowKey));
     await tester.pumpAndSettle();
     expect(find.byType(LegalPage), findsOneWidget);
-    expect(find.text('The service'), findsOneWidget);
-    await tester.tap(find.byKey(SettingsPageScaffold.leadingKey));
+    // 条款正文改为加载官网页面，测试环境没有 WebView 时展示地址入口。
+    expect(find.text('https://hostbox.virtheart.com/terms/embed'), findsOneWidget);
+    // 网页版条款页顶栏用的是通用顶栏，直接弹栈返回。
+    Navigator.of(tester.element(find.byType(LegalPage))).pop();
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(SettingsPageScaffold.leadingKey));
     await tester.pumpAndSettle();
@@ -4732,7 +4748,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(SettingsPage.privacyPolicyRowKey));
     await tester.pumpAndSettle();
-    expect(find.text('Information we collect'), findsOneWidget);
+    expect(find.text('https://hostbox.virtheart.com/privacy/embed'), findsOneWidget);
   });
 
   // 传的是「标准时间偏移」（不含夏令时），由 1 月 / 7 月两个月反推：
@@ -4883,7 +4899,7 @@ void main() {
     expect(auth.profile?.quietHoursEnabled, isFalse);
   });
 
-  testWidgets('L06 paywall 展示真实权益与兑换入口，没有虚构价格', (tester) async {
+  testWidgets('L06 paywall 展示永久权益与兑换入口，没有虚构价格', (tester) async {
     await _pumpDesign(
       tester,
       const ProPaywallPage(),
@@ -4894,13 +4910,12 @@ void main() {
     for (final String text in const <String>[
       'Plan less.',
       'Do more.',
-      'HostBox Pro plans your day for you, every day.',
-      'Higher AI limits',
-      'Membership sync',
-      'Online payments soon',
+      'One payment. Every non-AI feature, forever.',
+      'Unlimited reminders',
+      'Full history and advanced stats',
+      'Collaboration and data export',
       'Redeem Pro with a code',
-      'Alipay / WeChat Pay are coming soon. Have a code? Redeem it now.',
-      'Pro: 200 calls per day',
+      'Have a code? You can still redeem it now.',
     ]) {
       expect(find.text(text), findsOneWidget, reason: '缺少 L06 文案：$text');
     }
@@ -6231,6 +6246,7 @@ void main() {
         const ProfilePage(),
         auth: await _signedInAuth(),
         insights: _fakeInsightsStore(),
+        membership: await _membershipStore(expiresAt: DateTime(2027, 1, 1)),
       );
 
       await tester.tap(find.text('Insights'));
