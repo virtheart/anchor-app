@@ -69,6 +69,10 @@ class _SetupPageState extends State<SetupPage> {
   void initState() {
     super.initState();
     unawaited(_resolveTimezone());
+    // 建号时服务端已写入第三方昵称或随机默认名，引导页不再以空白开场；
+    // 用户可直接改成自己的昵称，点跳过则保留服务端给的名字。
+    final String initialNickname = widget.auth.user?.displayName.trim() ?? '';
+    if (initialNickname.isNotEmpty) _nickname.text = initialNickname;
   }
 
   Future<void> _resolveTimezone() async {
