@@ -502,6 +502,50 @@ TimeOfDay? parseClockTime(String? value) {
   return TimeOfDay(hour: hour, minute: minute);
 }
 
+/// 「当前焦点」的 AI 注解：每条一句人话理由 + 0–2 条整体体检提示。
+///
+/// 服务端按「用户 + 日期」存一行，理由是 `{task_id: 文案}`，所以这里只做展示，
+/// 不参与排序——排序永远是本地规则算出来的。
+class Top3Annotations {
+  const Top3Annotations({
+    this.status = 'idle',
+    this.reasons = const <String, String>{},
+    this.flags = const <String>[],
+  });
+
+  /// idle（没请求过）/ pending（服务端正在生成）/ ready / failed / skipped / disabled。
+  final String status;
+  final Map<String, String> reasons;
+
+  /// 整体体检提示，例如「三件加起来约 6 小时，今天只剩 90 分钟」。
+  final List<String> flags;
+
+  bool get ready => status == 'ready';
+
+  /// 服务端刚认领这一天，稍后再来取。
+  bool get pending => status == 'pending';
+
+  static const Top3Annotations none = Top3Annotations();
+
+  factory Top3Annotations.fromJson(Map<String, dynamic> json) {
+    final Object? rawReasons = json['reasons'];
+    final Object? rawFlags = json['flags'];
+    return Top3Annotations(
+      status: json['status'] as String? ?? 'idle',
+      reasons: rawReasons is Map<dynamic, dynamic>
+          ? <String, String>{
+              for (final MapEntry<dynamic, dynamic> entry
+                  in rawReasons.entries)
+                if (entry.value is String) '${entry.key}': entry.value as String,
+            }
+          : const <String, String>{},
+      flags: rawFlags is List<dynamic>
+          ? rawFlags.whereType<String>().toList(growable: false)
+          : const <String>[],
+    );
+  }
+}
+
 /// 任务接口需要 access token；AuthRepository 负责在 401 时刷新并重放请求。
 abstract interface class TaskApi {
   Future<List<ProjectData>> listProjects();
@@ -532,6 +576,9 @@ abstract interface class TaskApi {
 
   /// 原子替换某一天的 Top 3；[taskIds] 的顺序就是展示顺序，最多 3 个。
   Future<List<TaskData>> setTop3(DateTime day, List<String> taskIds);
+
+  /// 某一天「当前焦点」的 AI 注解；服务端还在生成时 status 为 `pending`。
+  Future<Top3Annotations> fetchTop3Annotations(DateTime day);
 
   Future<void> deleteTask(String taskId, {String scope = 'this'});
 }
@@ -741,6 +788,20 @@ class DioTaskApi implements TaskApi {
         .whereType<Map<String, dynamic>>()
         .map(TaskData.fromJson)
         .toList(growable: false);
+  }
+
+  @override
+  Future<Top3Annotations> fetchTop3Annotations(DateTime day) async {
+    final Response<dynamic> response = await _authorized(
+      (String token) => _dio.get<dynamic>(
+        '/app/top3/annotations',
+        queryParameters: <String, dynamic>{'date': formatApiDate(day)},
+        options: _auth(token),
+      ),
+    );
+    final Object? body = response.data;
+    if (body is! Map<String, dynamic>) return Top3Annotations.none;
+    return Top3Annotations.fromJson(body);
   }
 
   @override

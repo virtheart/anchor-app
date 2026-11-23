@@ -52,7 +52,7 @@ class AppStrings {
   List<String> get subtitles => _zh
       ? const <String>[
           '打字或说出来，HostBox 会自动识别日期、时间和项目。',
-          '把最重要的三件事和会议，排进你真正拥有的时间里。',
+          '把今天的重点和会议，排进你真正拥有的时间里。',
           '深度工作、每日习惯，还有让你坚持下去的连续记录。',
           '看看完成了什么、遗漏了什么，以及值得再试一次的事。',
           '带着清醒的头脑收尾，明天要做的第一步也已就绪。',
@@ -573,20 +573,20 @@ class AppStrings {
     return '${dayRibbonHour(at.hour)}:${at.minute.toString().padLeft(2, '0')}';
   }
 
-  String get topThreeLabel => 'Top 3';
+  String get topThreeLabel => _zh ? '当前焦点' : 'Daily focus';
   String get topThreeHint => _zh ? '决定今天走向的三件事' : 'that move the day';
   String get editLabel => _zh ? '编辑' : 'Edit';
   String get laterToday => _zh ? '今天稍后' : 'Later today';
 
   // Top 3：空态、选择弹窗与入选理由。
   String get topThreeEmptyTitle =>
-      _zh ? '今天还没有 Top 3' : 'No Top 3 yet today';
+      _zh ? '今天还没定当前焦点' : 'No focus today';
   String get topThreeEmptyBody => _zh
       ? '先挑三件最影响今天的事。推荐只补空位，不会覆盖你手动选的。'
       : 'Pick the three that shape today. Suggestions only fill empty slots.';
   String get topThreeAdopt => _zh ? '采用推荐' : 'Use suggestions';
   String get topThreePick => _zh ? '自己挑选' : 'Choose manually';
-  String get topThreeSheetTitle => _zh ? '今天的三件事' : "Today's Top 3";
+  String get topThreeSheetTitle => _zh ? '设置当前焦点' : 'Set focus';
   String get topThreeSheetHint => _zh
       ? '最多三件；拖动手柄调整顺序，顺序就是今天的优先级。'
       : 'Up to three. Drag to reorder; order is today’s priority.';
@@ -596,12 +596,14 @@ class AppStrings {
   String get topThreeNoCandidates => _zh
       ? '今天没有可推荐的任务，先去添加一件吧。'
       : 'Nothing to suggest today. Add a task first.';
+  /// AI 注解：整体体检提示的小标题（提示本身是整句，来自服务端）。
+  String get focusCheckup => _zh ? '整体体检' : 'Checkup';
   String get topThreeSave => _zh ? '保存' : 'Save';
   String get topThreeLimitReached =>
       _zh ? '最多只能选三件' : 'You can pick at most three';
   String get actionRemove => _zh ? '移除' : 'Remove';
   String get top3ReasonManual => _zh ? '手动选择' : 'Chosen manually';
-  String get topThreeSaved => _zh ? '今天的 Top 3 已更新' : 'Today’s Top 3 updated';
+  String get topThreeSaved => _zh ? '当前焦点已更新' : 'Focus updated';
   String get topThreeSaveFailed =>
       _zh ? '保存失败，请稍后重试' : 'Could not save. Try again.';
   String topThreeCount(int count) =>
@@ -934,7 +936,7 @@ class AppStrings {
   String get profilePlanningSub =>
       _zh ? '工作时间、早间简报' : 'Work hours, morning brief';
   String get profileGoals => _zh ? '目标' : 'Goals';
-  String get profileGoalsSub => _zh ? '今日三件事、每周目标' : 'Top 3, weekly goals';
+  String get profileGoalsSub => _zh ? '今日焦点、每周目标' : 'Focus, weekly goals';
   String get profileInsights => _zh ? '洞察' : 'Insights';
   String get profileSharedProjects => _zh ? '共享项目' : 'Shared projects';
   String get profileHelp => _zh ? '帮助与反馈' : 'Help and feedback';
@@ -1754,7 +1756,7 @@ class AppStrings {
 
   String get insightsStatTasksDone => _zh ? '完成任务' : 'Tasks done';
   String get insightsStatActiveDays => _zh ? '活跃天数' : 'Active days';
-  String get insightsStatTop3 => _zh ? '三件事达成' : 'Top 3 hit';
+  String get insightsStatTop3 => _zh ? '当前焦点达成' : 'Focus hit';
   String get insightsStatPeak => _zh ? '最佳时段' : 'Peak time';
   String insightsPeakValue(int start, int end) => '$start–$end';
   String insightsPeakNote(int count) => _zh ? '$count 项完成' : '$count done';
@@ -1835,8 +1837,8 @@ class AppStrings {
     required String top3,
     required String peak,
   }) => _zh
-      ? '洞察 · $range\n完成任务 $tasks（$tasksDelta）· 活跃 $activeDays 天（$activeDelta）· 三件事 $top3 · 最佳时段 $peak'
-      : 'Insights · $range\nTasks done $tasks ($tasksDelta) · Active $activeDays days ($activeDelta) · Top 3 $top3 · Peak $peak';
+      ? '洞察 · $range\n完成任务 $tasks（$tasksDelta）· 活跃 $activeDays 天（$activeDelta）· 当前焦点 $top3 · 最佳时段 $peak'
+      : 'Insights · $range\nTasks done $tasks ($tasksDelta) · Active $activeDays days ($activeDelta) · Focus $top3 · Peak $peak';
 
   String get insightsTrendsTitle => _zh ? '趋势' : 'Trends';
   String insightsPeriodLabel(String key) => switch (key) {
@@ -3169,7 +3171,7 @@ class AppStrings {
   String get captureNoDescription => _zh ? '还没有描述' : 'No description yet';
 
   String get taskDetailAddDescription => _zh ? '添加描述' : 'Add description';
-  String get taskDetailHighlight => _zh ? '设为当前焦点' : 'Set focus';
+  String get taskDetailHighlight => _zh ? '标记重点' : 'Mark key';
   String get taskDetailDescriptionTitle => _zh ? '任务描述' : 'Task description';
   String get taskDetailTitleHint => _zh ? '任务名称' : 'Task name';
   String get taskDetailTitleEmpty => _zh ? '任务名称不能为空' : 'Task name is required';

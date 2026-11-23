@@ -41,6 +41,7 @@ import 'package:anchor_app/features/today/top3_sheet.dart';
 import 'package:anchor_app/features/today/top3_suggestions.dart';
 import 'package:anchor_app/features/today/widgets/day_ribbon.dart';
 import 'package:anchor_app/features/today/widgets/day_ribbon_data.dart';
+import 'package:anchor_app/features/today/widgets/focus_checkup_card.dart';
 import 'package:anchor_app/features/today/widgets/offline_banner.dart';
 import 'package:anchor_app/features/today/widgets/swipeable_task_card.dart';
 import 'package:anchor_app/features/today/widgets/today_empty_state.dart';
@@ -1031,7 +1032,10 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
     final Map<String, String> top3Notes = <String, String>{
       for (final TaskData data in top3Data)
         if (data.done == false)
-          if ((data.endOn ?? data.scheduledOn) != null &&
+          // AI 注解只解释「为什么是它」；没有注解或注解未就绪时回退到逾期提示。
+          if ((store?.aiReasonFor(data.id) ?? '').isNotEmpty)
+            data.id: store!.aiReasonFor(data.id)!
+          else if ((data.endOn ?? data.scheduledOn) != null &&
               _dateOnly((data.endOn ?? data.scheduledOn)!).isBefore(todayDate))
             data.id: s.top3OverdueBadge(
               todayDate
@@ -1151,6 +1155,10 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
                             onEdit: () => unawaited(_openTop3Editor(s)),
                           ),
                           const SizedBox(height: 16),
+                          FocusCheckupCard(
+                            strings: s,
+                            flags: store?.focusFlags ?? const <String>[],
+                          ),
                           if (store != null && top3.isEmpty)
                             Top3EmptyCard(
                               strings: s,
@@ -1270,6 +1278,10 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
               onEdit: () => unawaited(_openTop3Editor(s)),
             ),
             const SizedBox(height: 16),
+            FocusCheckupCard(
+              strings: s,
+              flags: store?.focusFlags ?? const <String>[],
+            ),
             if (store != null && top3.isEmpty)
               Top3EmptyCard(
                 strings: s,

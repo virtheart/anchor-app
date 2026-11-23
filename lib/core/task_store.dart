@@ -40,6 +40,12 @@ class TaskStore extends ChangeNotifier {
   bool _disposed = false;
   bool _offline = false;
 
+  // ---- 「当前焦点」的 AI 注解：只解释，不参与排序 ----
+  Top3Annotations _annotations = Top3Annotations.none;
+  DateTime? _annotationDay;
+  Future<void>? _annotationOperation;
+  int _annotationRetries = 0;
+
   List<TaskData> get tasks => List<TaskData>.unmodifiable(
     _tasks.where((TaskData task) => !task.skipped),
   );
@@ -148,6 +154,55 @@ class TaskStore extends ChangeNotifier {
             (a.top3Position ?? 99).compareTo(b.top3Position ?? 99),
       );
     return list;
+  }
+
+  /// 今天的「当前焦点」注解（理由 + 体检提示）。没拉到或关闭时为 [Top3Annotations.none]。
+  Top3Annotations get focusAnnotations => _annotations;
+
+  /// 某条任务今天的入选理由；没有注解时为 null（页面回退到规则理由）。
+  String? aiReasonFor(String taskId) => _annotations.reasons[taskId];
+
+  /// 整体体检提示，0–2 条。
+  List<String> get focusFlags => _annotations.flags;
+
+  /// 拉某一天「当前焦点」的 AI 注解。
+  ///
+  /// 服务端是响应之后后台生成的，第一次多半拿到 `pending`；这里等一会儿再要
+  /// 一次，最多两次，免得用户盯着一排永远空着的理由。失败只打日志，不影响
+  /// 任务本身。
+  Future<void> loadFocusAnnotations({DateTime? day}) {
+    final DateTime target = _dateOnly(day ?? _today);
+    if (_annotationDay != target) {
+      _annotationDay = target;
+      _annotations = Top3Annotations.none;
+      _annotationRetries = 0;
+    }
+    final Future<void>? running = _annotationOperation;
+    if (running != null) return running;
+    final Future<void> operation = _performAnnotationLoad(target);
+    _annotationOperation = operation;
+    return operation.whenComplete(() {
+      if (identical(_annotationOperation, operation)) {
+        _annotationOperation = null;
+      }
+    });
+  }
+
+  Future<void> _performAnnotationLoad(DateTime day) async {
+    try {
+      final Top3Annotations result = await _api.fetchTop3Annotations(day);
+      if (_disposed || _annotationDay != day) return;
+      _annotations = result;
+      notifyListeners();
+      if (result.pending && _annotationRetries < 2) {
+        _annotationRetries += 1;
+        await Future<void>.delayed(const Duration(milliseconds: 1200));
+        if (_disposed || _annotationDay != day) return;
+        await _performAnnotationLoad(day);
+      }
+    } catch (error) {
+      debugPrint('TaskStore.loadFocusAnnotations failed: $error');
+    }
   }
 
   List<TaskData> get inboxTasks =>
@@ -316,6 +371,8 @@ class TaskStore extends ChangeNotifier {
       _offline = false;
       _error = null;
       _saveCache();
+      // 注解是锦上添花：不 await，失败也不该让任务列表变成错误态。
+      unawaited(loadFocusAnnotations());
     } on ApiException catch (error) {
       debugPrint('TaskStore.load failed: $error');
       if (_isNetworkError(error) && _loaded) {
@@ -541,6 +598,10 @@ class TaskStore extends ChangeNotifier {
     _offline = false;
     notifyListeners();
     _saveCache();
+    // 组成变了，服务端会把当天的注解作废重生成；这里重新拉一次。
+    if (target == _today) {
+      unawaited(loadFocusAnnotations());
+    }
     _reloadProjectsQuietly();
   }
 

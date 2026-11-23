@@ -3337,7 +3337,7 @@ void main() {
       'done',
       'Your day',
       'free',
-      'Top 3',
+      'Daily focus',
       'that move the day',
       'Edit',
       'Later today',
@@ -3824,7 +3824,7 @@ void main() {
     expect(find.text('3/3'), findsOneWidget);
     expect(find.text('12'), findsOneWidget);
     expect(find.text('Focus'), findsOneWidget);
-    expect(find.text('Top 3'), findsOneWidget);
+    expect(find.text('Daily focus'), findsOneWidget);
     expect(find.text('Streak · days'), findsOneWidget);
     expect(find.text('Tomorrow has 6 tasks'), findsOneWidget);
     expect(find.text('First up: Team retro'), findsOneWidget);
@@ -4027,7 +4027,7 @@ void main() {
       'Planning',
       'Work hours, morning brief',
       'Goals',
-      'Top 3, weekly goals',
+      'Focus, weekly goals',
       'Insights',
       'Shared projects',
       'Help and feedback',

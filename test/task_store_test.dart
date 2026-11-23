@@ -162,6 +162,10 @@ class _FakeTaskApi implements TaskApi {
       throw UnimplementedError();
 
   @override
+  Future<Top3Annotations> fetchTop3Annotations(DateTime day) async =>
+      Top3Annotations.none;
+
+  @override
   Future<TaskData> updateTask(String taskId, Map<String, dynamic> patch) async {
     final int index = tasks.indexWhere((TaskData t) => t.id == taskId);
     final TaskData current = tasks[index];
