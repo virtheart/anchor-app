@@ -1,12 +1,12 @@
 import 'dart:async';
 
-import 'package:anchor_app/widgets/anchor_sheet.dart';
 import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/desktop_layout.dart';
+import 'package:anchor_app/core/notification_scope.dart';
 import 'package:anchor_app/core/task_api.dart';
 import 'package:anchor_app/core/task_scope.dart';
 import 'package:anchor_app/core/task_store.dart';
@@ -162,39 +162,11 @@ class _InboxPageState extends State<InboxPage> {
     );
   }
 
-  Future<void> _openMenu() async {
-    final AppStrings s = AppStrings.of(context);
-    final _InboxMenuAction? action =
-        await AnchorSheet.showAdaptive<_InboxMenuAction>(
-          context: context,
-          backgroundColor: AppSemanticColors.of(context).bgSurface,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(
-              top: Radius.circular(AppRadius.xxl),
-            ),
-          ),
-          builder: (BuildContext ctx) =>
-              _InboxMenuSheet(strings: s, showTriage: _store.hasTriage),
-        );
-    if (!mounted || action == null) return;
-    switch (action) {
-      case _InboxMenuAction.browse:
-        _openBrowse();
-      case _InboxMenuAction.triage:
-        await _openTriage();
-      case _InboxMenuAction.priority:
-        _openPriority();
-      case _InboxMenuAction.notifications:
-        _openNotifications();
-      case _InboxMenuAction.search:
-        _openSearch();
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final AppStrings s = AppStrings.of(context);
     final AppSemanticColors c = AppSemanticColors.of(context);
+    final int unread = NotificationsScope.maybeOf(context)?.unreadCount ?? 0;
 
     final double systemTop = MediaQuery.viewPaddingOf(context).top;
     final double top = systemTop > 0 ? systemTop + 8 : 70;
@@ -221,7 +193,8 @@ class _InboxPageState extends State<InboxPage> {
                   count: _store.pendingCount,
                   strings: s,
                   onSearch: _openSearch,
-                  onMenu: _openMenu,
+                  onNotifications: _openNotifications,
+                  showNotificationDot: unread > 0,
                 ),
                 if (_store.hasTriage) ...<Widget>[
                   const SizedBox(height: 16),
@@ -231,6 +204,12 @@ class _InboxPageState extends State<InboxPage> {
                     onTriage: () => _openTriage(),
                   ),
                 ],
+                const SizedBox(height: 16),
+                _Shortcuts(
+                  strings: s,
+                  onBrowse: _openBrowse,
+                  onPriority: _openPriority,
+                ),
                 const SizedBox(height: 20),
                 Expanded(
                   child: Row(
@@ -260,7 +239,8 @@ class _InboxPageState extends State<InboxPage> {
               count: _store.pendingCount,
               strings: s,
               onSearch: _openSearch,
-              onMenu: _openMenu,
+              onNotifications: _openNotifications,
+              showNotificationDot: unread > 0,
             ),
             if (_store.hasTriage) ...<Widget>[
               const SizedBox(height: 16),
@@ -270,6 +250,12 @@ class _InboxPageState extends State<InboxPage> {
                 onTriage: () => _openTriage(),
               ),
             ],
+            const SizedBox(height: 16),
+            _Shortcuts(
+              strings: s,
+              onBrowse: _openBrowse,
+              onPriority: _openPriority,
+            ),
             const SizedBox(height: 16),
             AnchorSectionLabel(s.inboxThisWeek),
             const SizedBox(height: 16),
@@ -321,13 +307,15 @@ class _TitleRow extends StatelessWidget {
     required this.count,
     required this.strings,
     required this.onSearch,
-    required this.onMenu,
+    required this.onNotifications,
+    required this.showNotificationDot,
   });
 
   final int count;
   final AppStrings strings;
   final VoidCallback onSearch;
-  final VoidCallback onMenu;
+  final VoidCallback onNotifications;
+  final bool showNotificationDot;
 
   @override
   Widget build(BuildContext context) {
@@ -367,13 +355,156 @@ class _TitleRow extends StatelessWidget {
             onTap: onSearch,
           ),
           const SizedBox(width: 8),
-          AnchorRoundIconButton(
-            key: const Key('inbox_menu'),
-            icon: Icons.more_horiz,
-            label: strings.inboxMenuTitle,
-            onTap: onMenu,
+          _NotificationsButton(
+            label: strings.inboxMenuNotifications,
+            onTap: onNotifications,
+            showDot: showNotificationDot,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 与 Today 头部一致的铃铛入口：未读时带红点。
+class _NotificationsButton extends StatelessWidget {
+  const _NotificationsButton({
+    required this.label,
+    required this.onTap,
+    required this.showDot,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final bool showDot;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: <Widget>[
+        AnchorRoundIconButton(
+          key: const Key('inbox_notifications'),
+          icon: Icons.notifications_none,
+          label: label,
+          onTap: onTap,
+        ),
+        if (showDot)
+          Positioned(
+            right: 3,
+            top: 3,
+            child: IgnorePointer(
+              child: Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: c.bgDanger,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: c.bgSurface, width: 1.5),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// 「浏览项目 / 优先级矩阵」的常驻入口。
+///
+/// 藏在「更多」菜单里用户就不知道有这个功能，所以放在首屏直接可见。
+class _Shortcuts extends StatelessWidget {
+  const _Shortcuts({
+    required this.strings,
+    required this.onBrowse,
+    required this.onPriority,
+  });
+
+  final AppStrings strings;
+  final VoidCallback onBrowse;
+  final VoidCallback onPriority;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: _ShortcutCard(
+                buttonKey: const Key('inbox_shortcut_browse'),
+                icon: Icons.folder_outlined,
+                label: strings.inboxMenuBrowse,
+                onTap: onBrowse,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _ShortcutCard(
+                buttonKey: const Key('inbox_shortcut_priority'),
+                icon: Icons.grid_on_outlined,
+                label: strings.inboxMenuPriority,
+                onTap: onPriority,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ShortcutCard extends StatelessWidget {
+  const _ShortcutCard({
+    required this.buttonKey,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final Key buttonKey;
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppSemanticColors c = AppSemanticColors.of(context);
+    return Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        key: buttonKey,
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          height: 56,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            color: c.bgSurface,
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            border: Border.all(color: c.borderSubtle),
+          ),
+          child: Row(
+            children: <Widget>[
+              Icon(icon, size: 20, color: c.textPrimary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.bodySmallMedium.copyWith(
+                    color: c.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -459,105 +590,6 @@ class _TriageTip extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-enum _InboxMenuAction { browse, triage, priority, notifications, search }
-
-/// D01 的「更多」菜单（设计稿只画了按钮，没有展开态）。
-/// 用系统 bottom sheet + 与 L 分区一致的行样式，避免再造一套弹窗。
-class _InboxMenuSheet extends StatelessWidget {
-  const _InboxMenuSheet({required this.strings, required this.showTriage});
-
-  final AppStrings strings;
-  final bool showTriage;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppSemanticColors c = AppSemanticColors.of(context);
-    final List<(_InboxMenuAction, IconData, String)>
-    items = <(_InboxMenuAction, IconData, String)>[
-      if (showTriage)
-        (_InboxMenuAction.triage, Icons.bolt_outlined, strings.inboxMenuTriage),
-      (_InboxMenuAction.browse, Icons.folder_outlined, strings.inboxMenuBrowse),
-      (
-        _InboxMenuAction.priority,
-        Icons.grid_on_outlined,
-        strings.inboxMenuPriority,
-      ),
-      (
-        _InboxMenuAction.notifications,
-        Icons.notifications_none,
-        strings.inboxMenuNotifications,
-      ),
-      (_InboxMenuAction.search, Icons.search, strings.inboxMenuSearch),
-    ];
-
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Center(
-              child: Container(
-                width: 36,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: c.borderStrong,
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              strings.inboxMenuTitle,
-              textAlign: TextAlign.center,
-              style: AppTextStyles.headingH5.copyWith(color: c.textPrimary),
-            ),
-            const SizedBox(height: 8),
-            for (final (_InboxMenuAction action, IconData icon, String label)
-                in items)
-              Semantics(
-                button: true,
-                label: label,
-                child: GestureDetector(
-                  key: Key('inbox_menu_${action.name}'),
-                  onTap: () => Navigator.of(context).pop(action),
-                  behavior: HitTestBehavior.opaque,
-                  child: Container(
-                    height: 56,
-                    decoration: BoxDecoration(
-                      border: Border(bottom: BorderSide(color: c.borderSubtle)),
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        Icon(icon, size: 20, color: c.textPrimary),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            label,
-                            style: AppTextStyles.bodyLargeRegular.copyWith(
-                              color: c.textPrimary,
-                            ),
-                          ),
-                        ),
-                        Icon(
-                          Icons.chevron_right,
-                          size: 20,
-                          color: c.textTertiary,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
       ),
     );
   }

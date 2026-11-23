@@ -98,7 +98,31 @@ void main() {
         reason: 'Triage tip 的数量来自真实队列长度',
       );
       expect(find.byKey(const Key('inbox_search')), findsOneWidget);
-      expect(find.byKey(const Key('inbox_menu')), findsOneWidget);
+      expect(find.byKey(const Key('inbox_notifications')), findsOneWidget);
+      expect(
+        find.byKey(const Key('inbox_shortcut_browse')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('inbox_shortcut_priority')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('浏览项目 / 优先级矩阵在首屏直接可点', (WidgetTester tester) async {
+      final InboxStore store = InboxStore();
+      await _pump(tester, InboxPage(store: store));
+
+      await tester.tap(find.byKey(const Key('inbox_shortcut_browse')));
+      await tester.pumpAndSettle();
+      expect(find.byType(BrowsePage), findsOneWidget);
+
+      Navigator.of(tester.element(find.byType(BrowsePage))).pop();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('inbox_shortcut_priority')));
+      await tester.pumpAndSettle();
+      expect(find.byType(PriorityMatrixPage), findsOneWidget);
     });
 
     testWidgets('点任务卡进 C07 任务详情', (WidgetTester tester) async {

@@ -103,10 +103,11 @@ Future<void> _login(
 Future<void> _openProjectFromInbox(WidgetTester tester) async {
   await tester.tap(find.byKey(AnchorTabItem.keyFor(1)));
   await tester.pumpAndSettle();
-  await _waitForFinder(tester, find.byKey(const Key('inbox_menu')));
-  await tester.tap(find.byKey(const Key('inbox_menu')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const Key('inbox_menu_browse')));
+  await _waitForFinder(
+    tester,
+    find.byKey(const Key('inbox_shortcut_browse')),
+  );
+  await tester.tap(find.byKey(const Key('inbox_shortcut_browse')));
   await tester.pumpAndSettle();
   await _waitForFinder(tester, find.byType(BrowsePage));
   expect(find.text(_projectName), findsOneWidget);

@@ -1539,10 +1539,8 @@ class AppStrings {
       _zh ? '用整理功能，大约一分钟' : 'Takes about a minute with triage';
   String get triageAction => _zh ? '整理' : 'Triage';
 
-  /// D01 右上角「更多」菜单：把 D/G/K 里没有独立 Tab 的入口都收在这里。
-  String get inboxMenuTitle => _zh ? '更多' : 'More';
+  /// D01 首屏直出的入口：搜索 / 通知在标题栏，项目与矩阵是常驻快捷卡。
   String get inboxMenuBrowse => _zh ? '浏览项目' : 'Browse projects';
-  String get inboxMenuTriage => _zh ? '整理收件箱' : 'Triage inbox';
   String get inboxMenuPriority => _zh ? '优先级矩阵' : 'Priority matrix';
   String get inboxMenuNotifications => _zh ? '通知' : 'Notifications';
   String get inboxMenuSearch => _zh ? '搜索' : 'Search';
