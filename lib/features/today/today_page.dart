@@ -7,6 +7,7 @@ import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/desktop_layout.dart';
 import 'package:anchor_app/core/assistant_api.dart';
+import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/auth_repository.dart';
 import 'package:anchor_app/core/auth_scope.dart';
 import 'package:anchor_app/core/connectivity_monitor.dart';
@@ -22,6 +23,7 @@ import 'package:anchor_app/features/assistant/assistant_home_page.dart';
 import 'package:anchor_app/features/calendar/calendar_data.dart';
 import 'package:anchor_app/features/capture/task_detail_bridge.dart';
 import 'package:anchor_app/features/capture/task_detail_data.dart';
+import 'package:anchor_app/features/capture/reminder_limit_guard.dart';
 import 'package:anchor_app/features/capture/task_detail_page.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/features/profile/profile_page.dart';
@@ -176,7 +178,14 @@ class _TodayPageState extends State<TodayPage> {
   void _queueDetailSave(String taskId, TaskDetail detail) {
     _persistQueue = _persistQueue
         .then((_) => _applyDetail(taskId, detail))
-        .catchError((Object _) {
+        .catchError((Object error) async {
+          if (!mounted) return;
+          if (error is ApiException &&
+              await handleReminderLimitError(context, error)) {
+            final TaskStore? store = _store;
+            if (store != null) unawaited(store.load(force: true));
+            return;
+          }
           if (!mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(

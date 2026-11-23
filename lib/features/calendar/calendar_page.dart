@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/desktop_layout.dart';
 import 'package:anchor_app/core/task_api.dart';
 import 'package:anchor_app/core/task_scope.dart';
@@ -19,6 +20,7 @@ import 'package:anchor_app/features/calendar/widgets/month_board.dart';
 import 'package:anchor_app/features/calendar/widgets/unscheduled_sheet.dart';
 import 'package:anchor_app/features/calendar/widgets/week_timeline.dart';
 import 'package:anchor_app/features/capture/task_detail_bridge.dart';
+import 'package:anchor_app/features/capture/reminder_limit_guard.dart';
 import 'package:anchor_app/features/capture/task_detail_data.dart';
 import 'package:anchor_app/features/capture/task_detail_page.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
@@ -112,7 +114,13 @@ class _CalendarPageState extends State<CalendarPage> {
         .then((_) async {
           await tasks.updateTask(taskId, patch);
         })
-        .catchError((Object _) {
+        .catchError((Object error) async {
+          if (!mounted) return;
+          if (error is ApiException &&
+              await handleReminderLimitError(context, error)) {
+            unawaited(tasks.load(force: true));
+            return;
+          }
           if (mounted) _showSyncError();
         });
   }

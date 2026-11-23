@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
+import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/notification_scope.dart';
 import 'package:anchor_app/core/task_api.dart';
 import 'package:anchor_app/core/task_scope.dart';
 import 'package:anchor_app/core/task_store.dart';
+import 'package:anchor_app/features/capture/reminder_limit_guard.dart';
 import 'package:anchor_app/features/capture/task_detail_bridge.dart';
 import 'package:anchor_app/features/capture/task_detail_data.dart';
 import 'package:anchor_app/features/capture/task_detail_page.dart';
@@ -140,8 +142,13 @@ class _NotificationsCenterPageState extends State<NotificationsCenterPage> {
   ) async {
     try {
       await tasks.updateTask(id, patch);
-    } catch (_) {
-      // 详情页本身不弹错误，这里保持静默，下一次刷新会回到服务端状态。
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      if (await handleReminderLimitError(context, error)) {
+        unawaited(tasks.load(force: true));
+        return;
+      }
+      // 其他错误详情页本身不弹，下一次刷新会回到服务端状态。
     }
   }
 

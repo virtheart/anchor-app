@@ -1366,7 +1366,7 @@ class AppStrings {
       : 'One payment. Every non-AI feature, forever.';
   List<List<String>> get paywallFeatures => _zh
       ? const <List<String>>[
-          <String>['不限任务提醒', '想设多少提醒就设多少，不再受 3 个限制'],
+          <String>['不限任务提醒', '想设多少提醒就设多少，不再受免费版上限限制'],
           <String>['完整历史与高级统计', '查看全部历史记录与更深的完成趋势'],
           <String>['协作与数据导出', '共享项目协作，随时导出自己的数据'],
         ]
@@ -1381,6 +1381,14 @@ class AppStrings {
             'Share projects and export your data',
           ],
         ];
+  String get reminderLimitTitle =>
+      _zh ? '提醒数量已达上限' : 'Reminder limit reached';
+  String get reminderLimitBody => _zh
+      ? '免费版可同时保留的提醒数量已达上限，开通 Pro 后可无限设置。'
+      : 'You have reached the free-plan reminder limit. Upgrade to Pro for unlimited reminders.';
+  String get reminderLimitKnown => _zh ? '知道了' : 'Got it';
+  String get reminderLimitUpgrade => _zh ? '去开通' : 'Upgrade';
+
   String get paywallRedeemCta => _zh ? '使用兑换码开通 Pro' : 'Redeem Pro with a code';
   String get paywallBuyCta =>
       _zh ? '支付宝支付 · 永久开通' : 'Pay with Alipay · Lifetime';
