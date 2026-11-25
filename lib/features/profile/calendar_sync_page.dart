@@ -33,7 +33,7 @@ class _CalendarSyncPageState extends State<CalendarSyncPage> {
     AppSettings settings,
   ) async {
     setState(() => _working = true);
-    final CalendarSyncResult result = await service.enable(tasks.tasks);
+    final CalendarSyncResult result = await service.enable(tasks.allTasks);
     if (!mounted) return;
     setState(() => _working = false);
     if (result.permissionDenied) {
@@ -83,7 +83,7 @@ class _CalendarSyncPageState extends State<CalendarSyncPage> {
   ) async {
     setState(() => _working = true);
     final CalendarSyncResult result = await service.sync(
-      tasks.tasks,
+      tasks.allTasks,
       force: true,
     );
     if (!mounted) return;

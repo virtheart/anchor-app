@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -17,7 +19,6 @@ TaskData _task(String id, {String title = 'Task', bool done = false}) =>
       todayGroup: 'later',
       isHighlighted: false,
       reminder: 'ten_minutes_before',
-      remindAtPlace: false,
       repeatKind: 'never',
       repeatWeekdays: const <int>[],
       repeatEnd: 'never',
@@ -35,6 +36,8 @@ class _FakeApi implements TaskApi {
   final List<String> updated = <String>[];
   final List<String> created = <String>[];
   int createCount = 0;
+  Completer<void>? updateGate;
+  Completer<void>? updateStarted;
 
   Never _offlineError() => throw const ApiException(detail: '网络连接失败');
 
@@ -80,6 +83,8 @@ class _FakeApi implements TaskApi {
   @override
   Future<TaskData> updateTask(String taskId, Map<String, dynamic> patch) async {
     if (offline) _offlineError();
+    updateStarted?.complete();
+    await updateGate?.future;
     updated.add(taskId);
     final TaskData current = tasks.firstWhere(
       (TaskData item) => item.id == taskId,
@@ -181,6 +186,35 @@ void main() {
     expect(api.updated, <String>['t1']);
     expect(store.tasks.single.done, isTrue);
     expect(store.offline, isFalse);
+    store.dispose();
+  });
+
+  test('回放期间新增的离线操作不会被旧队列快照覆盖', () async {
+    final TaskOutbox outbox = TaskOutbox(prefs: prefs);
+    final TaskCache cache = TaskCache(prefs: prefs);
+    cache.saveTasks('u1', <TaskData>[_task('t1')]);
+    final _FakeApi api = _FakeApi(
+      offline: true,
+      tasks: <TaskData>[_task('t1')],
+    );
+    final TaskStore store = TaskStore(api, cache: cache, outbox: outbox);
+    store.bindUser('u1');
+    await store.load();
+    await store.setDone('t1', true);
+
+    api.offline = false;
+    api.updateGate = Completer<void>();
+    api.updateStarted = Completer<void>();
+    final Future<void> replay = store.flushOutbox();
+    await api.updateStarted!.future;
+    api.offline = true;
+    await store.setDone('t1', false);
+    api.updateGate!.complete();
+    await replay;
+
+    expect(api.updated, <String>['t1']);
+    expect(outbox.read('u1').single.payload['done'], isFalse);
+    expect(store.pendingChanges, 1);
     store.dispose();
   });
 

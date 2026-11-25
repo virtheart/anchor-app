@@ -20,6 +20,9 @@ class CaptureResult {
     this.repeat = const RepeatSetting(),
     this.endDate,
     this.dailyReminderTime,
+    this.durationMinutes = 60,
+    this.reminder = ReminderOption.none,
+    this.scheduleWasEdited = false,
   });
 
   final CaptureDraft draft;
@@ -31,6 +34,9 @@ class CaptureResult {
 
   final DateTime? endDate;
   final TimeOfDay? dailyReminderTime;
+  final int durationMinutes;
+  final ReminderOption reminder;
+  final bool scheduleWasEdited;
 }
 
 /// C01 Smart Capture：浮在页面之上、贴着键盘的记录卡。
@@ -95,6 +101,9 @@ class _CapturePageState extends State<CapturePage>
   CaptureDraft _draft = const CaptureDraft();
   String? _projectId;
   RepeatSetting _repeat = const RepeatSetting();
+  int _durationMinutes = 60;
+  ReminderOption _reminder = ReminderOption.none;
+  bool _scheduleWasEdited = false;
 
   @override
   void didChangeDependencies() {
@@ -133,6 +142,9 @@ class _CapturePageState extends State<CapturePage>
         repeat: _repeat,
         endDate: _draft.endDate,
         dailyReminderTime: _draft.dailyReminderTime,
+        durationMinutes: _durationMinutes,
+        reminder: _reminder,
+        scheduleWasEdited: _scheduleWasEdited,
       ),
     );
   }
@@ -160,6 +172,9 @@ class _CapturePageState extends State<CapturePage>
         time: _draft.time,
         endDate: _draft.endDate,
         dailyReminderTime: _draft.dailyReminderTime,
+        durationMinutes: _durationMinutes,
+        reminder: _reminder,
+        repeat: _repeat,
       ),
     );
     if (!mounted || value == null) return;
@@ -175,6 +190,9 @@ class _CapturePageState extends State<CapturePage>
         clearSpan: value.endDate == null,
       );
       _repeat = value.repeat;
+      _durationMinutes = value.durationMinutes;
+      _reminder = value.reminder;
+      _scheduleWasEdited = true;
     });
     _focus.requestFocus();
   }

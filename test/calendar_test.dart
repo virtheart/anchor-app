@@ -105,7 +105,6 @@ TaskData _task(
   scheduledTime: scheduledTime,
   durationMinutes: durationMinutes,
   reminder: 'ten_minutes_before',
-  remindAtPlace: false,
   repeatKind: 'never',
   repeatWeekdays: const <int>[],
   repeatEnd: 'never',

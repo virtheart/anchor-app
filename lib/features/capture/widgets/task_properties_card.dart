@@ -38,8 +38,20 @@ class TaskPropertiesCard extends StatelessWidget {
   final DateTime? today;
 
   String get _reminderText {
-    if (detail.remindAtPlace) return strings.captureReminderPlaceBody;
+    if (detail.date == null || detail.reminder == ReminderOption.none) {
+      return strings.captureReminderNone;
+    }
+    if (detail.endDate != null) {
+      final TimeOfDay time =
+          detail.dailyReminderTime ??
+          detail.time ??
+          const TimeOfDay(hour: 9, minute: 0);
+      final String clock = '${time.hour.toString().padLeft(2, '0')}:'
+          '${time.minute.toString().padLeft(2, '0')}';
+      return strings.captureDailyReminderValue(clock);
+    }
     return switch (detail.reminder) {
+      ReminderOption.none => strings.captureReminderNone,
       ReminderOption.atTime => strings.captureReminderAt(
         detail.time ?? const TimeOfDay(hour: 9, minute: 0),
       ),
@@ -50,6 +62,7 @@ class TaskPropertiesCard extends StatelessWidget {
 
   String get _dateText {
     final DateTime date = detail.date ?? (today ?? DateTime.now());
+    if (detail.date == null) return strings.captureScheduleNoDate;
     return strings.captureDateValue(date, today ?? DateTime.now(), detail.time);
   }
 

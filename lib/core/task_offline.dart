@@ -164,10 +164,20 @@ class TaskOutbox {
   Future<void> enqueue(String userId, PendingTaskOp op) =>
       replace(userId, <PendingTaskOp>[...read(userId), op]);
 
-  Future<void> replace(String userId, List<PendingTaskOp> ops) {
+  Future<void> removeFirst(String userId, int count) =>
+      _mutate(userId, (List<PendingTaskOp> ops) => ops.skip(count).toList());
+
+  Future<void> replace(String userId, List<PendingTaskOp> ops) =>
+      _mutate(userId, (_) => ops);
+
+  Future<void> _mutate(
+    String userId,
+    List<PendingTaskOp> Function(List<PendingTaskOp>) mutate,
+  ) {
     _writeQueue = _writeQueue.then((_) async {
       final SharedPreferences? prefs = this.prefs;
       if (prefs == null) return;
+      final List<PendingTaskOp> ops = mutate(read(userId));
       if (ops.isEmpty) {
         await prefs.remove(_key(userId));
         return;

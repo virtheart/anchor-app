@@ -12,16 +12,14 @@ class TimeReminderValue {
     required this.time,
     required this.durationMinutes,
     required this.reminder,
-    required this.remindAtPlace,
   });
 
   final TimeOfDay time;
   final int durationMinutes;
   final ReminderOption reminder;
-  final bool remindAtPlace;
 }
 
-/// C04 Time & reminder：滚轮选时间、时长胶囊、三档提醒 + 地点提醒。
+/// C04 Time & reminder：滚轮选时间、时长胶囊、按需提醒。
 class TimeReminderSheet extends StatefulWidget {
   const TimeReminderSheet({
     super.key,
@@ -29,7 +27,6 @@ class TimeReminderSheet extends StatefulWidget {
     required this.time,
     required this.durationMinutes,
     required this.reminder,
-    required this.remindAtPlace,
     this.date,
     this.now,
   });
@@ -38,7 +35,6 @@ class TimeReminderSheet extends StatefulWidget {
   final TimeOfDay time;
   final int durationMinutes;
   final ReminderOption reminder;
-  final bool remindAtPlace;
 
   /// 任务所在日期；没有日期的任务不会排提醒，也就不校验提前量。
   final DateTime? date;
@@ -47,7 +43,6 @@ class TimeReminderSheet extends StatefulWidget {
   final DateTime? now;
 
   static const Key timeWheelKey = Key('time_reminder_wheel');
-  static const Key placeRowKey = Key('time_reminder_place');
   static const List<int> durations = <int>[15, 30, 45, 60, 120];
 
   static Future<TimeReminderValue?> show(
@@ -56,18 +51,16 @@ class TimeReminderSheet extends StatefulWidget {
     required TimeOfDay time,
     required int durationMinutes,
     required ReminderOption reminder,
-    required bool remindAtPlace,
     DateTime? date,
     DateTime? now,
   }) => AnchorSheet.show<TimeReminderValue>(
     context,
-    height: CaptureSheetScaffold.sheetHeight(context, 690),
+    height: CaptureSheetScaffold.sheetHeight(context, 680),
     child: TimeReminderSheet(
       strings: strings,
       time: time,
       durationMinutes: durationMinutes,
       reminder: reminder,
-      remindAtPlace: remindAtPlace,
       date: date,
       now: now,
     ),
@@ -83,7 +76,6 @@ class _TimeReminderSheetState extends State<TimeReminderSheet> {
   late TimeOfDay _time = widget.time;
   late int _duration = widget.durationMinutes;
   late ReminderOption _reminder = widget.reminder;
-  late bool _place = widget.remindAtPlace;
 
   late final FixedExtentScrollController _hour = FixedExtentScrollController(
     initialItem: _hourIndex,
@@ -111,9 +103,13 @@ class _TimeReminderSheetState extends State<TimeReminderSheet> {
 
   /// 提前 10 分钟 / 1 小时的提醒时刻必须还在未来，否则到点前叫不醒用户。
   bool _reminderAvailable(ReminderOption option) {
-    if (option == ReminderOption.atTime || widget.date == null) return true;
+    if (option == ReminderOption.none ||
+        option == ReminderOption.atTime ||
+        widget.date == null) {
+      return true;
+    }
     final int minutes = switch (option) {
-      ReminderOption.atTime => 0,
+      ReminderOption.none || ReminderOption.atTime => 0,
       ReminderOption.tenMinutesBefore => 10,
       ReminderOption.oneHourBefore => 60,
     };
@@ -175,7 +171,6 @@ class _TimeReminderSheetState extends State<TimeReminderSheet> {
       reminder: _reminderAvailable(_reminder)
           ? _reminder
           : ReminderOption.atTime,
-      remindAtPlace: _place,
     ),
   );
 
@@ -226,6 +221,13 @@ class _TimeReminderSheetState extends State<TimeReminderSheet> {
           ),
           const SizedBox(height: 10),
           CaptureRadioRow(
+            key: const Key('reminder_none'),
+            label: s.captureReminderNone,
+            selected: _reminder == ReminderOption.none,
+            onTap: () => setState(() => _reminder = ReminderOption.none),
+          ),
+          const SizedBox(height: 8),
+          CaptureRadioRow(
             label: s.captureReminderAt(_time),
             selected: _reminder == ReminderOption.atTime,
             onTap: () => setState(() => _reminder = ReminderOption.atTime),
@@ -255,8 +257,6 @@ class _TimeReminderSheetState extends State<TimeReminderSheet> {
               ),
             ),
           ],
-          const SizedBox(height: 18),
-          _placeRow(s, c),
         ],
       ),
     );
@@ -380,71 +380,6 @@ class _TimeReminderSheetState extends State<TimeReminderSheet> {
                 color: selected ? c.textOnPrimary : c.textPrimary,
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _placeRow(AppStrings s, AppSemanticColors c) {
-    return Semantics(
-      button: true,
-      selected: _place,
-      label: s.captureReminderPlace,
-      child: GestureDetector(
-        key: TimeReminderSheet.placeRowKey,
-        onTap: () => setState(() => _place = !_place),
-        behavior: HitTestBehavior.opaque,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(
-            children: <Widget>[
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: _place ? c.bgSubtle : c.bgSurface,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  border: Border.all(color: c.borderSubtle),
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  Icons.place_outlined,
-                  size: 22,
-                  color: c.textPrimary,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      s.captureReminderPlace,
-                      style: AppTextStyles.bodyLargeRegular.copyWith(
-                        color: c.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      s.captureReminderPlaceBody,
-                      style: AppTextStyles.bodyMediumRegular.copyWith(
-                        color: c.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              if (_place)
-                Icon(Icons.check_rounded, size: 22, color: c.textPrimary)
-              else
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: 22,
-                  color: c.borderStrong,
-                ),
-            ],
           ),
         ),
       ),

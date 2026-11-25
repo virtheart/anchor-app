@@ -32,6 +32,7 @@ class TaskDetailPage extends StatefulWidget {
     required this.store,
     this.now,
     this.initialDetail,
+    this.focusReason,
     this.onChanged,
     this.onSkip,
   });
@@ -39,6 +40,9 @@ class TaskDetailPage extends StatefulWidget {
   final TodayTask task;
   final TaskDetailStore store;
   final TaskDetail? initialDetail;
+
+  /// 当前焦点的 AI 入选理由；首页卡片上会被截断，详情页展示全文。
+  final String? focusReason;
 
   /// 真实任务仓接入时，每次保存都把完整详情回写为 PATCH。
   final ValueChanged<TaskDetail>? onChanged;
@@ -60,6 +64,7 @@ class TaskDetailPage extends StatefulWidget {
   static const Key moreSubtasksKey = Key('task_more_subtasks');
   static const Key moreActivityKey = Key('task_more_activity');
   static const Key moreSkipKey = Key('task_more_skip');
+  static const Key focusReasonKey = Key('task_detail_focus_reason');
 
   static Future<void> push(
     BuildContext context, {
@@ -67,6 +72,7 @@ class TaskDetailPage extends StatefulWidget {
     required TaskDetailStore store,
     DateTime? now,
     TaskDetail? initialDetail,
+    String? focusReason,
     ValueChanged<TaskDetail>? onChanged,
     Future<void> Function()? onSkip,
   }) {
@@ -75,6 +81,7 @@ class TaskDetailPage extends StatefulWidget {
       store: store,
       now: now,
       initialDetail: initialDetail,
+      focusReason: focusReason,
       onChanged: onChanged,
       onSkip: onSkip,
     );
@@ -259,7 +266,6 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
         time: _detail.time,
         durationMinutes: _detail.durationMinutes,
         reminder: _detail.reminder,
-        remindAtPlace: _detail.remindAtPlace,
         endDate: _detail.endDate,
         dailyReminderTime: _detail.dailyReminderTime,
         repeat: _detail.repeat,
@@ -271,12 +277,13 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
         date: value.date,
         replaceDate: true,
         time: value.time,
+        replaceTime: true,
         durationMinutes: value.durationMinutes,
         reminder: value.reminder,
-        remindAtPlace: value.remindAtPlace,
         endDate: value.endDate,
         replaceEndDate: true,
         dailyReminderTime: value.dailyReminderTime,
+        replaceDailyReminderTime: true,
         clearSpan: value.endDate == null,
         repeat: value.repeat,
       ),
@@ -284,13 +291,16 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
   }
 
   Future<void> _openTimeReminder() async {
+    if (_detail.date == null || _detail.endDate != null) {
+      await _openSchedule();
+      return;
+    }
     final TimeReminderValue? value = await TimeReminderSheet.show(
       context,
       strings: AppStrings.of(context),
       time: _detail.time ?? const TimeOfDay(hour: 9, minute: 0),
       durationMinutes: _detail.durationMinutes,
       reminder: _detail.reminder,
-      remindAtPlace: _detail.remindAtPlace,
       date: _detail.date,
       now: widget.now,
     );
@@ -300,7 +310,6 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
         time: value.time,
         durationMinutes: value.durationMinutes,
         reminder: value.reminder,
-        remindAtPlace: value.remindAtPlace,
       ),
     );
   }
@@ -585,6 +594,48 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
             ),
           ),
           const SizedBox(height: 20),
+          if (widget.focusReason?.trim().isNotEmpty ?? false) ...<Widget>[
+            Container(
+              key: TaskDetailPage.focusReasonKey,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: c.accentSkySubtle,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Icon(
+                    Icons.auto_awesome_outlined,
+                    size: 18,
+                    color: c.accentSky,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          s.taskDetailFocusReason,
+                          style: AppTextStyles.captionRegular.copyWith(
+                            color: c.textTertiary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          widget.focusReason!.trim(),
+                          style: AppTextStyles.bodyMediumRegular.copyWith(
+                            color: c.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
           if (snooze != null) ...<Widget>[
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

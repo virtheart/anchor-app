@@ -13,6 +13,7 @@ import 'package:anchor_app/core/task_scope.dart';
 import 'package:anchor_app/core/task_store.dart';
 import 'package:anchor_app/features/capture/capture_page.dart';
 import 'package:anchor_app/features/capture/capture_parser.dart';
+import 'package:anchor_app/features/capture/task_detail_data.dart';
 import 'package:anchor_app/features/calendar/calendar_data.dart';
 import 'package:anchor_app/features/habits/habit_scope.dart';
 import 'package:anchor_app/features/habits/habits_data.dart';
@@ -121,11 +122,15 @@ class _HomePageState extends State<HomePage> {
     try {
       await _inbox.addCaptured(
         title: draft.title,
-        dueLabel: _dueLabel(draft, s),
+        dueLabel: result.scheduleWasEdited && draft.date == null
+            ? null
+            : _dueLabel(draft, s),
         priority: _priority(draft.priority),
         projectId: result.projectId,
         scheduledOn: draft.date,
         scheduledTime: draft.time,
+        durationMinutes: result.durationMinutes,
+        reminder: result.reminder.apiValue,
         endOn: result.endDate,
         dailyReminderTime: result.dailyReminderTime == null
             ? null
@@ -135,6 +140,7 @@ class _HomePageState extends State<HomePage> {
         repeatEnd: result.repeat.apiEnd,
         repeatEndOn: result.repeat.apiEndOn,
         repeatCount: result.repeat.apiCount,
+        inferDateFromTime: !result.scheduleWasEdited,
       );
     } catch (_) {
       if (!mounted) return;

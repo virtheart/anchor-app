@@ -56,6 +56,10 @@
 		<string>weixinULAPI</string>
 		<string>weixinURLParamsAPI</string>
 		<string>wechat</string>
+		<string>douyinopensdk</string>
+		<string>douyinliteopensdk</string>
+		<string>douyinsharesdk</string>
+		<string>snssdk1128</string>
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>

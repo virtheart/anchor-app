@@ -8,14 +8,15 @@ import 'package:anchor_app/features/capture/repeat_sheet.dart';
 import 'package:anchor_app/features/capture/widgets/capture_sheet.dart';
 import 'package:anchor_app/widgets/anchor_sheet.dart';
 
-/// C03 点 Done 回传的完整安排。C01 只用到日期与时间，C07 全都要。
+enum ScheduleMode { single, span, repeat }
+
+/// C03 点 Done 回传的完整安排。三种模式互斥，保存前统一清理冲突字段。
 class ScheduleSelection {
   const ScheduleSelection({
     this.date,
     this.time,
     this.durationMinutes = 60,
-    this.reminder = ReminderOption.atTime,
-    this.remindAtPlace = false,
+    this.reminder = ReminderOption.none,
     this.endDate,
     this.dailyReminderTime,
     this.repeat = const RepeatSetting(),
@@ -25,14 +26,50 @@ class ScheduleSelection {
   final TimeOfDay? time;
   final int durationMinutes;
   final ReminderOption reminder;
-  final bool remindAtPlace;
-
-  /// 区间任务的结束日期；为空表示单日任务。
   final DateTime? endDate;
-
-  /// 每日提醒时刻；为空时沿用开始时间。
   final TimeOfDay? dailyReminderTime;
   final RepeatSetting repeat;
+
+  ScheduleMode get mode {
+    if (date == null) return ScheduleMode.single;
+    if (repeat.kind != RepeatKind.never) return ScheduleMode.repeat;
+    if (endDate != null && endDate!.isAfter(date!)) return ScheduleMode.span;
+    return ScheduleMode.single;
+  }
+
+  ScheduleSelection get normalized {
+    if (date == null) {
+      return ScheduleSelection(durationMinutes: durationMinutes);
+    }
+    switch (mode) {
+      case ScheduleMode.single:
+        return ScheduleSelection(
+          date: date,
+          time: time,
+          durationMinutes: durationMinutes,
+          reminder: reminder,
+        );
+      case ScheduleMode.span:
+        return ScheduleSelection(
+          date: date,
+          durationMinutes: durationMinutes,
+          reminder: reminder == ReminderOption.none
+              ? ReminderOption.none
+              : ReminderOption.atTime,
+          endDate: endDate,
+          dailyReminderTime:
+              dailyReminderTime ?? time ?? const TimeOfDay(hour: 9, minute: 0),
+        );
+      case ScheduleMode.repeat:
+        return ScheduleSelection(
+          date: date,
+          time: time,
+          durationMinutes: durationMinutes,
+          reminder: reminder,
+          repeat: repeat,
+        );
+    }
+  }
 }
 
 /// C03 Schedule：快捷日期 + 月历 + 时间 / 重复入口。
@@ -53,11 +90,13 @@ class ScheduleSheet extends StatefulWidget {
   final DateTime? now;
 
   static const Key calendarKey = Key('schedule_calendar');
+  static const Key singleModeKey = Key('schedule_single_mode');
+  static const Key spanModeKey = Key('schedule_span_mode');
+  static const Key repeatModeKey = Key('schedule_repeat_mode');
   static const Key timeRowKey = Key('schedule_time_row');
-  static const Key spanRowKey = Key('schedule_span_row');
+  static const Key reminderRowKey = Key('schedule_reminder_row');
   static const Key dailyReminderRowKey = Key('schedule_daily_reminder_row');
   static const Key repeatRowKey = Key('schedule_repeat_row');
-  static const Key summaryKey = Key('schedule_summary');
   static const Key todayKey = Key('schedule_today');
   static const Key tomorrowKey = Key('schedule_tomorrow');
   static const Key weekendKey = Key('schedule_weekend');
@@ -71,7 +110,7 @@ class ScheduleSheet extends StatefulWidget {
     DateTime? now,
   }) => AnchorSheet.show<ScheduleSelection>(
     context,
-    height: CaptureSheetScaffold.sheetHeight(context, 736),
+    height: CaptureSheetScaffold.sheetHeight(context, 760),
     child: ScheduleSheet(strings: strings, initial: initial, now: now),
   );
 
@@ -84,10 +123,11 @@ class _ScheduleSheetState extends State<ScheduleSheet> {
   late TimeOfDay? _time = widget.initial.time;
   late int _duration = widget.initial.durationMinutes;
   late ReminderOption _reminder = widget.initial.reminder;
-  late bool _place = widget.initial.remindAtPlace;
   late DateTime? _endDate = widget.initial.endDate;
   late TimeOfDay? _dailyReminderTime = widget.initial.dailyReminderTime;
   late RepeatSetting _repeat = widget.initial.repeat;
+  late ScheduleMode _mode = widget.initial.mode;
+  bool _pickingSpanEnd = false;
   late DateTime _month;
 
   DateTime get _today {
@@ -95,91 +135,153 @@ class _ScheduleSheetState extends State<ScheduleSheet> {
     return DateTime(base.year, base.month, base.day);
   }
 
+  ScheduleSelection get _selection => ScheduleSelection(
+    date: _date,
+    time: _time,
+    durationMinutes: _duration,
+    reminder: _reminder,
+    endDate: _endDate,
+    dailyReminderTime: _dailyReminderTime,
+    repeat: _repeat,
+  );
+
   @override
   void initState() {
     super.initState();
     final DateTime anchor = _date ?? _today;
     _month = DateTime(anchor.year, anchor.month);
+    if (_mode == ScheduleMode.span && _reminder != ReminderOption.none) {
+      _reminder = ReminderOption.atTime;
+    }
   }
 
   void _pickDate(DateTime? date) {
     setState(() {
-      _date = date;
       if (date == null) {
+        _date = null;
+        _time = null;
+        _reminder = ReminderOption.none;
         _endDate = null;
+        _dailyReminderTime = null;
+        _repeat = const RepeatSetting();
+        _pickingSpanEnd = false;
+        return;
+      }
+
+      if (_mode == ScheduleMode.span) {
+        if (!_pickingSpanEnd || _date == null) {
+          _date = date;
+          _endDate = DateTime(date.year, date.month, date.day + 1);
+          _pickingSpanEnd = true;
+        } else {
+          final DateTime start = date.isBefore(_date!) ? date : _date!;
+          final DateTime end = date.isAfter(_date!)
+              ? date
+              : DateTime(_date!.year, _date!.month, _date!.day + 1);
+          _date = start;
+          _endDate = end;
+          _pickingSpanEnd = false;
+        }
       } else {
-        if (_endDate != null && _endDate!.isBefore(date)) _endDate = null;
-        _month = DateTime(date.year, date.month);
+        _date = date;
+      }
+      _month = DateTime(date.year, date.month);
+    });
+  }
+
+  void _setMode(ScheduleMode mode) {
+    if (mode == _mode) return;
+    setState(() {
+      _mode = mode;
+      switch (mode) {
+        case ScheduleMode.single:
+          _endDate = null;
+          _dailyReminderTime = null;
+          _repeat = const RepeatSetting();
+          _pickingSpanEnd = false;
+          break;
+        case ScheduleMode.span:
+          _repeat = const RepeatSetting();
+          _pickingSpanEnd = false;
+          if (_date != null &&
+              (_endDate == null || !_endDate!.isAfter(_date!))) {
+            _endDate = DateTime(_date!.year, _date!.month, _date!.day + 1);
+          }
+          _dailyReminderTime ??= _time ?? const TimeOfDay(hour: 9, minute: 0);
+          _time = null;
+          if (_reminder != ReminderOption.none) {
+            _reminder = ReminderOption.atTime;
+          }
+          break;
+        case ScheduleMode.repeat:
+          _endDate = null;
+          _dailyReminderTime = null;
+          _pickingSpanEnd = false;
+          if (_repeat.kind == RepeatKind.never) {
+            _repeat = const RepeatSetting(kind: RepeatKind.daily);
+          }
+          break;
       }
     });
   }
 
-  Future<void> _pickSpan(AppStrings s) async {
-    if (_date == null) return;
-    final int? days = await showDialog<int>(
-      context: context,
-      builder: (BuildContext dialogContext) => SimpleDialog(
-        title: Text(s.captureSpanLabel),
-        children: <Widget>[
-          for (final int value in const <int>[1, 2, 3, 5, 7, 14, 30])
-            SimpleDialogOption(
-              onPressed: () => Navigator.of(dialogContext).pop(value),
-              child: Text(s.captureSpanValue(value)),
-            ),
-        ],
-      ),
-    );
-    if (days == null || !mounted) return;
-    setState(() {
-      _endDate = days <= 1 || _date == null
-          ? null
-          : DateTime(_date!.year, _date!.month, _date!.day + days - 1);
-    });
-  }
-
   Future<void> _pickDailyReminderTime(AppStrings s) async {
-    final bool? choose = await showDialog<bool>(
+    final TimeOfDay defaultTime =
+        _dailyReminderTime ?? _time ?? const TimeOfDay(hour: 9, minute: 0);
+    final String? choice = await showDialog<String>(
       context: context,
       builder: (BuildContext dialogContext) => SimpleDialog(
         title: Text(s.captureDailyReminderLabel),
         children: <Widget>[
           SimpleDialogOption(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(s.captureDailyReminderFollow),
+            onPressed: () => Navigator.of(dialogContext).pop('none'),
+            child: Text(s.captureReminderNone),
           ),
           SimpleDialogOption(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
+            onPressed: () => Navigator.of(dialogContext).pop('default'),
+            child: Text(s.captureDailyReminderValue(_clock(defaultTime))),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(dialogContext).pop('custom'),
             child: Text(s.captureTimeLabel),
           ),
         ],
       ),
     );
-    if (choose == null || !mounted) return;
-    if (!choose) {
-      _clearDailyReminderTime();
+    if (choice == null || !mounted) return;
+    if (choice == 'none') {
+      setState(() {
+        _reminder = ReminderOption.none;
+        _dailyReminderTime = null;
+      });
+      return;
+    }
+    if (choice == 'default') {
+      setState(() {
+        _reminder = ReminderOption.atTime;
+        _dailyReminderTime = defaultTime;
+      });
       return;
     }
     final TimeOfDay? picked = await showTimePicker(
       context: context,
-      initialTime: _dailyReminderTime ?? _time ?? const TimeOfDay(hour: 9, minute: 0),
+      initialTime: defaultTime,
     );
     if (picked == null || !mounted) return;
-    setState(() => _dailyReminderTime = picked);
-  }
-
-  void _clearDailyReminderTime() {
-    if (!mounted) return;
-    setState(() => _dailyReminderTime = null);
+    setState(() {
+      _reminder = ReminderOption.atTime;
+      _dailyReminderTime = picked;
+    });
   }
 
   Future<void> _editTime() async {
+    if (_date == null) return;
     final TimeReminderValue? value = await TimeReminderSheet.show(
       context,
       strings: widget.strings,
       time: _time ?? const TimeOfDay(hour: 9, minute: 0),
       durationMinutes: _duration,
       reminder: _reminder,
-      remindAtPlace: _place,
       date: _date,
       now: widget.now,
     );
@@ -188,38 +290,29 @@ class _ScheduleSheetState extends State<ScheduleSheet> {
       _time = value.time;
       _duration = value.durationMinutes;
       _reminder = value.reminder;
-      _place = value.remindAtPlace;
     });
   }
 
   Future<void> _editRepeat() async {
+    if (_date == null) return;
     final RepeatSetting? value = await RepeatSheet.show(
       context,
       strings: widget.strings,
       initial: _repeat,
       now: _today,
+      startOn: _date,
     );
     if (!mounted || value == null) return;
     setState(() => _repeat = value);
   }
 
-  void _done() => Navigator.of(context).pop(
-    ScheduleSelection(
-      date: _date,
-      time: _time,
-      durationMinutes: _duration,
-      reminder: _reminder,
-      remindAtPlace: _place,
-      endDate: _endDate,
-      dailyReminderTime: _dailyReminderTime,
-      repeat: _repeat,
-    ),
-  );
+  void _done() => Navigator.of(context).pop(_selection.normalized);
 
   @override
   Widget build(BuildContext context) {
     final AppStrings s = widget.strings;
     final AppSemanticColors c = AppSemanticColors.of(context);
+    final List<Widget> rows = _date == null ? const <Widget>[] : _rows(s);
 
     return CaptureSheetScaffold(
       strings: s,
@@ -228,131 +321,242 @@ class _ScheduleSheetState extends State<ScheduleSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          GestureDetector(
-            key: ScheduleSheet.summaryKey,
-            onTap: _editTime,
-            child: Container(
-              height: 56,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: c.bgSubtle,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: Row(
-                children: <Widget>[
-                  Icon(Icons.edit_outlined, size: 20, color: c.textSecondary),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      s.captureScheduleSummary(_date, _time, _duration),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.bodyLargeMedium.copyWith(
-                        color: c.textPrimary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+          _modeSelector(s, c),
+          const SizedBox(height: 8),
+          Text(
+            _modeHelp(s),
+            style: AppTextStyles.bodySmallRegular.copyWith(
+              color: c.textSecondary,
             ),
-          ),
-          const SizedBox(height: 10),
-          _quickRow(
-            key: ScheduleSheet.todayKey,
-            icon: Icons.wb_sunny_outlined,
-            label: s.captureScheduleToday,
-            value: s.captureScheduleDay(_today),
-            date: _today,
-          ),
-          _quickRow(
-            key: ScheduleSheet.tomorrowKey,
-            icon: Icons.wb_twilight_outlined,
-            label: s.captureScheduleTomorrow,
-            value: s.captureScheduleDay(_today.add(const Duration(days: 1))),
-            date: _today.add(const Duration(days: 1)),
-          ),
-          _quickRow(
-            key: ScheduleSheet.weekendKey,
-            icon: Icons.calendar_today_outlined,
-            label: s.captureScheduleWeekend,
-            value: s.captureScheduleDay(_thisWeekend(_today)),
-            date: _thisWeekend(_today),
-          ),
-          _quickRow(
-            key: ScheduleSheet.nextWeekKey,
-            icon: Icons.arrow_forward_rounded,
-            label: s.captureScheduleNextWeek,
-            value: s.calendarDateShort(_upcoming(_today, DateTime.monday)),
-            date: _upcoming(_today, DateTime.monday),
-          ),
-          _quickRow(
-            key: ScheduleSheet.noDateKey,
-            icon: Icons.cancel_outlined,
-            label: s.captureScheduleNoDate,
-            value: '',
-            date: null,
           ),
           const SizedBox(height: 14),
+          if (_mode == ScheduleMode.single) ...<Widget>[
+            _quickRow(
+              key: ScheduleSheet.todayKey,
+              icon: Icons.wb_sunny_outlined,
+              label: s.captureScheduleToday,
+              value: s.captureScheduleDay(_today),
+              date: _today,
+            ),
+            _quickRow(
+              key: ScheduleSheet.tomorrowKey,
+              icon: Icons.wb_twilight_outlined,
+              label: s.captureScheduleTomorrow,
+              value: s.captureScheduleDay(_today.add(const Duration(days: 1))),
+              date: _today.add(const Duration(days: 1)),
+            ),
+            _quickRow(
+              key: ScheduleSheet.weekendKey,
+              icon: Icons.calendar_today_outlined,
+              label: s.captureScheduleWeekend,
+              value: s.captureScheduleDay(_thisWeekend(_today)),
+              date: _thisWeekend(_today),
+            ),
+            _quickRow(
+              key: ScheduleSheet.nextWeekKey,
+              icon: Icons.arrow_forward_rounded,
+              label: s.captureScheduleNextWeek,
+              value: s.calendarDateShort(_upcoming(_today, DateTime.monday)),
+              date: _upcoming(_today, DateTime.monday),
+            ),
+            _quickRow(
+              key: ScheduleSheet.noDateKey,
+              icon: Icons.cancel_outlined,
+              label: s.captureScheduleNoDate,
+              value: '',
+              date: null,
+            ),
+          ],
+          if (_mode != ScheduleMode.single) ...<Widget>[
+            _fieldsCard(s, c, rows),
+            const SizedBox(height: 16),
+          ],
           _calendar(s, c),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: BoxDecoration(
-              color: c.bgSurface,
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-              border: Border.all(color: c.borderSubtle),
-            ),
-            child: Column(
-              children: <Widget>[
-                CaptureNavRow(
-                  key: ScheduleSheet.timeRowKey,
-                  icon: Icons.schedule_rounded,
-                  label: s.captureTimeLabel,
-                  value: _time == null
-                      ? s.captureNoTime
-                      : s.captureDurationRange(_date, _time, _duration),
-                  onTap: _editTime,
-                ),
-                Divider(height: 1, thickness: 1, color: c.borderSubtle),
-                CaptureNavRow(
-                  key: ScheduleSheet.spanRowKey,
-                  icon: Icons.date_range_outlined,
-                  label: s.captureSpanLabel,
-                  value: _endDate == null || _date == null
-                      ? s.captureSpanValue(1)
-                      : s.captureSpanValue(
-                          _endDate!.difference(_date!).inDays + 1,
-                        ),
-                  onTap: () => _pickSpan(s),
-                ),
-                Divider(height: 1, thickness: 1, color: c.borderSubtle),
-                CaptureNavRow(
-                  key: ScheduleSheet.dailyReminderRowKey,
-                  icon: Icons.alarm_on_outlined,
-                  label: s.captureDailyReminderLabel,
-                  value: _dailyReminderTime == null
-                      ? s.captureDailyReminderFollow
-                      : s.captureDailyReminderValue(
-                          '${_dailyReminderTime!.hour.toString().padLeft(2, '0')}:'
-                          '${_dailyReminderTime!.minute.toString().padLeft(2, '0')}',
-                        ),
-                  onTap: () => _pickDailyReminderTime(s),
-                ),
-                Divider(height: 1, thickness: 1, color: c.borderSubtle),
-                CaptureNavRow(
-                  key: ScheduleSheet.repeatRowKey,
-                  icon: Icons.sync_rounded,
-                  label: s.captureRepeatLabel,
-                  value: s.taskDetailText(_repeat.summaryKey()),
-                  onTap: _editRepeat,
-                ),
-              ],
-            ),
-          ),
+          if (_mode == ScheduleMode.single) ...<Widget>[
+            const SizedBox(height: 16),
+            _fieldsCard(s, c, rows),
+          ],
         ],
       ),
     );
   }
+
+  Widget _fieldsCard(AppStrings s, AppSemanticColors c, List<Widget> rows) =>
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(
+          color: c.bgSurface,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          border: Border.all(color: c.borderSubtle),
+        ),
+        child: rows.isEmpty
+            ? SizedBox(
+                height: 64,
+                child: Center(
+                  child: Text(
+                    s.captureSchedulePickDateFirst,
+                    style: AppTextStyles.bodyMediumRegular.copyWith(
+                      color: c.textSecondary,
+                    ),
+                  ),
+                ),
+              )
+            : Column(
+                children: <Widget>[
+                  for (int i = 0; i < rows.length; i++) ...<Widget>[
+                    if (i > 0)
+                      Divider(height: 1, thickness: 1, color: c.borderSubtle),
+                    rows[i],
+                  ],
+                ],
+              ),
+      );
+
+  List<Widget> _rows(AppStrings s) => switch (_mode) {
+    ScheduleMode.single => <Widget>[
+      CaptureNavRow(
+        key: ScheduleSheet.timeRowKey,
+        icon: Icons.schedule_rounded,
+        label: s.captureTimeLabel,
+        value: _time == null
+            ? s.captureNoTime
+            : s.captureDurationRange(_date, _time, _duration),
+        onTap: _editTime,
+      ),
+      CaptureNavRow(
+        key: ScheduleSheet.reminderRowKey,
+        icon: Icons.alarm_on_outlined,
+        label: s.captureReminderLabel,
+        value: _reminderValue(s),
+        onTap: _editTime,
+      ),
+    ],
+    ScheduleMode.span => <Widget>[
+      CaptureNavRow(
+        key: ScheduleSheet.dailyReminderRowKey,
+        icon: Icons.alarm_on_outlined,
+        label: s.captureDailyReminderLabel,
+        value: _dailyReminderValue(s),
+        onTap: () => _pickDailyReminderTime(s),
+      ),
+    ],
+    ScheduleMode.repeat => <Widget>[
+      CaptureNavRow(
+        key: ScheduleSheet.timeRowKey,
+        icon: Icons.schedule_rounded,
+        label: s.captureTimeLabel,
+        value: _time == null
+            ? s.captureNoTime
+            : s.captureDurationRange(_date, _time, _duration),
+        onTap: _editTime,
+      ),
+      CaptureNavRow(
+        key: ScheduleSheet.reminderRowKey,
+        icon: Icons.alarm_on_outlined,
+        label: s.captureReminderLabel,
+        value: _reminderValue(s),
+        onTap: _editTime,
+      ),
+      CaptureNavRow(
+        key: ScheduleSheet.repeatRowKey,
+        icon: Icons.sync_rounded,
+        label: s.captureRepeatLabel,
+        value: _repeatValue(s),
+        onTap: _editRepeat,
+      ),
+    ],
+  };
+
+  String _reminderValue(AppStrings s) => switch (_reminder) {
+    ReminderOption.none => s.captureReminderNone,
+    ReminderOption.atTime => s.captureReminderAt(
+      _time ?? const TimeOfDay(hour: 9, minute: 0),
+    ),
+    ReminderOption.tenMinutesBefore => s.captureReminderTen,
+    ReminderOption.oneHourBefore => s.captureReminderHour,
+  };
+
+  String _dailyReminderValue(AppStrings s) {
+    if (_reminder == ReminderOption.none) return s.captureReminderNone;
+    final TimeOfDay time =
+        _dailyReminderTime ?? _time ?? const TimeOfDay(hour: 9, minute: 0);
+    return s.captureDailyReminderValue(_clock(time));
+  }
+
+  String _repeatValue(AppStrings s) =>
+      '${s.taskDetailText(_repeat.summaryKey())}${_repeatEndSuffix(s)}';
+
+  String _repeatEndSuffix(AppStrings s) => switch (_repeat.end) {
+    RepeatEnd.never => '',
+    RepeatEnd.onDate =>
+      _repeat.endOn == null
+          ? ''
+          : ' · ${s.captureRepeatUntilDate(_repeat.endOn!)}',
+    RepeatEnd.afterCount => ' · ${s.captureRepeatAfterCount(_repeat.count)}',
+  };
+
+  String _modeHelp(AppStrings s) => switch (_mode) {
+    ScheduleMode.single => s.captureSingleModeHelp,
+    ScheduleMode.span => s.captureSpanModeHelp,
+    ScheduleMode.repeat => s.captureRepeatModeHelp,
+  };
+
+  Widget _modeSelector(AppStrings s, AppSemanticColors c) {
+    final List<(ScheduleMode, Key, String)>
+    options = <(ScheduleMode, Key, String)>[
+      (ScheduleMode.single, ScheduleSheet.singleModeKey, s.captureModeSingle),
+      (ScheduleMode.span, ScheduleSheet.spanModeKey, s.captureModeSpan),
+      (ScheduleMode.repeat, ScheduleSheet.repeatModeKey, s.captureModeRepeat),
+    ];
+    return Container(
+      height: 48,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: c.bgSubtle,
+        borderRadius: BorderRadius.circular(AppRadius.full),
+      ),
+      child: Row(
+        children: <Widget>[
+          for (final (ScheduleMode mode, Key key, String label) in options)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: _mode == mode,
+                enabled: true,
+                label: label,
+                child: GestureDetector(
+                  key: key,
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _setMode(mode),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: _mode == mode ? c.bgSurface : null,
+                      borderRadius: BorderRadius.circular(AppRadius.full),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: AppTextStyles.bodySmallMedium.copyWith(
+                        color: _mode == mode
+                            ? c.textPrimary
+                            : (_date == null && mode != ScheduleMode.single
+                                  ? c.textDisabled
+                                  : c.textSecondary),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _clock(TimeOfDay time) =>
+      '${time.hour.toString().padLeft(2, '0')}:'
+      '${time.minute.toString().padLeft(2, '0')}';
 
   Widget _quickRow({
     required Key key,
@@ -514,8 +718,41 @@ class _ScheduleSheetState extends State<ScheduleSheet> {
   }
 
   Widget _dayCell(DateTime date, AppStrings s, AppSemanticColors c) {
-    final bool selected = _date != null && _sameDay(_date!, date);
+    final bool isStart = _date != null && _sameDay(_date!, date);
+    final bool isEnd =
+        _mode == ScheduleMode.span &&
+        !_pickingSpanEnd &&
+        _endDate != null &&
+        _sameDay(_endDate!, date);
+    final bool selected = isStart || isEnd;
+    final bool inRange =
+        _mode == ScheduleMode.span &&
+        !_pickingSpanEnd &&
+        _date != null &&
+        _endDate != null &&
+        date.isAfter(_date!) &&
+        date.isBefore(_endDate!);
+    final bool rangeCell =
+        _mode == ScheduleMode.span &&
+        !_pickingSpanEnd &&
+        (isStart || isEnd || inRange);
     final bool past = date.isBefore(_today);
+    final BorderRadius radius = rangeCell
+        ? BorderRadius.only(
+            topLeft: Radius.circular(
+              isStart || date.weekday == DateTime.monday ? 18 : 0,
+            ),
+            bottomLeft: Radius.circular(
+              isStart || date.weekday == DateTime.monday ? 18 : 0,
+            ),
+            topRight: Radius.circular(
+              isEnd || date.weekday == DateTime.sunday ? 18 : 0,
+            ),
+            bottomRight: Radius.circular(
+              isEnd || date.weekday == DateTime.sunday ? 18 : 0,
+            ),
+          )
+        : BorderRadius.circular(18);
 
     return Semantics(
       button: !past,
@@ -524,12 +761,18 @@ class _ScheduleSheetState extends State<ScheduleSheet> {
       child: GestureDetector(
         onTap: past ? null : () => _pickDate(date),
         child: Container(
-          width: 36,
+          width: rangeCell ? double.infinity : 36,
           height: 36,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: selected ? c.bgPrimary : null,
-            shape: BoxShape.circle,
+            color: isStart
+                ? c.bgPrimary
+                : isEnd
+                ? c.accentPurple
+                : inRange
+                ? c.bgPrimarySubtle
+                : null,
+            borderRadius: radius,
           ),
           child: Text(
             '${date.day}',

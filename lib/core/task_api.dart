@@ -133,6 +133,34 @@ class SubtaskData {
   };
 }
 
+class TaskRecurrenceStateData {
+  const TaskRecurrenceStateData({
+    required this.date,
+    required this.done,
+    required this.skipped,
+    this.markedAt,
+  });
+
+  final DateTime date;
+  final bool done;
+  final bool skipped;
+  final DateTime? markedAt;
+
+  factory TaskRecurrenceStateData.fromJson(Map<String, dynamic> json) =>
+      TaskRecurrenceStateData(
+        date: parseApiDate(json['local_date'] as String?)!,
+        done: json['status'] == 'done',
+        skipped: json['status'] == 'skipped',
+        markedAt: DateTime.tryParse(json['marked_at'] as String? ?? ''),
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'local_date': formatApiDate(date),
+    'status': done ? 'done' : 'skipped',
+    'marked_at': markedAt?.toIso8601String(),
+  };
+}
+
 class TaskData {
   const TaskData({
     required this.id,
@@ -149,6 +177,10 @@ class TaskData {
     this.skipped = false,
     this.skippedAt,
     this.seriesId,
+    this.seriesStartOn,
+    this.contextOn,
+    this.missedOn,
+    this.recurrenceStates = const <TaskRecurrenceStateData>[],
     this.occurrenceOn,
     this.occurrenceIndex,
     required this.triaged,
@@ -161,7 +193,6 @@ class TaskData {
     this.scheduledTime,
     this.durationMinutes,
     required this.reminder,
-    required this.remindAtPlace,
     this.remindAt,
     this.endOn,
     this.dailyReminderTime,
@@ -194,6 +225,10 @@ class TaskData {
   final bool skipped;
   final DateTime? skippedAt;
   final String? seriesId;
+  final DateTime? seriesStartOn;
+  final DateTime? contextOn;
+  final DateTime? missedOn;
+  final List<TaskRecurrenceStateData> recurrenceStates;
   final DateTime? occurrenceOn;
   final int? occurrenceIndex;
   final bool triaged;
@@ -210,7 +245,6 @@ class TaskData {
   final String? scheduledTime;
   final int? durationMinutes;
   final String reminder;
-  final bool remindAtPlace;
 
   /// 服务端算好的绝对提醒时刻（UTC），本地系统通知按它排期。
   final DateTime? remindAt;
@@ -252,12 +286,126 @@ class TaskData {
   int get subtaskDoneCount =>
       subtasks.where((SubtaskData item) => item.done).length;
 
-  /// 区间任务覆盖的每一天都算「排在这一天」。
+  bool get isRecurring => seriesId != null || repeatKind != 'never';
+
+  TaskRecurrenceStateData? recurrenceStateOn(DateTime day) {
+    final DateTime target = DateTime(day.year, day.month, day.day);
+    for (final TaskRecurrenceStateData state in recurrenceStates) {
+      if (state.date == target) return state;
+    }
+    return null;
+  }
+
+  bool doneOn(DateTime day) {
+    if (!isRecurring) return done;
+    final TaskRecurrenceStateData? state = recurrenceStateOn(day);
+    if (state != null) return state.done;
+    final DateTime? context = contextOn;
+    return context != null &&
+        context.year == day.year &&
+        context.month == day.month &&
+        context.day == day.day &&
+        done;
+  }
+
+  bool skippedOn(DateTime day) {
+    if (!isRecurring) return skipped;
+    final TaskRecurrenceStateData? state = recurrenceStateOn(day);
+    if (state != null) return state.skipped;
+    final DateTime? context = contextOn;
+    return context != null &&
+        context.year == day.year &&
+        context.month == day.month &&
+        context.day == day.day &&
+        skipped;
+  }
+
+  bool _matchesRepeat(DateTime day, DateTime start) => switch (repeatKind) {
+    'daily' => true,
+    'weekdays' => day.weekday <= DateTime.friday,
+    'weekly' => day.weekday == start.weekday,
+    'monthly' => day.day == start.day,
+    'custom' => repeatWeekdays.contains(day.weekday),
+    _ => false,
+  };
+
+  int? _occurrenceIndex(DateTime day, DateTime start) {
+    if (day.year == start.year &&
+        day.month == start.month &&
+        day.day == start.day) {
+      return 1;
+    }
+    final int days = _calendarDays(start, day);
+    if (days < 0 || !_matchesRepeat(day, start)) return null;
+    return switch (repeatKind) {
+      'daily' => days + 1,
+      'weekly' => days ~/ 7 + 1,
+      'monthly' => () {
+        int index = 1;
+        DateTime cursor = DateTime(start.year, start.month, 1);
+        while (cursor.isBefore(day)) {
+          cursor = DateTime(cursor.year, cursor.month + 1, 1);
+          final DateTime candidate = DateTime(
+            cursor.year,
+            cursor.month,
+            start.day,
+          );
+          if (candidate.month == cursor.month && !candidate.isAfter(day)) {
+            index++;
+          }
+        }
+        return index;
+      }(),
+      'weekdays' || 'custom' => () {
+        final int weeks = days ~/ 7;
+        int count = 1;
+        count +=
+            weeks *
+            (repeatKind == 'weekdays' ? 5 : repeatWeekdays.toSet().length);
+        DateTime cursor = DateTime(
+          start.year,
+          start.month,
+          start.day + weeks * 7 + 1,
+        );
+        for (int offset = 0; offset < days % 7; offset++) {
+          if (repeatKind == 'weekdays'
+              ? cursor.weekday <= DateTime.friday
+              : repeatWeekdays.contains(cursor.weekday)) {
+            count++;
+          }
+          cursor = DateTime(cursor.year, cursor.month, cursor.day + 1);
+        }
+        return count;
+      }(),
+      _ => null,
+    };
+  }
+
+  static int _calendarDays(DateTime start, DateTime end) => DateTime.utc(
+    end.year,
+    end.month,
+    end.day,
+  ).difference(DateTime.utc(start.year, start.month, start.day)).inDays;
+
+  /// 区间任务和重复任务都按各自规则覆盖日期。
   bool coversDay(DateTime day) {
-    final DateTime? scheduled = scheduledOn;
+    final DateTime? scheduled = seriesStartOn ?? scheduledOn;
     if (scheduled == null) return false;
     final DateTime target = DateTime(day.year, day.month, day.day);
-    final DateTime start = DateTime(scheduled.year, scheduled.month, scheduled.day);
+    final DateTime start = DateTime(
+      scheduled.year,
+      scheduled.month,
+      scheduled.day,
+    );
+    if (isRecurring) {
+      final int? index = _occurrenceIndex(target, start);
+      if (index == null) return false;
+      final DateTime? endOn = repeatEndOn;
+      if (endOn != null && target.isAfter(endOn)) return false;
+      return repeatEnd != 'after_count' ||
+          repeatCount == null ||
+          index <= repeatCount!;
+    }
     if (target.isBefore(start)) return false;
     final DateTime? end = endOn;
     if (end == null) return target == start;
@@ -272,6 +420,17 @@ class TaskData {
     String? description,
     int? priority,
     bool? done,
+    bool? skipped,
+    DateTime? completedAt,
+    bool clearCompletedAt = false,
+    DateTime? skippedAt,
+    bool clearSkippedAt = false,
+    String? seriesId,
+    DateTime? seriesStartOn,
+    DateTime? contextOn,
+    DateTime? missedOn,
+    bool clearMissedOn = false,
+    List<TaskRecurrenceStateData>? recurrenceStates,
     bool? triaged,
     String? todayGroup,
     bool? isHighlighted,
@@ -284,7 +443,6 @@ class TaskData {
     bool clearScheduledTime = false,
     int? durationMinutes,
     String? reminder,
-    bool? remindAtPlace,
     DateTime? remindAt,
     DateTime? endOn,
     String? dailyReminderTime,
@@ -311,10 +469,14 @@ class TaskData {
     sectionName: sectionName,
     priority: priority ?? this.priority,
     done: done ?? this.done,
-    completedAt: completedAt,
-    skipped: skipped,
-    skippedAt: skippedAt,
-    seriesId: seriesId,
+    completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
+    skipped: skipped ?? this.skipped,
+    skippedAt: clearSkippedAt ? null : (skippedAt ?? this.skippedAt),
+    seriesId: seriesId ?? this.seriesId,
+    seriesStartOn: seriesStartOn ?? this.seriesStartOn,
+    contextOn: contextOn ?? this.contextOn,
+    missedOn: clearMissedOn ? null : (missedOn ?? this.missedOn),
+    recurrenceStates: recurrenceStates ?? this.recurrenceStates,
     occurrenceOn: occurrenceOn,
     occurrenceIndex: occurrenceIndex,
     triaged: triaged ?? this.triaged,
@@ -329,7 +491,6 @@ class TaskData {
         : (scheduledTime ?? this.scheduledTime),
     durationMinutes: durationMinutes ?? this.durationMinutes,
     reminder: reminder ?? this.reminder,
-    remindAtPlace: remindAtPlace ?? this.remindAtPlace,
     remindAt: remindAt ?? this.remindAt,
     endOn: clearSpan ? null : (endOn ?? this.endOn),
     dailyReminderTime: clearSpan
@@ -367,6 +528,13 @@ class TaskData {
     skipped: json['skipped'] as bool? ?? false,
     skippedAt: DateTime.tryParse(json['skipped_at'] as String? ?? ''),
     seriesId: json['series_id'] as String?,
+    seriesStartOn: parseApiDate(json['series_start_on'] as String?),
+    contextOn: parseApiDate(json['context_on'] as String?),
+    missedOn: parseApiDate(json['missed_on'] as String?),
+    recurrenceStates: (json['recurrence_states'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(TaskRecurrenceStateData.fromJson)
+        .toList(growable: false),
     occurrenceOn: parseApiDate(json['occurrence_on'] as String?),
     occurrenceIndex: json['occurrence_index'] as int?,
     triaged: json['triaged'] as bool? ?? false,
@@ -379,7 +547,6 @@ class TaskData {
     scheduledTime: json['scheduled_time'] as String?,
     durationMinutes: json['duration_minutes'] as int?,
     reminder: json['reminder'] as String? ?? 'at_time',
-    remindAtPlace: json['remind_at_place'] as bool? ?? false,
     remindAt: DateTime.tryParse(json['remind_at'] as String? ?? ''),
     endOn: parseApiDate(json['end_on'] as String?),
     dailyReminderTime: json['daily_reminder_time'] as String?,
@@ -423,6 +590,15 @@ class TaskData {
     'skipped': skipped,
     'skipped_at': skippedAt?.toIso8601String(),
     'series_id': seriesId,
+    'series_start_on': seriesStartOn == null
+        ? null
+        : formatApiDate(seriesStartOn!),
+    'context_on': contextOn == null ? null : formatApiDate(contextOn!),
+    'missed_on': missedOn == null ? null : formatApiDate(missedOn!),
+    'recurrence_states': <Map<String, dynamic>>[
+      for (final TaskRecurrenceStateData state in recurrenceStates)
+        state.toJson(),
+    ],
     'occurrence_on': occurrenceOn == null ? null : formatApiDate(occurrenceOn!),
     'occurrence_index': occurrenceIndex,
     'triaged': triaged,
@@ -435,7 +611,6 @@ class TaskData {
     'scheduled_time': scheduledTime,
     'duration_minutes': durationMinutes,
     'reminder': reminder,
-    'remind_at_place': remindAtPlace,
     'remind_at': remindAt?.toIso8601String(),
     'end_on': endOn == null ? null : formatApiDate(endOn!),
     'daily_reminder_time': dailyReminderTime,
@@ -534,9 +709,9 @@ class Top3Annotations {
       status: json['status'] as String? ?? 'idle',
       reasons: rawReasons is Map<dynamic, dynamic>
           ? <String, String>{
-              for (final MapEntry<dynamic, dynamic> entry
-                  in rawReasons.entries)
-                if (entry.value is String) '${entry.key}': entry.value as String,
+              for (final MapEntry<dynamic, dynamic> entry in rawReasons.entries)
+                if (entry.value is String)
+                  '${entry.key}': entry.value as String,
             }
           : const <String, String>{},
       flags: rawFlags is List<dynamic>

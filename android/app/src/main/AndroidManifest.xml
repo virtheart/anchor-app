@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- App 全程依赖后端 API / WebSocket；release 包也必须联网。 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Android 13 (API 33) 起通知属于运行时权限，A11 会用 permission_handler 主动申请。 -->
@@ -17,6 +18,16 @@
     <!-- 设备日历同步：把已排期任务写进手机日历。 -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <!-- 个推 SDK 默认声明定位权限；App 不使用定位，显式移除避免商店误报。 -->
+    <uses-permission
+        android:name="android.permission.ACCESS_FINE_LOCATION"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.ACCESS_COARSE_LOCATION"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.ACCESS_BACKGROUND_LOCATION"
+        tools:node="remove" />
 
     <application
         android:label="@string/app_name"
@@ -52,6 +63,12 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <meta-data
+            android:name="com.xiaomi.xms.APP_ID"
+            android:value="${XIAOMI_APP_ID}" />
+        <meta-data
+            android:name="com.xiaomi.xms.BUILD_TYPE_DEBUG"
+            android:value="${XIAOMI_ACCOUNT_DEBUG}" />
         <!-- flutter_local_notifications：到期展示 + 开机恢复排期。 -->
         <receiver
             android:exported="false"
@@ -98,6 +115,23 @@
         <intent>
             <action android:name="android.intent.action.VIEW"/>
             <data android:scheme="alipays"/>
+        </intent>
+        <!-- 登录入口按包名判断微信 / 支付宝 / 抖音是否已安装。 -->
+        <package android:name="com.tencent.mm" />
+        <package android:name="com.eg.android.AlipayGphone" />
+        <package android:name="com.ss.android.ugc.aweme" />
+        <package android:name="com.ss.android.ugc.aweme.lite" />
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="weixin"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="douyinopensdk"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="snssdk1128"/>
         </intent>
     </queries>
 </manifest>

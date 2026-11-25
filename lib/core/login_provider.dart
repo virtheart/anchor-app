@@ -1,13 +1,16 @@
 import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:anchor_app/core/auth_api.dart';
 
 /// Welcome 上的第三方登录入口。按机型决定首个入口，其余按后台开关过滤。
 ///
 /// 只有后台配置了凭证并启用的渠道才会展示；Apple 由系统能力决定，不走后台开关。
-/// 微信与小米在 SDK 接入前只做占位。
+/// 微信、支付宝和抖音还要求本机已安装对应 App。
 enum LoginProvider { apple, wechat, xiaomi, alipay, douyin }
 
 abstract final class LoginProviders {
@@ -37,6 +40,7 @@ abstract final class LoginProviders {
   static List<LoginProvider> pick({
     required bool isApple,
     required String vendor,
+    int? androidSdkInt,
   }) {
     if (isApple) {
       return const <LoginProvider>[
@@ -50,6 +54,7 @@ abstract final class LoginProviders {
     // 小米系的 Redmi / POCO 在 manufacturer 里也报 Xiaomi，brand 才是 Redmi / POCO，
     // 所以两个字段拼起来一起判断。
     if (v.contains('xiaomi') || v.contains('redmi') || v.contains('poco')) {
+      if (androidSdkInt != null && androidSdkInt < 30) return fallback;
       return const <LoginProvider>[
         LoginProvider.xiaomi,
         LoginProvider.wechat,
@@ -67,18 +72,89 @@ abstract final class LoginProviders {
     if (Platform.isIOS) return pick(isApple: true, vendor: '');
 
     String vendor = '';
+    int? androidSdkInt;
     if (Platform.isAndroid) {
       try {
         final AndroidDeviceInfo info = await DeviceInfoPlugin().androidInfo;
         vendor = '${info.manufacturer} ${info.brand}';
+        androidSdkInt = info.version.sdkInt;
       } on Exception {
         // 插件不可用或系统不返回，走通用兜底，不阻断登录。
       }
     }
-    return pick(isApple: false, vendor: vendor);
+    return pick(isApple: false, vendor: vendor, androidSdkInt: androidSdkInt);
   }
 
-  /// 按后台开关过滤：后台未启用（或凭证不全）的渠道不展示。
+  static const Map<LoginProvider, String> _appSchemes = <LoginProvider, String>{
+    LoginProvider.wechat: 'weixin',
+    LoginProvider.alipay: 'alipays',
+    LoginProvider.douyin: 'douyinopensdk',
+  };
+
+  static const Map<LoginProvider, List<String>> _androidPackages =
+      <LoginProvider, List<String>>{
+        LoginProvider.wechat: <String>['com.tencent.mm'],
+        LoginProvider.alipay: <String>['com.eg.android.AlipayGphone'],
+        LoginProvider.douyin: <String>[
+          'com.ss.android.ugc.aweme',
+          'com.ss.android.ugc.aweme.lite',
+        ],
+      };
+
+  static const MethodChannel _installedAppsChannel = MethodChannel(
+    'anchor_app/installed_apps',
+  );
+
+  /// 并行探测依赖外部 App 的登录渠道；查询失败或超时都按未安装处理。
+  static Future<Set<LoginProvider>> installed({
+    Future<bool> Function(LoginProvider provider)? isInstalled,
+  }) async {
+    Future<bool> check(LoginProvider provider) async {
+      try {
+        if (isInstalled != null) return await isInstalled(provider);
+        if (defaultTargetPlatform == TargetPlatform.android) {
+          return await _installedAppsChannel
+                  .invokeMethod<bool>('isInstalled', <String, Object>{
+                    'packages': _androidPackages[provider]!,
+                  })
+                  .timeout(const Duration(seconds: 2)) ??
+              false;
+        }
+        return await canLaunchUrl(Uri.parse('${_appSchemes[provider]}://'))
+            .timeout(const Duration(seconds: 2));
+      } on Exception {
+        return false;
+      }
+    }
+
+    final List<bool> results = await Future.wait<bool>(
+      _appSchemes.keys.map(check),
+    );
+    return <LoginProvider>{
+      for (int i = 0; i < results.length; i++)
+        if (results[i]) _appSchemes.keys.elementAt(i),
+    };
+  }
+
+  /// 最终展示列表：后台开关未知时保留机型候选，但外部 App 安装过滤始终生效。
+  static List<LoginProvider> visible(
+    List<LoginProvider> logins,
+    OAuthProviderAvailability? availability,
+    Set<LoginProvider> installedApps,
+  ) {
+    final List<LoginProvider> enabledLogins = availability == null
+        ? logins
+        : enabled(logins, availability);
+    return enabledLogins
+        .where(
+          (LoginProvider provider) =>
+              !_appSchemes.containsKey(provider) ||
+              installedApps.contains(provider),
+        )
+        .toList(growable: false);
+  }
+
+  /// 按后台开关过滤机型候选；开关只隐藏入口，不会把小米登录加到非小米设备。
   /// Apple 登录由系统能力决定，没有后台开关，保留原样。
   static List<LoginProvider> enabled(
     List<LoginProvider> logins,

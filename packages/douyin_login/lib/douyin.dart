@@ -9,8 +9,9 @@ class Douyin {
   }
 
   /// 授权抖音登录
-  Future<String> authorLogin({required String scopeKey}) {
-    return DouyinPlatform.instance.authorLogin(scopeKey: scopeKey);
+  Future<String> authorLogin({required String scopeKey, String? state}) {
+    return DouyinPlatform.instance
+        .authorLogin(scopeKey: scopeKey, state: state);
   }
 
   /// 接收抖音授权登录结果

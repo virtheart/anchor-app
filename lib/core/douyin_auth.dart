@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:douyin_login/douyin.dart';
 import 'package:douyin_login/model/resp.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 enum DouyinAuthFailure { notInstalled, cancelled, failed }
@@ -34,37 +36,61 @@ class DouyinSdkAuthorizer implements DouyinAuthorizer {
   Future<String> authorize(String clientKey) async {
     await _ensureInitialized(clientKey);
 
-    // 回调在授权页返回后才到，先订阅再唤起，避免抢跑丢事件。
-    final Future<DouYinResp> response = _douyin.respStream().first.timeout(
-      _timeout,
+    final String state = _newState();
+    final bool verifyState = defaultTargetPlatform == TargetPlatform.android;
+    final Completer<DouYinResp> response = Completer<DouYinResp>();
+    late final StreamSubscription<DouYinResp> subscription;
+    subscription = _douyin.respStream().listen(
+      (DouYinResp value) {
+        if ((!verifyState || value.state?.toString() == state) &&
+            !response.isCompleted) {
+          response.complete(value);
+        }
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        if (!response.isCompleted) response.completeError(error, stackTrace);
+      },
     );
 
     try {
-      // 测试应用阶段必须在 scope 中带上 trial.whitelist，否则抖音直接拒绝授权。
-      await _douyin.authorLogin(scopeKey: 'trial.whitelist,user_info');
-    } on PlatformException catch (error) {
-      throw DouyinAuthException(DouyinAuthFailure.failed, error.message);
-    } on Exception catch (error) {
-      throw DouyinAuthException(DouyinAuthFailure.failed, error.toString());
-    }
+      try {
+        await _douyin.authorLogin(scopeKey: 'user_info', state: state);
+      } on PlatformException catch (error) {
+        throw DouyinAuthException(DouyinAuthFailure.failed, error.message);
+      } on Exception {
+        throw const DouyinAuthException(DouyinAuthFailure.failed);
+      }
 
-    final DouYinResp resp;
-    try {
-      resp = await response;
-    } on TimeoutException {
-      throw const DouyinAuthException(DouyinAuthFailure.failed);
-    }
+      final DouYinResp resp;
+      try {
+        resp = await response.future.timeout(_timeout);
+      } on TimeoutException {
+        throw const DouyinAuthException(DouyinAuthFailure.failed);
+      } on Exception {
+        throw const DouyinAuthException(DouyinAuthFailure.failed);
+      }
 
-    final int? code = _asInt(resp.code);
-    final String? authCode = resp.authCode?.toString();
-    if (code == 0 && authCode != null && authCode.isNotEmpty) return authCode;
-    if (code == -2) {
-      throw const DouyinAuthException(DouyinAuthFailure.cancelled);
+      final int? code = _asInt(resp.code);
+      final String? authCode = resp.authCode?.toString();
+      if (code == 0 && authCode != null && authCode.isNotEmpty) return authCode;
+      if (code == -2) {
+        throw const DouyinAuthException(DouyinAuthFailure.cancelled);
+      }
+      throw DouyinAuthException(
+        DouyinAuthFailure.failed,
+        code == null ? null : 'code=$code',
+      );
+    } finally {
+      await subscription.cancel();
     }
-    throw DouyinAuthException(
-      DouyinAuthFailure.failed,
-      code == null ? null : 'code=$code',
-    );
+  }
+
+  String _newState() {
+    final Random random = Random.secure();
+    return List<String>.generate(
+      16,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
   }
 
   Future<void> _ensureInitialized(String clientKey) async {
@@ -73,8 +99,8 @@ class DouyinSdkAuthorizer implements DouyinAuthorizer {
       await _douyin.registerDouyinApp(apiKey: clientKey);
     } on PlatformException catch (error) {
       throw DouyinAuthException(DouyinAuthFailure.failed, error.message);
-    } on Exception catch (error) {
-      throw DouyinAuthException(DouyinAuthFailure.failed, error.toString());
+    } on Exception {
+      throw const DouyinAuthException(DouyinAuthFailure.failed);
     }
     _initializedKey = clientKey;
   }

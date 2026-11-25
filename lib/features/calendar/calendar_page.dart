@@ -85,31 +85,34 @@ class _CalendarPageState extends State<CalendarPage> {
 
   Future<void> _openEntry(CalendarEntry entry) async {
     final TaskStore? tasks = _tasks;
-    final TaskData? data = tasks?.taskById(entry.id);
+    final TaskData? data = tasks?.taskById(entry.taskId ?? entry.id);
     if (tasks == null || data == null) return;
+    final DateTime day = entry.date ?? entry.start;
     await TaskDetailPage.push(
       context,
-      task: todayTaskFromData(data),
+      task: todayTaskFromData(data, on: day),
       store: _details,
+      now: day,
       initialDetail: detailFromData(
         data,
+        on: day,
         fallbackTime: entry.allDay ? null : TimeOfDay.fromDateTime(entry.start),
       ),
-      onChanged: (TaskDetail detail) => _queueDetailSave(data.id, detail),
+      onChanged: (TaskDetail detail) => _queueDetailSave(data.id, detail, day),
       onSkip: data.seriesId == null
           ? null
-          : () => _skipOccurrence(tasks, data.id),
+          : () => _skipOccurrence(tasks, data.id, day),
     );
   }
 
-  void _queueDetailSave(String taskId, TaskDetail detail) {
+  void _queueDetailSave(String taskId, TaskDetail detail, DateTime day) {
     final TaskStore? tasks = _tasks;
     if (tasks == null) return;
     final Map<String, dynamic> patch = detailPatch(
       detail,
-      fallbackDate: _store.today,
+      fallbackDate: day,
       strings: AppStrings.of(context),
-    );
+    )..['on'] = formatApiDate(day);
     _persistQueue = _persistQueue
         .then((_) async {
           await tasks.updateTask(taskId, patch);
@@ -125,9 +128,9 @@ class _CalendarPageState extends State<CalendarPage> {
         });
   }
 
-  Future<void> _skipOccurrence(TaskStore tasks, String id) async {
+  Future<void> _skipOccurrence(TaskStore tasks, String id, DateTime day) async {
     try {
-      await tasks.setSkipped(id);
+      await tasks.setSkipped(id, on: day);
     } catch (_) {
       if (mounted) _showSyncError();
     }

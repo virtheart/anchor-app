@@ -349,6 +349,7 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
       quietEndHour: _quietHour(profile?.quietHoursEnd, 8),
       now: DateTime.now(),
       body: (TaskData _) => strings.notifLocalReminderBody,
+      timezone: profile?.timezone,
       habits: <LocalHabit>[
         for (final Habit habit in _habits.habits)
           LocalHabit(
@@ -438,46 +439,67 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     final int quietEnd = _quietHour(profile?.quietHoursEnd, 8);
     final AppStrings strings = _strings();
     final Set<String> activeTaskIds = <String>{};
-    for (final TaskData task in _tasks.tasks) {
-      if (!task.done && !task.skipped) activeTaskIds.add(task.id);
-      final DateTime? remindAt = task.remindAt;
-      if (remindAt == null || task.done || task.skipped) continue;
+    for (final TaskData task in _tasks.allTasks) {
+      if (task.isRecurring
+          ? task.remindAt != null
+          : !task.done && !task.skipped) {
+        activeTaskIds.add(task.id);
+      }
       final bool enabled =
           widget.settings.taskReminders &&
           widget.auth.state == AuthSessionState.ready &&
           widget.auth.user != null &&
           profile?.taskRemindersEnabled != false;
       if (!enabled) continue;
-      final DateTime local = remindAt.toLocal();
-      candidates.add(
-        LocalReminder(
-          id: localReminderId(task.id),
-          when: quiet
-              ? quietAdjusted(local, startHour: quietStart, endHour: quietEnd)
-              : local,
-          taskId: task.id,
-          title: task.title,
-          body: strings.notifLocalReminderBody,
-        ),
-      );
-      // 区间任务：开始日用 remindAt，后续每天用服务端算好的 dailyReminds。
-      for (final DateTime daily in task.dailyReminds) {
-        final DateTime localDaily = daily.toLocal();
+
+      void add(DateTime at, String key, {DateTime? taskDate}) {
+        if (task.isRecurring) {
+          if (taskDate == null ||
+              task.doneOn(taskDate) ||
+              task.skippedOn(taskDate)) {
+            return;
+          }
+        } else if (task.done || task.skipped) {
+          return;
+        }
         candidates.add(
           LocalReminder(
-            id: localReminderId('${task.id}:span:${daily.toIso8601String()}'),
+            id: localReminderId(key),
             when: quiet
-                ? quietAdjusted(
-                    localDaily,
-                    startHour: quietStart,
-                    endHour: quietEnd,
-                  )
-                : localDaily,
+                ? quietAdjusted(at, startHour: quietStart, endHour: quietEnd)
+                : at,
             taskId: task.id,
+            taskDate: taskDate,
             title: task.title,
             body: strings.notifLocalReminderBody,
           ),
         );
+      }
+
+      final DateTime? remindAt = task.remindAt;
+      if (remindAt == null) continue;
+      final DateTime local = remindAt.toLocal();
+      final DateTime day = reminderTaskDate(
+        remindAt,
+        timezone: profile?.timezone,
+      );
+      add(
+        local,
+        task.isRecurring ? '${task.id}:$day' : task.id,
+        taskDate: task.isRecurring ? day : null,
+      );
+      // 区间任务沿用整任务完成语义；重复任务按天过滤后续提醒。
+      for (final DateTime daily in task.dailyReminds) {
+        final DateTime localDaily = daily.toLocal();
+        if (task.isRecurring) {
+          add(
+            localDaily,
+            '${task.id}:$localDaily',
+            taskDate: reminderTaskDate(daily, timezone: profile?.timezone),
+          );
+        } else if (!task.done && !task.skipped) {
+          add(localDaily, '${task.id}:span:${daily.toIso8601String()}');
+        }
       }
     }
     for (final LocalReminder snooze in _localNotifications.snoozes) {
@@ -568,7 +590,7 @@ class _AnchorTodoAppState extends State<AnchorTodoApp>
     }
     _calendarSyncTimer?.cancel();
     _calendarSyncTimer = Timer(const Duration(seconds: 2), () {
-      unawaited(_calendarSync.sync(_tasks.tasks));
+      unawaited(_calendarSync.sync(_tasks.allTasks));
     });
   }
 

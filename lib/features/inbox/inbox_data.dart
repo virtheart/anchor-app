@@ -459,7 +459,9 @@ class InboxStore extends ChangeNotifier {
     };
     queue.sort((InboxTask a, InboxTask b) {
       final int byPriority = a.priority.rank.compareTo(b.priority.rank);
-      return byPriority != 0 ? byPriority : order[a.id]!.compareTo(order[b.id]!);
+      return byPriority != 0
+          ? byPriority
+          : order[a.id]!.compareTo(order[b.id]!);
     });
     return queue;
   }
@@ -515,7 +517,7 @@ class InboxStore extends ChangeNotifier {
     int priorityOne = 0;
     int assigned = 0;
     for (final TaskData task in remote.tasks) {
-      if (task.done) continue;
+      if (task.doneOn(today)) continue;
       if (task.isScheduledOn(today)) todayCount += 1;
       final DateTime? day = task.scheduledOn;
       if (day != null &&
@@ -555,7 +557,7 @@ class InboxStore extends ChangeNotifier {
     if (remote != null) {
       final TaskData? task = remote.taskById(id);
       if (task == null) return;
-      await remote.setDone(id, !task.done);
+      await remote.setDone(id, !task.doneOn(remote.today), on: remote.today);
       return;
     }
     _tasks = <InboxTask>[
@@ -599,14 +601,16 @@ class InboxStore extends ChangeNotifier {
     String repeatEnd = 'never',
     DateTime? repeatEndOn,
     int? repeatCount,
+    int? durationMinutes,
+    String reminder = 'none',
+    bool inferDateFromTime = true,
   }) async {
     final TaskStore? remote = _remote;
     if (remote != null) {
-      // 后端约束 scheduled_time 必须带 scheduled_on（DB 也有同名 check）。
-      // 只说了「下午 3 点」时按最近的未来时刻落到今天 / 明天，
-      // 否则请求会 422、用户只看到网络错误。
+      // 自然语言只写时间时按最近的未来时刻补日期；手动选择「不设日期」不补。
       DateTime? effectiveOn = scheduledOn;
-      if (scheduledTime != null && effectiveOn == null) {
+      TimeOfDay? effectiveTime = scheduledTime;
+      if (scheduledTime != null && effectiveOn == null && inferDateFromTime) {
         final DateTime now = remote.now;
         final bool passed =
             now.hour > scheduledTime.hour ||
@@ -617,21 +621,56 @@ class InboxStore extends ChangeNotifier {
             ? DateTime(today.year, today.month, today.day + 1)
             : today;
       }
+
+      DateTime? effectiveEnd = endOn;
+      String? effectiveDailyReminder = dailyReminderTime;
+      String effectiveRepeatKind = repeatKind;
+      List<int> effectiveWeekdays = repeatWeekdays;
+      String effectiveRepeatEnd = repeatEnd;
+      DateTime? effectiveRepeatEndOn = repeatEndOn;
+      int? effectiveRepeatCount = repeatCount;
+      String effectiveReminder = reminder;
+
+      if (effectiveOn == null) {
+        effectiveTime = null;
+        effectiveEnd = null;
+        effectiveDailyReminder = null;
+        effectiveRepeatKind = 'never';
+        effectiveWeekdays = const <int>[];
+        effectiveRepeatEnd = 'never';
+        effectiveRepeatEndOn = null;
+        effectiveRepeatCount = null;
+        effectiveReminder = 'none';
+      } else if (effectiveRepeatKind != 'never') {
+        effectiveEnd = null;
+        effectiveDailyReminder = null;
+      } else {
+        effectiveWeekdays = const <int>[];
+        effectiveRepeatEnd = 'never';
+        effectiveRepeatEndOn = null;
+        effectiveRepeatCount = null;
+        if (effectiveEnd != null && !effectiveEnd.isAfter(effectiveOn)) {
+          effectiveEnd = null;
+        }
+      }
+
       final TaskData created = await remote.createTask(
         title: title,
         priority: priority.rank,
         projectId: projectId,
         scheduledOn: effectiveOn,
-        scheduledTime: scheduledTime == null
+        scheduledTime: effectiveTime == null
             ? null
-            : formatApiTime(scheduledTime),
-        endOn: endOn,
-        dailyReminderTime: dailyReminderTime,
-        repeatKind: repeatKind,
-        repeatWeekdays: repeatWeekdays,
-        repeatEnd: repeatEnd,
-        repeatEndOn: repeatEndOn,
-        repeatCount: repeatCount,
+            : formatApiTime(effectiveTime),
+        durationMinutes: durationMinutes,
+        reminder: effectiveReminder,
+        endOn: effectiveEnd,
+        dailyReminderTime: effectiveDailyReminder,
+        repeatKind: effectiveRepeatKind,
+        repeatWeekdays: effectiveWeekdays,
+        repeatEnd: effectiveRepeatEnd,
+        repeatEndOn: effectiveRepeatEndOn,
+        repeatCount: effectiveRepeatCount,
       );
       return _fromTask(created);
     }
@@ -798,7 +837,11 @@ class InboxStore extends ChangeNotifier {
     if (remote != null) {
       final TaskData? task = remote.taskById(taskId);
       if (task == null) return;
-      await remote.setDone(taskId, !task.done);
+      await remote.setDone(
+        taskId,
+        !task.doneOn(remote.today),
+        on: remote.today,
+      );
       return;
     }
     final InboxTask? task = _projectTaskById(taskId);
@@ -912,7 +955,7 @@ class InboxStore extends ChangeNotifier {
     if (remote != null) {
       final TaskData? task = remote.taskById(id);
       if (task == null) return;
-      await remote.setDone(id, !task.done);
+      await remote.setDone(id, !task.doneOn(remote.today), on: remote.today);
       return;
     }
     for (final InboxTask t in _projectItems) {
@@ -989,7 +1032,7 @@ class InboxStore extends ChangeNotifier {
         : '${task.subtaskDoneCount}/${task.subtasks.length}',
     assigneeId: task.assigneeId,
     assigneeName: task.assigneeName,
-    done: task.done,
+    done: task.doneOn(_remote?.today ?? DateTime.now()),
     highlighted: task.isHighlighted,
     parked: task.triaged,
   );

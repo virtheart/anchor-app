@@ -21,6 +21,7 @@ class LocalReminder {
     this.taskId,
     this.habitId,
     this.snoozeOf,
+    this.taskDate,
   });
 
   final int id;
@@ -33,6 +34,7 @@ class LocalReminder {
   /// 稍后提醒的原提醒 id；普通提醒为 null。稍后提醒必须用独立的通知 id，
   /// 否则关闭当前提醒时会把 10 分钟后的排期一起撤掉。
   final int? snoozeOf;
+  final DateTime? taskDate;
 
   /// 点通知时携带的 JSON：任务 / 习惯 id 加标题正文，冷启动也能直接渲染
   /// 全屏提醒页，不必等列表加载完成。
@@ -42,6 +44,7 @@ class LocalReminder {
     'when': when.toIso8601String(),
     'task': taskId,
     'habit': habitId,
+    'task_date': taskDate == null ? null : formatApiDate(taskDate!),
     'title': title,
     'body': body,
   });
@@ -51,6 +54,7 @@ class LocalReminder {
     'when': when.toIso8601String(),
     'task': taskId,
     'habit': habitId,
+    'task_date': taskDate == null ? null : formatApiDate(taskDate!),
     'title': title,
     'body': body,
     'snooze_of': snoozeOf,
@@ -77,6 +81,7 @@ class LocalReminder {
         snoozeOf: decoded['snooze_of'] is int
             ? decoded['snooze_of'] as int
             : null,
+        taskDate: parseApiDate(decoded['task_date'] as String?),
       );
     } on FormatException {
       return null;
@@ -163,6 +168,19 @@ String localReminderChannelId(String prefix, String soundUri) {
   return suffix.isEmpty ? prefix : '$prefix-$suffix';
 }
 
+DateTime reminderTaskDate(DateTime instant, {String? timezone}) {
+  try {
+    final tz.Location location = tz.getLocation(
+      timezone == null || timezone.isEmpty ? tz.local.name : timezone,
+    );
+    final tz.TZDateTime local = tz.TZDateTime.from(instant, location);
+    return DateTime(local.year, local.month, local.day);
+  } catch (_) {
+    final DateTime local = instant.toLocal();
+    return DateTime(local.year, local.month, local.day);
+  }
+}
+
 /// 纯函数：按服务端算好的 remind_at 生成要排的通知。后台 / 前台切换时反复
 /// 调用，先 cancelAll 再按这里的结果重排，所以不需要增量 diff。
 List<LocalReminder> planLocalReminders(
@@ -173,6 +191,7 @@ List<LocalReminder> planLocalReminders(
   int quietStartHour = defaultQuietHoursStart,
   int quietEndHour = defaultQuietHoursEnd,
   required String Function(TaskData task) body,
+  String? timezone,
   int limit = localReminderLimit,
 }) {
   if (!enabled) return const <LocalReminder>[];
@@ -180,24 +199,45 @@ List<LocalReminder> planLocalReminders(
   final Set<int> ids = <int>{};
   final List<LocalReminder> planned = <LocalReminder>[];
   for (final TaskData task in tasks) {
+    void add(DateTime at, String key, DateTime day) {
+      if (task.isRecurring
+          ? task.doneOn(day) || task.skippedOn(day)
+          : task.done || task.skipped) {
+        return;
+      }
+      final DateTime when = quietHours
+          ? quietAdjusted(at, startHour: quietStartHour, endHour: quietEndHour)
+          : at;
+      if (!when.isAfter(localNow)) return;
+      final int id = localReminderId(key);
+      if (!ids.add(id)) return;
+      planned.add(
+        LocalReminder(
+          id: id,
+          when: when,
+          taskId: task.id,
+          taskDate: task.isRecurring ? day : null,
+          title: task.title,
+          body: body(task),
+        ),
+      );
+    }
+
     final DateTime? remindAt = task.remindAt;
-    if (remindAt == null || task.done || task.skipped) continue;
+    if (remindAt == null) continue;
     final DateTime local = remindAt.toLocal();
-    final DateTime when = quietHours
-        ? quietAdjusted(local, startHour: quietStartHour, endHour: quietEndHour)
-        : local;
-    if (!when.isAfter(localNow)) continue;
-    final int id = localReminderId(task.id);
-    if (!ids.add(id)) continue;
-    planned.add(
-      LocalReminder(
-        id: id,
-        when: when,
-        taskId: task.id,
-        title: task.title,
-        body: body(task),
-      ),
-    );
+    final DateTime day = reminderTaskDate(remindAt, timezone: timezone);
+    add(local, task.isRecurring ? '${task.id}:$day' : task.id, day);
+    if (task.isRecurring) {
+      for (final DateTime daily in task.dailyReminds) {
+        final DateTime localDaily = daily.toLocal();
+        add(
+          localDaily,
+          '${task.id}:$localDaily',
+          reminderTaskDate(daily, timezone: timezone),
+        );
+      }
+    }
   }
   planned.sort((LocalReminder a, LocalReminder b) => a.when.compareTo(b.when));
   if (planned.length <= limit) return planned;
@@ -497,6 +537,7 @@ class LocalNotificationService extends ChangeNotifier {
     int quietEndHour = defaultQuietHoursEnd,
     required DateTime now,
     required String Function(TaskData task) body,
+    String? timezone,
     List<LocalHabit> habits = const <LocalHabit>[],
     bool habitRemindersEnabled = false,
     String habitBody = '',
@@ -521,7 +562,13 @@ class LocalNotificationService extends ChangeNotifier {
         final String? taskId = reminder.taskId;
         if (taskId == null) return false;
         final TaskData? task = tasksById[taskId];
-        return task == null || task.done || task.skipped;
+        if (task == null) return true;
+        if (task.isRecurring) {
+          return reminder.taskDate == null ||
+              task.doneOn(reminder.taskDate!) ||
+              task.skippedOn(reminder.taskDate!);
+        }
+        return task.done || task.skipped;
       });
       final Set<String> snoozedTasks = <String>{
         for (final LocalReminder reminder in _snoozes)
@@ -538,6 +585,7 @@ class LocalNotificationService extends ChangeNotifier {
                 quietStartHour: quietStartHour,
                 quietEndHour: quietEndHour,
                 body: body,
+                timezone: timezone,
                 limit: localReminderLimit,
               ),
               ...planHabitReminders(

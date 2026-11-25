@@ -281,7 +281,7 @@ class CaptureNavRow extends StatelessWidget {
             children: <Widget>[
               Icon(icon, size: 20, color: c.textSecondary),
               const SizedBox(width: 12),
-              Flexible(
+              Expanded(
                 child: Text(
                   label,
                   maxLines: 1,
@@ -292,26 +292,39 @@ class CaptureNavRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              // 用 Expanded 吃掉中间剩余空间：值为空时箭头仍然贴在行尾。
-              Expanded(
-                child: Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.right,
-                  style: AppTextStyles.bodyMediumRegular.copyWith(
-                    color: valueColor ?? c.textSecondary,
+              // 右侧值按内容宽度靠行尾，超长时最多占半屏并省略。
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: math.min(
+                    240,
+                    MediaQuery.sizeOf(context).width * 0.55,
                   ),
                 ),
-              ),
-              if (showChevron) ...<Widget>[
-                const SizedBox(width: 6),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: 20,
-                  color: c.borderStrong,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Flexible(
+                      child: Text(
+                        value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: AppTextStyles.bodyMediumRegular.copyWith(
+                          color: valueColor ?? c.textSecondary,
+                        ),
+                      ),
+                    ),
+                    if (showChevron) ...<Widget>[
+                      const SizedBox(width: 6),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 20,
+                        color: c.borderStrong,
+                      ),
+                    ],
+                  ],
                 ),
-              ],
+              ),
             ],
           ),
         ),

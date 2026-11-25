@@ -229,6 +229,7 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
       initialDetail: data == null
           ? null
           : detailFromData(data, fallbackTime: task.time),
+      focusReason: store?.aiReasonFor(task.id),
       onChanged: data == null
           ? null
           : (TaskDetail detail) => _queueDetailSave(data.id, detail),
@@ -298,7 +299,7 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
       final TaskData? task = store.taskById(id);
       if (task == null) return;
       try {
-        await store.setDone(id, !task.done);
+        await store.setDone(id, !task.doneOn(store.today));
       } catch (_) {
         _showSyncError();
       }
@@ -502,7 +503,7 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
     final TaskStore? store = _store;
     if (store == null) return;
     try {
-      await store.setDone(data.id, !data.done);
+      await store.setDone(data.id, !data.doneOn(store.today), on: store.today);
     } catch (_) {
       _showSyncError();
     }
@@ -531,9 +532,8 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
       day: store.today,
     );
     if (saved == true && mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(s.topThreeSaved)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(s.topThreeSaved)));
     }
   }
 
@@ -545,12 +545,13 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
     try {
       await store.setTop3(
         store.today,
-        picks.map((Top3Suggestion item) => item.task.id).toList(growable: false),
+        picks
+            .map((Top3Suggestion item) => item.task.id)
+            .toList(growable: false),
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(s.topThreeSaved)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(s.topThreeSaved)));
     } catch (_) {
       _showSyncError();
     }
@@ -600,7 +601,12 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
     final List<OverdueTaskItem> items = <OverdueTaskItem>[];
     for (final TaskData task in store.tasks) {
       final DateTime? scheduled = task.scheduledOn;
-      if (task.done || scheduled == null || top3Ids.contains(task.id)) continue;
+      if (task.isRecurring ||
+          task.doneOn(store.today) ||
+          scheduled == null ||
+          top3Ids.contains(task.id)) {
+        continue;
+      }
       final DateTime day = _dateOnly(scheduled);
       if (!day.isBefore(store.today)) continue;
       items.add(
@@ -679,7 +685,8 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
       final DateTime tomorrow = store.today.add(const Duration(days: 1));
       final List<TaskData> upcoming = _sortedByTime(
         store.tasks.where(
-          (TaskData task) => !task.done && task.isScheduledOn(tomorrow),
+          (TaskData task) =>
+              !task.doneOn(tomorrow) && task.isScheduledOn(tomorrow),
         ),
       );
       tomorrowCount = upcoming.length;
@@ -1029,11 +1036,21 @@ class _TodayPageState extends State<TodayPage> with WidgetsBindingObserver {
           ];
     final Map<String, String> top3Notes = <String, String>{
       for (final TaskData data in top3Data)
-        if (data.done == false)
-          // AI 注解只解释「为什么是它」；没有注解或注解未就绪时回退到逾期提示。
-          if ((store?.aiReasonFor(data.id) ?? '').isNotEmpty)
+        if (!data.doneOn(todayDate))
+          if (data.isRecurring &&
+              data.missedOn != null &&
+              _dateOnly(data.missedOn!).isBefore(todayDate))
+            data.id: s.top3MissedBadge(
+              todayDate
+                  .difference(_dateOnly(data.missedOn!))
+                  .inDays
+                  .clamp(1, 366),
+            )
+          // AI 注解只解释「为什么是它」；没有注解或注解未就绪时回退到规则理由。
+          else if ((store?.aiReasonFor(data.id) ?? '').isNotEmpty)
             data.id: store!.aiReasonFor(data.id)!
-          else if ((data.endOn ?? data.scheduledOn) != null &&
+          else if (!data.isRecurring &&
+              (data.endOn ?? data.scheduledOn) != null &&
               _dateOnly((data.endOn ?? data.scheduledOn)!).isBefore(todayDate))
             data.id: s.top3OverdueBadge(
               todayDate

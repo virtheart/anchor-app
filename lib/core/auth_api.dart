@@ -339,14 +339,12 @@ class MeData {
         ? null
         : AppProfile.fromJson(json['profile'] as Map<String, dynamic>),
     onboardingCompleted: json['onboarding_completed'] as bool,
-    pendingReviews:
-        (json['pending_reviews'] as List<dynamic>? ?? <dynamic>[])
-            .map((item) => PendingReview.fromJson(item as Map<String, dynamic>))
-            .toList(growable: false),
-    moderationQuota:
-        (json['moderation_quota'] as List<dynamic>? ?? <dynamic>[])
-            .map((item) => ModerationQuota.fromJson(item as Map<String, dynamic>))
-            .toList(growable: false),
+    pendingReviews: (json['pending_reviews'] as List<dynamic>? ?? <dynamic>[])
+        .map((item) => PendingReview.fromJson(item as Map<String, dynamic>))
+        .toList(growable: false),
+    moderationQuota: (json['moderation_quota'] as List<dynamic>? ?? <dynamic>[])
+        .map((item) => ModerationQuota.fromJson(item as Map<String, dynamic>))
+        .toList(growable: false),
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -586,6 +584,8 @@ abstract interface class AuthApi {
   });
 
   Future<OAuthProviderAvailability> oauthProviders();
+
+  Future<AuthTokens> loginWithXiaomi({required String authCode});
 
   Future<String> alipayAuthInfo();
 
@@ -938,6 +938,17 @@ class DioAuthApi implements AuthApi {
     return OAuthProviderAvailability.fromJson(
       response.data as Map<String, dynamic>,
     );
+  }
+
+  @override
+  Future<AuthTokens> loginWithXiaomi({required String authCode}) async {
+    final Response<dynamic> response = await _guard(
+      _dio.post<dynamic>(
+        '/auth/oauth/xiaomi/one-click',
+        data: await _loginBody(<String, dynamic>{'code': authCode}),
+      ),
+    );
+    return AuthTokens.fromJson(response.data as Map<String, dynamic>);
   }
 
   @override

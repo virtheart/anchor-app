@@ -110,6 +110,8 @@ class CalendarEntry {
     this.done = false,
     this.reminder = true,
     this.isHighlighted = false,
+    this.taskId,
+    this.date,
   });
 
   final String id;
@@ -133,6 +135,8 @@ class CalendarEntry {
   final bool done;
   final bool reminder;
   final bool isHighlighted;
+  final String? taskId;
+  final DateTime? date;
 
   CalendarKind get kind => CalendarKind.task;
 
@@ -242,6 +246,7 @@ class CalendarStore extends ChangeNotifier {
     if (store != null && store.timeZone != null) return store.nowInZone;
     return _clock();
   }
+
   DateTime get today => dayOnly(now);
   DateTime get focusDate => _focus;
   CalendarView get view => _view;
@@ -289,7 +294,7 @@ class CalendarStore extends ChangeNotifier {
     super.dispose();
   }
 
-  List<TaskData> get _source => _tasks?.tasks ?? const <TaskData>[];
+  List<TaskData> get _source => _tasks?.allTasks ?? const <TaskData>[];
 
   List<CalendarEntry> get entries => <CalendarEntry>[
     for (final TaskData task in _source)
@@ -299,15 +304,31 @@ class CalendarStore extends ChangeNotifier {
   /// 待安排 = 未完成、没有日期的任务。
   List<CalendarEntry> get backlog => <CalendarEntry>[
     for (final TaskData task in _source)
-      if (!task.done && task.scheduledOn == null) _backlogEntry(task),
+      if (!task.doneOn(today) && task.scheduledOn == null) _backlogEntry(task),
   ];
 
   CalendarEntry? byId(String id) {
-    final TaskData? task = _tasks?.taskById(id);
+    final int separator = id.lastIndexOf('@');
+    final String taskId = separator < 0 ? id : id.substring(0, separator);
+    final DateTime? day = separator < 0
+        ? null
+        : parseApiDate(id.substring(separator + 1));
+    final TaskData? task = _tasks?.taskById(taskId);
     if (task == null) return null;
     return task.scheduledOn == null
         ? _backlogEntry(task)
-        : _entryFromTask(task);
+        : _entryFromTask(task, day: day ?? task.scheduledOn);
+  }
+
+  (TaskData, DateTime?)? _taskForEntry(String id) {
+    final int separator = id.lastIndexOf('@');
+    final String taskId = separator < 0 ? id : id.substring(0, separator);
+    final TaskData? task = _tasks?.taskById(taskId);
+    if (task == null) return null;
+    return (
+      task,
+      separator < 0 ? null : parseApiDate(id.substring(separator + 1)),
+    );
   }
 
   /// 某天带具体时间的块，按开始时间排序。
@@ -420,8 +441,14 @@ class CalendarStore extends ChangeNotifier {
   /// 时间轴上已有的块改时间：全天任务只换日期，带时间的任务换日期 + 时刻。
   Future<bool> moveEntry(String id, DateTime start) async {
     final TaskStore? store = _tasks;
-    final TaskData? task = store?.taskById(id);
-    if (store == null || task == null || task.scheduledOn == null) return false;
+    final (TaskData, DateTime?)? match = _taskForEntry(id);
+    final TaskData? task = match?.$1;
+    if (store == null ||
+        task == null ||
+        task.scheduledOn == null ||
+        task.isRecurring) {
+      return false;
+    }
     final bool allDay = task.scheduledAt == null;
     if (!allDay && !slotFree(start, task.durationMinutes ?? 30, ignoreId: id)) {
       return false;
@@ -436,9 +463,11 @@ class CalendarStore extends ChangeNotifier {
 
   Future<void> toggleTask(String id) async {
     final TaskStore? store = _tasks;
-    final TaskData? task = store?.taskById(id);
+    final (TaskData, DateTime?)? match = _taskForEntry(id);
+    final TaskData? task = match?.$1;
     if (store == null || task == null) return;
-    await store.setDone(id, !task.done);
+    final DateTime day = match?.$2 ?? task.scheduledOn ?? store.today;
+    await store.setDone(task.id, !task.doneOn(day), on: day);
   }
 
   /// E06 的「本周前三」：以 `top3_on` 为唯一口径，按天读当天的 Top 3 记录。
@@ -455,7 +484,9 @@ class CalendarStore extends ChangeNotifier {
       final List<TaskData> picks = _tasks?.top3For(day) ?? const <TaskData>[];
       if (picks.isNotEmpty) {
         // 记录里可能包含已完成的（画删除线），保持当天的真实选择。
-        goals.addAll(picks.map((TaskData task) => _entryFromTask(task, day: day)));
+        goals.addAll(
+          picks.map((TaskData task) => _entryFromTask(task, day: day)),
+        );
       } else if (day.isBefore(today)) {
         goals.addAll(_legacyGoalsOn(day));
       }
@@ -467,10 +498,10 @@ class CalendarStore extends ChangeNotifier {
   List<CalendarEntry> _legacyGoalsOn(DateTime day) {
     final List<CalendarEntry> candidates = <CalendarEntry>[
       for (final TaskData task in _source)
-        if (!task.done &&
+        if (!task.doneOn(day) &&
             task.scheduledOn != null &&
             isSameDay(task.scheduledOn!, day))
-          _entryFromTask(task),
+          _entryFromTask(task, day: day),
     ];
     final List<CalendarEntry> highlighted = candidates
         .where((CalendarEntry e) => e.isHighlighted)
@@ -587,7 +618,9 @@ class CalendarStore extends ChangeNotifier {
     final TimeOfDay? time = task.scheduledAt;
     final bool allDay = time == null;
     return CalendarEntry(
-      id: task.id,
+      id: task.isRecurring ? '${task.id}@${formatApiDate(shownDay)}' : task.id,
+      taskId: task.id,
+      date: shownDay,
       title: task.title,
       start: DateTime(
         shownDay.year,
@@ -602,7 +635,7 @@ class CalendarStore extends ChangeNotifier {
       projectKey: task.projectName,
       priority: 'P${task.priority.clamp(1, 4)}',
       priorityValue: task.priority,
-      done: task.done,
+      done: task.doneOn(shownDay),
       reminder: task.reminder != 'none',
       isHighlighted: task.isHighlighted,
     );
@@ -610,6 +643,8 @@ class CalendarStore extends ChangeNotifier {
 
   CalendarEntry _backlogEntry(TaskData task) => CalendarEntry(
     id: task.id,
+    taskId: task.id,
+    date: today,
     title: task.title,
     start: today,
     minutes: task.durationMinutes ?? 30,

@@ -10,6 +10,7 @@ import 'package:anchor_app/core/sharing_store.dart';
 import 'package:anchor_app/core/task_api.dart';
 import 'package:anchor_app/features/capture/capture_page.dart';
 import 'package:anchor_app/features/capture/capture_parser.dart';
+import 'package:anchor_app/features/capture/task_detail_data.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
 import 'package:anchor_app/features/inbox/widgets/inbox_task_tile.dart';
 import 'package:anchor_app/features/sharing/assign_task_sheet.dart';
@@ -123,7 +124,8 @@ class _ProjectPageState extends State<ProjectPage> {
     final CaptureDraft draft = result.draft;
     final DateTime? date = draft.date;
     final TimeOfDay? time = draft.time;
-    final String? dueLabel = date == null && time == null
+    final String? dueLabel = (date == null && time == null) ||
+            (result.scheduleWasEdited && date == null)
         ? null
         : <String>[
             if (date != null) s.captureDateChip(date),
@@ -142,6 +144,8 @@ class _ProjectPageState extends State<ProjectPage> {
         projectId: widget.projectId,
         scheduledOn: date,
         scheduledTime: time,
+        durationMinutes: result.durationMinutes,
+        reminder: result.reminder.apiValue,
         endOn: result.endDate,
         dailyReminderTime: result.dailyReminderTime == null
             ? null
@@ -151,6 +155,7 @@ class _ProjectPageState extends State<ProjectPage> {
         repeatEnd: result.repeat.apiEnd,
         repeatEndOn: result.repeat.apiEndOn,
         repeatCount: result.repeat.apiCount,
+        inferDateFromTime: !result.scheduleWasEdited,
       );
     } catch (_) {
       if (!mounted) return;

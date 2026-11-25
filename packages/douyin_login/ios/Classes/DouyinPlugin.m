@@ -35,9 +35,7 @@
     NSArray *components = [scopeKey componentsSeparatedByString:@","];
     NSOrderedSet *permission = [NSOrderedSet orderedSetWithArray:components];
     DouyinOpenSDKAuthRequest *request = [[DouyinOpenSDKAuthRequest alloc] init];
-    NSOrderedSet *additionalPermission = [NSOrderedSet orderedSetWithObjects:@{@"permission": @"mobile"}, nil];
     request.permissions = permission;
-    request.additionalPermissions = additionalPermission;
     [request sendAuthRequestViewController:self.getCurrentViewController completeBlock:^(DouyinOpenSDKAuthResponse *resp) {
         NSDictionary *arguments = @{
                 @"code": @(resp.errCode),

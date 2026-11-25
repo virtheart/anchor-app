@@ -13,6 +13,7 @@ import 'package:anchor_app/core/desktop_layout.dart';
 import 'package:anchor_app/core/douyin_auth.dart';
 import 'package:anchor_app/core/login_provider.dart';
 import 'package:anchor_app/core/wechat_auth.dart';
+import 'package:anchor_app/core/xiaomi_auth.dart';
 import 'package:anchor_app/features/auth/auth_flow.dart';
 import 'package:anchor_app/features/auth/bind_account_page.dart';
 import 'package:anchor_app/features/auth/email_auth_page.dart';
@@ -38,6 +39,7 @@ class WelcomePage extends StatefulWidget {
     this.alipay,
     this.douyin,
     this.wechat,
+    this.xiaomi,
   });
 
   final AuthRepository auth;
@@ -54,6 +56,9 @@ class WelcomePage extends StatefulWidget {
   /// 微信 SDK 包装；默认走 fluwx，测试可注入假实现。
   final WechatAuthorizer? wechat;
 
+  /// 小米账号 SDK 包装；默认走 Android MethodChannel，测试可注入假实现。
+  final XiaomiAuthorizer? xiaomi;
+
   @override
   State<WelcomePage> createState() => _WelcomePageState();
 }
@@ -67,6 +72,7 @@ class _WelcomePageState extends State<WelcomePage>
   late final Animation<Offset> _slide;
   late final AlipayAuthorizer _alipay;
   late final DouyinAuthorizer _douyin;
+  late final XiaomiAuthorizer _xiaomi;
   // 微信插件在构造时就订阅原生回调流，测试里没有原生实现会抛错，
   // 所以延后到真正点「微信登录」时才创建。
   WechatAuthorizer? _wechatAuthorizer;
@@ -81,6 +87,7 @@ class _WelcomePageState extends State<WelcomePage>
     super.initState();
     _alipay = widget.alipay ?? TobiasAlipayAuthorizer();
     _douyin = widget.douyin ?? DouyinSdkAuthorizer();
+    _xiaomi = widget.xiaomi ?? XiaomiSdkAuthorizer();
     _intro = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 900),
@@ -116,13 +123,15 @@ class _WelcomePageState extends State<WelcomePage>
   bool _consentPrompted = false;
 
   /// 首次进入登录页弹出隐私说明：同意后才允许登录，不同意直接退出应用。
-  Future<void> _promptConsent() async {
-    if (!mounted || _consentPrompted) return;
+  Future<bool> _promptConsent() async {
+    if (!mounted) return false;
     final AppSettings? settings = AppSettingsScope.maybeOf(context);
-    if (settings == null || settings.legalConsentAccepted) return;
+    if (settings == null) return false;
+    if (settings.legalConsentAccepted) return true;
+    if (_consentPrompted) return false;
     _consentPrompted = true;
     await Future<void>.delayed(const Duration(milliseconds: 320));
-    if (!mounted) return;
+    if (!mounted) return false;
     final bool? agreed = await showModalBottomSheet<bool>(
       context: context,
       isDismissible: false,
@@ -131,8 +140,9 @@ class _WelcomePageState extends State<WelcomePage>
       backgroundColor: Colors.transparent,
       builder: (_) => const PrivacyConsentSheet(),
     );
-    if (!mounted || agreed != true) return;
+    if (!mounted || agreed != true) return false;
     settings.setLegalConsent(true);
+    return true;
   }
 
   /// 每次状态变化后重新计时 5 秒：自动轮播与手动滑动共用同一节奏。
@@ -155,7 +165,7 @@ class _WelcomePageState extends State<WelcomePage>
     super.dispose();
   }
 
-  /// 第三方登录：支付宝走 Tobias、抖音走官方 SDK、微信走 fluwx。
+  /// 第三方登录：支付宝走 Tobias、抖音走官方 SDK、微信走 fluwx、小米走账号 SDK。
   Future<void> _login(LoginProvider provider) async {
     switch (provider) {
       case LoginProvider.alipay:
@@ -164,6 +174,8 @@ class _WelcomePageState extends State<WelcomePage>
         await _loginDouyin();
       case LoginProvider.wechat:
         await _loginWechat();
+      case LoginProvider.xiaomi:
+        await _loginXiaomi();
       default:
         _toast(AppStrings.of(context).loginComingSoon);
     }
@@ -280,6 +292,44 @@ class _WelcomePageState extends State<WelcomePage>
     } on Exception {
       if (!mounted) return;
       _toast(s.oauthFailed(LoginProvider.wechat));
+    } finally {
+      if (mounted) setState(() => _oauthBusy = false);
+    }
+  }
+
+  Future<void> _loginXiaomi() async {
+    final AppStrings s = AppStrings.of(context);
+    if (_oauthBusy) return;
+    final AppSettings? settings = AppSettingsScope.maybeOf(context);
+    if (settings == null || !settings.legalConsentAccepted) {
+      final bool agreed = await _promptConsent();
+      if (!mounted || !agreed) return;
+    }
+
+    setState(() => _oauthBusy = true);
+    try {
+      final String authCode = await _xiaomi.authorize();
+      await widget.auth.loginWithXiaomi(authCode: authCode);
+      if (!mounted) return;
+      await AuthFlow.openAfterAuth(context, widget.auth);
+    } on XiaomiAuthException catch (error) {
+      if (!mounted) return;
+      _toast(switch (error.failure) {
+        XiaomiAuthFailure.unsupported => s.oauthUnsupported(
+          LoginProvider.xiaomi,
+        ),
+        XiaomiAuthFailure.cancelled => s.oauthCancelled(LoginProvider.xiaomi),
+        XiaomiAuthFailure.failed =>
+          error.detail == null
+              ? s.oauthFailed(LoginProvider.xiaomi)
+              : '${s.oauthFailed(LoginProvider.xiaomi)}（${error.detail}）',
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      _toast(error.detail ?? s.oauthFailed(LoginProvider.xiaomi));
+    } on Exception {
+      if (!mounted) return;
+      _toast(s.oauthFailed(LoginProvider.xiaomi));
     } finally {
       if (mounted) setState(() => _oauthBusy = false);
     }

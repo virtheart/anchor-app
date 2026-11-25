@@ -40,10 +40,11 @@ class MethodChannelDouyin extends DouyinPlatform {
   }
 
   @override
-  Future<String> authorLogin({required String scopeKey}) async {
-    final state = await methodChannel.invokeMethod<String>("AuthorizedLogin", {
+  Future<String> authorLogin({required String scopeKey, String? state}) async {
+    final result = await methodChannel.invokeMethod<String>("AuthorizedLogin", {
       "scope": scopeKey,
+      if (state != null) "state": state,
     });
-    return state ?? '';
+    return result ?? '';
   }
 }

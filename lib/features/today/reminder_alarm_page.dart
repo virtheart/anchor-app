@@ -7,6 +7,7 @@ import 'package:anchor_app/core/alarm_ringtone.dart';
 import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/core/local_notifications.dart';
+import 'package:anchor_app/core/task_api.dart';
 import 'package:anchor_app/core/task_scope.dart';
 import 'package:anchor_app/core/task_store.dart';
 
@@ -19,6 +20,7 @@ class ReminderAlarm {
     required this.when,
     this.taskId,
     this.habitId,
+    this.taskDate,
   });
 
   final int notificationId;
@@ -27,12 +29,14 @@ class ReminderAlarm {
   final DateTime when;
   final String? taskId;
   final String? habitId;
+  final DateTime? taskDate;
 
   LocalReminder toLocalReminder() => LocalReminder(
     id: notificationId,
     when: when,
     taskId: taskId,
     habitId: habitId,
+    taskDate: taskDate,
     title: title,
     body: body,
   );
@@ -56,6 +60,7 @@ class ReminderAlarm {
         when: when ?? DateTime.now(),
         taskId: decoded['task'] is String ? decoded['task'] as String : null,
         habitId: decoded['habit'] is String ? decoded['habit'] as String : null,
+        taskDate: parseApiDate(decoded['task_date'] as String?),
       );
     } on FormatException {
       return null;
@@ -165,7 +170,7 @@ class _ReminderAlarmPageState extends State<ReminderAlarmPage>
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      await store.setDone(taskId, true);
+      await store.setDone(taskId, true, on: widget.reminder.taskDate);
     } on Exception {
       if (!mounted) return;
       setState(() => _busy = false);

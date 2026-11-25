@@ -6,12 +6,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:anchor_app/core/local_notifications.dart';
 import 'package:anchor_app/core/reminder_sound.dart';
 import 'package:anchor_app/core/task_api.dart';
+import 'package:timezone/data/latest.dart' as tzdata;
 
 TaskData _task(
   String id, {
   DateTime? remindAt,
   bool done = false,
   bool skipped = false,
+  String? seriesId,
+  DateTime? seriesStartOn,
+  List<TaskRecurrenceStateData> recurrenceStates =
+      const <TaskRecurrenceStateData>[],
+  String repeatKind = 'never',
 }) => TaskData(
   id: id,
   title: 'Task $id',
@@ -23,9 +29,11 @@ TaskData _task(
   todayGroup: 'later',
   isHighlighted: false,
   reminder: 'ten_minutes_before',
-  remindAtPlace: false,
   remindAt: remindAt,
-  repeatKind: 'never',
+  seriesId: seriesId,
+  seriesStartOn: seriesStartOn,
+  recurrenceStates: recurrenceStates,
+  repeatKind: repeatKind,
   repeatWeekdays: const <int>[],
   repeatEnd: 'never',
   labels: const <String>[],
@@ -36,6 +44,48 @@ TaskData _task(
 void main() {
   final DateTime now = DateTime(2026, 11, 17, 9, 0);
   String body(TaskData task) => 'body ${task.id}';
+
+  setUpAll(tzdata.initializeTimeZones);
+
+  test('重复提醒按档案时区判断完成日期，不随设备时区偏移', () {
+    final DateTime instant = DateTime.utc(2026, 11, 17, 7, 30);
+    final TaskData recurring = _task(
+      'daily',
+      remindAt: instant,
+      seriesId: 'series',
+      seriesStartOn: DateTime(2026, 11, 15),
+      recurrenceStates: <TaskRecurrenceStateData>[
+        TaskRecurrenceStateData(
+          date: DateTime(2026, 11, 16),
+          done: true,
+          skipped: false,
+          markedAt: instant,
+        ),
+      ],
+      repeatKind: 'daily',
+    );
+
+    final List<LocalReminder> planned = planLocalReminders(
+      <TaskData>[
+        recurring,
+        _task(
+          'open',
+          remindAt: instant,
+          seriesId: 'open-series',
+          seriesStartOn: DateTime(2026, 11, 15),
+          repeatKind: 'daily',
+        ),
+      ],
+      now: DateTime.utc(2026, 11, 17, 6),
+      enabled: true,
+      quietHours: false,
+      body: body,
+      timezone: 'America/Los_Angeles',
+    );
+
+    expect(planned.single.taskId, 'open');
+    expect(planned.single.taskDate, DateTime(2026, 11, 16));
+  });
 
   test('关闭提醒时不排任何系统通知', () {
     final List<LocalReminder> planned = planLocalReminders(

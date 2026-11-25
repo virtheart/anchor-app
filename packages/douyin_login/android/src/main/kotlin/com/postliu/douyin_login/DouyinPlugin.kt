@@ -2,7 +2,6 @@ package com.postliu.douyin_login
 
 import android.content.Context
 import android.content.Intent
-import android.util.Log
 import com.bytedance.sdk.open.aweme.CommonConstants
 import com.bytedance.sdk.open.aweme.authorize.model.Authorization
 import com.bytedance.sdk.open.aweme.common.handler.IApiEventHandler
@@ -20,85 +19,94 @@ import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import io.flutter.plugin.common.MethodChannel.Result
 import io.flutter.plugin.common.PluginRegistry
 
-/** DouyinPlugin */
 class DouyinPlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
     PluginRegistry.NewIntentListener {
 
     companion object {
-        private const val TAG = "DouyinPlugin"
         const val Init = "init"
         const val AuthorizedLogin = "AuthorizedLogin"
         const val OnAuthorCallback = "onAuthorCallback"
-        const val CancelAuthor = "cancelAuthor"
-        const val Error = "error"
     }
 
     private lateinit var channel: MethodChannel
-
     private lateinit var context: Context
-
-    private lateinit var binding: ActivityPluginBinding
-
+    private var activityBinding: ActivityPluginBinding? = null
     private var douYinOpenApi: DouYinOpenApi? = null
+    private var pendingState: String? = null
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
-        this.binding = binding
-        this.binding.addOnNewIntentListener(this)
+        activityBinding = binding
+        binding.addOnNewIntentListener(this)
     }
 
     override fun onDetachedFromActivityForConfigChanges() {
+        activityBinding?.removeOnNewIntentListener(this)
+        activityBinding = null
     }
 
     override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) {
-        this.binding = binding
+        onAttachedToActivity(binding)
     }
 
     override fun onDetachedFromActivity() {
+        onDetachedFromActivityForConfigChanges()
     }
 
     override fun onNewIntent(intent: Intent): Boolean {
-        Log.i(TAG, "onNewIntent: $intent")
-        val extra = DouyinCallbackActivity.extraCallback(intent)
-        if (extra != null) {
-            if (douYinOpenApi != null) {
-                douYinOpenApi?.handleIntent(extra, iApiEventHandler)
-            }
-            return true
-        }
-        return false
+        val extra = DouyinCallbackActivity.extraCallback(intent) ?: return false
+        val api = douYinOpenApi ?: return false
+        api.handleIntent(extra, iApiEventHandler)
+        return true
+    }
+
+    private fun sendAuthorizationResponse(
+        code: Int,
+        state: String?,
+        authCode: String? = null,
+        permissions: String? = null,
+    ) {
+        channel.invokeMethod(
+            OnAuthorCallback,
+            mapOf(
+                "code" to code,
+                "permission" to permissions,
+                "authCode" to authCode,
+                "state" to state,
+            ),
+        )
     }
 
     private val iApiEventHandler = object : IApiEventHandler {
-        override fun onReq(baseReq: BaseReq) {
-
-        }
+        override fun onReq(baseReq: BaseReq) = Unit
 
         override fun onResp(baseResp: BaseResp) {
-            when (baseResp.type) {
-                CommonConstants.ModeType.SEND_AUTH_RESPONSE -> {
-                    if (baseResp is Authorization.Response) {
-                        Log.i(TAG, "onResp: ${baseResp.authCode}")
-                        val result = mapOf(
-                            "code" to baseResp.errorCode,
-                            "permission" to baseResp.grantedPermissions,
-                            "authCode" to baseResp.authCode,
-                        )
-                        channel.invokeMethod(OnAuthorCallback, result)
-//                        if (baseResp.isSuccess) {
-//                            channel.invokeMethod(OnAuthorCallback, result)
-//
-//                        } else if (baseResp.isCancel) {
-//                            channel.invokeMethod(CancelAuthor, result)
-//                        } else {
-//                            channel.invokeMethod(Error, result)
-//                        }
-                    }
-                }
+            if (baseResp.type != CommonConstants.ModeType.SEND_AUTH_RESPONSE ||
+                baseResp !is Authorization.Response
+            ) {
+                return
             }
+            val expectedState = pendingState ?: return
+            val responseState = baseResp.state
+            if (responseState != null && responseState != expectedState) {
+                return
+            }
+            pendingState = null
+            if (baseResp.errorCode == 0 && responseState != expectedState) {
+                sendAuthorizationResponse(-1, expectedState)
+                return
+            }
+            sendAuthorizationResponse(
+                code = baseResp.errorCode,
+                state = responseState ?: expectedState,
+                authCode = baseResp.authCode,
+                permissions = baseResp.grantedPermissions.orEmpty(),
+            )
         }
 
         override fun onErrorIntent(intent: Intent) {
-
+            val state = pendingState ?: return
+            pendingState = null
+            sendAuthorizationResponse(-1, state)
         }
     }
 
@@ -109,55 +117,70 @@ class DouyinPlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
     }
 
     override fun onMethodCall(call: MethodCall, result: Result) {
-        Log.i(TAG, "onMethodCall: ${call.method}")
         when (call.method) {
-            Init -> {
-                handleInitCall(call, result)
-            }
-
-            AuthorizedLogin -> {
-                handleAuthorCall(call, result)
-            }
-
-            else -> {
-                result.notImplemented()
-            }
+            Init -> handleInitCall(call, result)
+            AuthorizedLogin -> handleAuthorCall(call, result)
+            else -> result.notImplemented()
         }
     }
 
-    private fun handleInitCall(
-        call: MethodCall, result: Result
-    ) {
-        val state = kotlin.runCatching {
-            val clientKey = call.argument<String>("apiKey")
-            DouYinOpenApiFactory.init(DouYinOpenConfig(clientKey))
-        }.onSuccess {
-            Log.i(TAG, "handleInitCall: 初始化成功:$it")
-        }.onFailure {
-            Log.i(TAG, "handleInitCall: $it")
-        }.getOrElse { false }
-        result.success("success")
+    private fun handleInitCall(call: MethodCall, result: Result) {
+        val clientKey = call.argument<String>("apiKey")
+        if (clientKey.isNullOrBlank()) {
+            result.error("invalid_client_key", "抖音 Client Key 不能为空", null)
+            return
+        }
+        try {
+            if (!DouYinOpenApiFactory.init(DouYinOpenConfig(clientKey))) {
+                result.error("init_failed", "抖音 SDK 初始化失败", null)
+                return
+            }
+            douYinOpenApi = null
+            result.success("success")
+        } catch (error: Exception) {
+            result.error("init_failed", "抖音 SDK 初始化失败", null)
+        }
     }
 
-    /**
-     * 申请授权
-     */
     private fun handleAuthorCall(call: MethodCall, result: Result) {
-        if (douYinOpenApi == null) {
-            douYinOpenApi = DouYinOpenApiFactory.create(binding.activity)
+        if (pendingState != null) {
+            result.error("authorization_in_progress", "已有抖音授权请求正在进行", null)
+            return
         }
-        val scopeKey = call.argument<String>("scope")
-        val request = Authorization.Request().apply {
-            scope = scopeKey
-            Log.i(TAG, "handleAuthorCall: ${context.packageName}")
-            callerLocalEntry = "${context.packageName}.douyinapi.DouYinEntryActivity"
+        val state = call.argument<String>("state")
+        if (state.isNullOrBlank()) {
+            result.error("invalid_state", "抖音授权 state 不能为空", null)
+            return
         }
-        val author = douYinOpenApi?.authorize(request)
-        Log.i(TAG, "handleAuthorCall: $author");
-        result.success("success")
+        val activity = activityBinding?.activity
+        if (activity == null) {
+            result.error("activity_unavailable", "当前页面不可用", null)
+            return
+        }
+        try {
+            if (douYinOpenApi == null) {
+                douYinOpenApi = DouYinOpenApiFactory.create(activity)
+            }
+            val request = Authorization.Request().apply {
+                scope = call.argument<String>("scope")
+                this.state = state
+                callerLocalEntry = "${context.packageName}.douyinapi.DouYinEntryActivity"
+            }
+            pendingState = state
+            if (douYinOpenApi?.authorize(request) != true) {
+                pendingState = null
+                result.error("authorization_failed", "无法启动抖音授权", null)
+            } else {
+                result.success("success")
+            }
+        } catch (error: Exception) {
+            pendingState = null
+            result.error("authorization_failed", "无法启动抖音授权", null)
+        }
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel.setMethodCallHandler(null)
+        pendingState = null
     }
 }

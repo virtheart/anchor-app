@@ -29,7 +29,7 @@ abstract class DouyinPlatform extends PlatformInterface {
   }
 
   /// 授权登录
-  Future<String> authorLogin({required String scopeKey}) {
+  Future<String> authorLogin({required String scopeKey, String? state}) {
     throw UnimplementedError("authorLogin has not been implemented.");
   }
 }

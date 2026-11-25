@@ -146,6 +146,11 @@ class AuthRepository extends ChangeNotifier implements TaskAccessTokenSource {
 
   Future<OAuthProviderAvailability> oauthProviders() => _api.oauthProviders();
 
+  Future<AuthSessionState> loginWithXiaomi({required String authCode}) async {
+    final AuthTokens tokens = await _api.loginWithXiaomi(authCode: authCode);
+    return _completeLogin(tokens);
+  }
+
   Future<String> alipayAuthInfo() => _api.alipayAuthInfo();
 
   /// 已关联第三方账号的账号直接建立会话；未关联时只带回一次性 ticket，不建号。

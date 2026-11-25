@@ -29,8 +29,9 @@ class TopThreeSheet extends StatefulWidget {
     required TaskStore store,
     required DateTime day,
   }) {
-    final double height =
-        (MediaQuery.sizeOf(context).height * 0.82).clamp(480, 680).toDouble();
+    final double height = (MediaQuery.sizeOf(context).height * 0.82)
+        .clamp(480, 680)
+        .toDouble();
     return AnchorSheet.show<bool>(
       context,
       height: height,
@@ -79,19 +80,35 @@ class _TopThreeSheetState extends State<TopThreeSheet> {
   String _reasonFor(TaskData task) {
     final Top3Suggestion? suggestion = _suggestionFor(task);
     if (suggestion != null) return suggestion.reason(widget.strings);
+    if (task.isRecurring) {
+      final DateTime? missed = task.missedOn;
+      if (missed != null && missed.isBefore(widget.day)) {
+        return widget.strings.top3ReasonMissed(
+          DateTime(widget.day.year, widget.day.month, widget.day.day)
+              .difference(DateTime(missed.year, missed.month, missed.day))
+              .inDays
+              .clamp(1, 366),
+        );
+      }
+      return widget.strings.top3ReasonManual;
+    }
     final DateTime? end = task.endOn ?? task.scheduledOn;
     if (end != null && end.isBefore(widget.day)) {
       return widget.strings.top3ReasonOverdue(
-        DateTime(widget.day.year, widget.day.month, widget.day.day)
-            .difference(DateTime(end.year, end.month, end.day))
-            .inDays,
+        DateTime(
+          widget.day.year,
+          widget.day.month,
+          widget.day.day,
+        ).difference(DateTime(end.year, end.month, end.day)).inDays,
       );
     }
     return widget.strings.top3ReasonManual;
   }
 
   void _toggle(TaskData task) {
-    final int index = _selected.indexWhere((TaskData item) => item.id == task.id);
+    final int index = _selected.indexWhere(
+      (TaskData item) => item.id == task.id,
+    );
     setState(() {
       if (index >= 0) {
         _selected.removeAt(index);
@@ -367,7 +384,11 @@ class _CandidateRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
         child: Row(
           children: <Widget>[
-            Icon(Icons.add_circle_outline_rounded, size: 20, color: c.textSecondary),
+            Icon(
+              Icons.add_circle_outline_rounded,
+              size: 20,
+              color: c.textSecondary,
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(

@@ -89,6 +89,10 @@ class AppStrings {
       ? '已取消${providerName(provider)}登录'
       : '${providerName(provider)} sign-in was cancelled.';
 
+  String oauthUnsupported(LoginProvider provider) => _zh
+      ? '当前设备或${providerName(provider)}账号版本不支持此登录方式'
+      : '${providerName(provider)} sign-in is not supported on this device or account version.';
+
   String oauthFailed(LoginProvider provider) => _zh
       ? '${providerName(provider)}登录失败，请稍后再试'
       : '${providerName(provider)} sign-in failed. Please try again.';
@@ -166,7 +170,7 @@ class AppStrings {
   String get closeLabel => _zh ? '关闭' : 'Close';
 
   String get skip => _zh ? '跳过' : 'Skip';
-  String get taskDetailSkipOccurrence => _zh ? '跳过本次' : 'Skip this occurrence';
+  String get taskDetailSkipOccurrence => _zh ? '跳过今天' : 'Skip today';
 
   String get continueLabel => _zh ? '继续' : 'Continue';
 
@@ -579,8 +583,7 @@ class AppStrings {
   String get laterToday => _zh ? '今天稍后' : 'Later today';
 
   // Top 3：空态、选择弹窗与入选理由。
-  String get topThreeEmptyTitle =>
-      _zh ? '今天还没定当前焦点' : 'No focus today';
+  String get topThreeEmptyTitle => _zh ? '今天还没定当前焦点' : 'No focus today';
   String get topThreeEmptyBody => _zh
       ? '先挑三件最影响今天的事。推荐只补空位，不会覆盖你手动选的。'
       : 'Pick the three that shape today. Suggestions only fill empty slots.';
@@ -596,6 +599,7 @@ class AppStrings {
   String get topThreeNoCandidates => _zh
       ? '今天没有可推荐的任务，先去添加一件吧。'
       : 'Nothing to suggest today. Add a task first.';
+
   /// AI 注解：整体体检提示的小标题（提示本身是整句，来自服务端）。
   String get focusCheckup => _zh ? '整体体检' : 'Checkup';
   String get topThreeSave => _zh ? '保存' : 'Save';
@@ -606,8 +610,13 @@ class AppStrings {
   String get topThreeSaved => _zh ? '当前焦点已更新' : 'Focus updated';
   String get topThreeSaveFailed =>
       _zh ? '保存失败，请稍后重试' : 'Could not save. Try again.';
-  String topThreeCount(int count) =>
-      _zh ? '已选 $count/3' : '$count/3 selected';
+  String topThreeCount(int count) => _zh ? '已选 $count/3' : '$count/3 selected';
+  String top3ReasonMissed(int days) => days == 1
+      ? (_zh ? '昨日未完成' : 'Missed yesterday')
+      : (_zh ? '$days 天未完成' : 'Missed $days days ago');
+  String top3MissedBadge(int days) => days == 1
+      ? (_zh ? '昨日未完成' : 'Missed yesterday')
+      : (_zh ? '$days 天未完成' : 'Missed $days days ago');
   String top3ReasonOverdue(int days) =>
       _zh ? '逾期 $days 天' : '$days day${days == 1 ? '' : 's'} overdue';
   String top3ReasonTimed(String time) =>
@@ -1131,21 +1140,18 @@ class AppStrings {
       ? '昵称已提交审核，通过后自动生效'
       : 'Name submitted for review. It goes live once approved.';
   String get moderationPending => _zh ? '审核中' : 'Under review';
-  String get avatarQuotaExhausted => _zh
-      ? '本月头像修改次数已用完'
-      : 'You have used all photo changes for this month';
-  String avatarQuotaLeft(int remaining) => _zh
-      ? '本月还可修改 $remaining 次'
-      : '$remaining photo changes left this month';
+  String get avatarQuotaExhausted =>
+      _zh ? '本月头像修改次数已用完' : 'You have used all photo changes for this month';
+  String avatarQuotaLeft(int remaining) =>
+      _zh ? '本月还可修改 $remaining 次' : '$remaining photo changes left this month';
   String get avatarUnderReview => _zh
       ? '新头像审核中，通过后自动替换'
       : 'New photo is under review. Your current photo stays visible.';
   String get nameUnderReview => _zh
       ? '新昵称审核中，通过后自动替换'
       : 'New name is under review. It goes live once approved.';
-  String get reviewInManual => _zh
-      ? '人工审核中，可能需要较长时间'
-      : 'Under manual review — this can take a while.';
+  String get reviewInManual =>
+      _zh ? '人工审核中，可能需要较长时间' : 'Under manual review — this can take a while.';
   String get accountNotBound => _zh ? '未绑定' : 'Not linked';
 
   String signedUpDate(DateTime date) {
@@ -1198,9 +1204,6 @@ class AppStrings {
   String get privacyAnalyticsSub => _zh
       ? '发送匿名使用统计，不包含任务内容'
       : 'Anonymous usage statistics, never your task content';
-  String get privacyLocation => _zh ? '位置信息' : 'Location';
-  String get privacyLocationSub =>
-      _zh ? '仅用于时间与地点相关的提醒' : 'Only for time-and-place reminders';
   String get privacyNote => _zh
       ? '关闭后不影响记录、日程与专注等基础功能。'
       : 'Turning these off won\'t affect tasks, calendar or focus.';
@@ -1438,8 +1441,7 @@ class AppStrings {
             'Share projects and export your data',
           ],
         ];
-  String get reminderLimitTitle =>
-      _zh ? '提醒数量已达上限' : 'Reminder limit reached';
+  String get reminderLimitTitle => _zh ? '提醒数量已达上限' : 'Reminder limit reached';
   String get reminderLimitBody => _zh
       ? '免费版当天的提醒数量已达上限，开通 Pro 后可无限设置。'
       : 'You have reached today\'s free-plan reminder limit. Upgrade to Pro for unlimited reminders.';
@@ -2473,16 +2475,6 @@ class AppStrings {
     _ => key,
   };
 
-  /// 地点 / 平台。
-  String calendarPlace(String key) => switch (key) {
-    'zoom' => _zh ? 'Zoom 会议' : 'Zoom',
-    'zoom_people' => _zh ? 'Zoom · 5 人' : 'Zoom · 5 people',
-    'tusk' => _zh ? 'Tusk，SE Belmont' : 'Tusk, SE Belmont',
-    'office' => _zh ? '办公室' : 'Office',
-    'cafe' => _zh ? '街角咖啡' : 'Corner cafe',
-    _ => key,
-  };
-
   /// 关联项目（任务块副标题里 `Studio · P2` 的前半段）。
   String calendarProject(String key) => switch (key) {
     'studio' => _zh ? '工作室' : 'Studio',
@@ -2657,16 +2649,32 @@ class AppStrings {
   String get captureScheduleWeekend => _zh ? '这周末' : 'This weekend';
   String get captureScheduleNextWeek => _zh ? '下周' : 'Next week';
   String get captureScheduleNoDate => _zh ? '不设日期' : 'No date';
+  String get captureSchedulePickDateFirst =>
+      _zh ? '选择日期后可设置时间与提醒' : 'Pick a date to set time and reminder';
   String get captureTimeLabel => _zh ? '时间' : 'Time';
   String get captureNoTime => _zh ? '未设置' : 'Not set';
   String get capturePreviousMonth => _zh ? '上个月' : 'Previous month';
   String get captureNextMonth => _zh ? '下个月' : 'Next month';
   String get captureRepeatLabel => _zh ? '重复' : 'Repeat';
-  String get captureSpanLabel => _zh ? '持续天数' : 'Duration';
-  String captureSpanValue(int days) =>
-      _zh ? '$days 天（每天都提醒）' : '$days days (remind daily)';
-  String get captureDailyReminderLabel => _zh ? '每日提醒时间' : 'Daily reminder';
-  String get captureDailyReminderFollow => _zh ? '跟随开始时间' : 'Same as start time';
+  String get captureModeSingle => _zh ? '单次' : 'Once';
+  String get captureModeSpan => _zh ? '连续多日' : 'Multi-day';
+  String get captureModeRepeat => _zh ? '重复' : 'Repeat';
+  String get captureSingleModeHelp => _zh
+      ? '选择一个日期，可按需设置具体时间和提醒。'
+      : 'Pick one date, with an optional time and reminder.';
+  String get captureSpanModeHelp => _zh
+      ? '在日历上依次选择开始日和结束日，完成后整段结束。'
+      : 'Pick the start and end dates on the calendar; completion ends the range.';
+  String get captureRepeatModeHelp => _zh
+      ? '按规则生成独立任务，每次完成只完成当前一次。'
+      : 'Creates separate occurrences; each completion finishes only one.';
+  String get captureSpanLabel => _zh ? '连续多日' : 'Multi-day';
+  String get captureDailyReminderLabel =>
+      _zh ? '每天提醒（含开始日）' : 'Daily (incl. first day)';
+  String get captureDailyReminderHelp =>
+      _zh ? '包含开始日' : 'Includes the first day';
+  String get captureDailyReminderFollow =>
+      _zh ? '跟随开始时间' : 'Same as start time';
   String captureDailyReminderValue(String time) =>
       _zh ? '每天 $time' : 'Daily at $time';
 
@@ -2724,7 +2732,7 @@ class AppStrings {
   String get captureDateLabel => _zh ? '日期' : 'Date';
   String get captureReminderLabel => _zh ? '提醒' : 'Reminder';
 
-  /// C04 的三个提醒选项。
+  String get captureReminderNone => _zh ? '不提醒' : 'No reminder';
   String captureReminderAt(TimeOfDay time) =>
       _zh ? '在 ${timeShort(time)}' : 'At ${timeShort(time)}';
   String get captureReminderTen => _zh ? '提前 10 分钟' : '10 minutes before';
@@ -2734,22 +2742,27 @@ class AppStrings {
   String get captureReminderTooSoon =>
       _zh ? '所选时间太近，提前提醒不可用' : 'Too close to now for advance reminders';
 
-  String get captureReminderPlace => _zh ? '到达地点时提醒' : 'Remind me at a place';
-  String get captureReminderPlaceBody =>
-      _zh ? '到办公室时' : 'When I arrive at the office';
-
   String get captureRepeatTitle => _zh ? '重复' : 'Repeat';
   String get captureRepeatCustom => _zh ? '自定义' : 'Custom';
   String get captureRepeatEnds => _zh ? '结束' : 'Ends';
   String get captureRepeatEndsOnDate => _zh ? '指定日期' : 'On date';
-  String get captureRepeatEndsAfter => _zh ? '10 次后' : 'After 10';
+  String get captureRepeatEndsAfter => _zh ? '共 10 次' : '10 total';
   String captureRepeatAfterCount(int count) =>
-      _zh ? '$count 次后' : 'After $count';
+      _zh ? '共 $count 次' : '$count total';
   String get captureRepeatEndDateLabel => _zh ? '结束日期' : 'End date';
-  String get captureRepeatCountLabel => _zh ? '重复次数' : 'Occurrences';
+  String get captureRepeatCountLabel => _zh ? '总次数' : 'Total';
+  String get captureRepeatCountHelp =>
+      _zh ? '包含开始这一次' : 'Includes the first occurrence';
   String captureRepeatEndDate(DateTime date) => _zh
       ? '${date.year} 年 ${date.month} 月 ${date.day} 日'
       : '${_monthsEnShort[date.month - 1]} ${date.day}, ${date.year}';
+  String captureRepeatUntilDate(DateTime date) =>
+      _zh ? '至 ${calendarDateShort(date)}' : 'until ${calendarDateShort(date)}';
+  String captureRepeatWeeklyOn(DateTime date) => _zh
+      ? '每周${weekdayLetter(date.weekday)}'
+      : 'Every ${calendarWeekdayName(date)}';
+  String captureRepeatMonthlyOn(DateTime date) =>
+      _zh ? '每月 ${date.day} 日' : 'On day ${date.day}';
 
   /// C05 底部的 `Next: Thu Nov 13, Fri Nov 14, Mon Nov 17`。
   String captureRepeatNext(List<DateTime> dates) {
@@ -3174,6 +3187,8 @@ class AppStrings {
   String get taskDetailTitleHint => _zh ? '任务名称' : 'Task name';
   String get taskDetailTitleEmpty => _zh ? '任务名称不能为空' : 'Task name is required';
   String get taskDetailRenameHint => _zh ? '回车保存' : 'Press enter to save';
+  String get taskDetailFocusReason =>
+      _zh ? '入选当前焦点的理由' : 'Why it’s in today’s focus';
 
   /// C07–C09 的示例内容与固定文案。数据层只存 key，切语言时在这里解析。
   String taskDetailText(String key) => switch (key) {

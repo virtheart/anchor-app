@@ -13,11 +13,13 @@ class RepeatSheet extends StatefulWidget {
     required this.strings,
     required this.initial,
     this.now,
+    this.startOn,
   });
 
   final AppStrings strings;
   final RepeatSetting initial;
   final DateTime? now;
+  final DateTime? startOn;
 
   static const Key customCardKey = Key('repeat_custom_card');
   static const Key endsKey = Key('repeat_ends');
@@ -31,10 +33,16 @@ class RepeatSheet extends StatefulWidget {
     required AppStrings strings,
     required RepeatSetting initial,
     DateTime? now,
+    DateTime? startOn,
   }) => AnchorSheet.show<RepeatSetting>(
     context,
-    height: CaptureSheetScaffold.sheetHeight(context, 640),
-    child: RepeatSheet(strings: strings, initial: initial, now: now),
+    height: CaptureSheetScaffold.sheetHeight(context, 720),
+    child: RepeatSheet(
+      strings: strings,
+      initial: initial,
+      now: now,
+      startOn: startOn,
+    ),
   );
 
   @override
@@ -45,14 +53,23 @@ class _RepeatSheetState extends State<RepeatSheet> {
   late RepeatKind _kind = widget.initial.kind;
   late final Set<int> _weekdays = Set<int>.of(widget.initial.weekdays);
   late RepeatEnd _end = widget.initial.end;
-  late DateTime _endOn =
-      widget.initial.endOn ?? _today.add(const Duration(days: 30));
   late int _count = widget.initial.count.clamp(1, 999);
 
   DateTime get _today {
     final DateTime base = widget.now ?? DateTime.now();
     return DateTime(base.year, base.month, base.day);
   }
+
+  DateTime get _startDay {
+    final DateTime day = widget.startOn ?? _today;
+    return DateTime(day.year, day.month, day.day);
+  }
+
+  late DateTime _endOn = () {
+    final DateTime candidate =
+        widget.initial.endOn ?? _startDay.add(const Duration(days: 30));
+    return candidate.isBefore(_startDay) ? _startDay : candidate;
+  }();
 
   RepeatSetting get _value => RepeatSetting(
     kind: _kind,
@@ -65,9 +82,9 @@ class _RepeatSheetState extends State<RepeatSheet> {
   Future<void> _pickEndDate() async {
     final DateTime? picked = await showDatePicker(
       context: context,
-      initialDate: _endOn.isBefore(_today) ? _today : _endOn,
-      firstDate: _today,
-      lastDate: DateTime(_today.year + 10, 12, 31),
+      initialDate: _endOn.isBefore(_startDay) ? _startDay : _endOn,
+      firstDate: _startDay,
+      lastDate: DateTime(_startDay.year + 10, 12, 31),
     );
     if (!mounted || picked == null) return;
     setState(() => _endOn = DateTime(picked.year, picked.month, picked.day));
@@ -79,7 +96,7 @@ class _RepeatSheetState extends State<RepeatSheet> {
   Widget build(BuildContext context) {
     final AppStrings s = widget.strings;
     final AppSemanticColors c = AppSemanticColors.of(context);
-    final List<DateTime> next = _nextOccurrences(_value, _today);
+    final List<DateTime> next = _nextOccurrences(_value, _startDay);
 
     return CaptureSheetScaffold(
       strings: s,
@@ -101,16 +118,20 @@ class _RepeatSheetState extends State<RepeatSheet> {
           _row(
             RepeatKind.weekly,
             s.taskDetailText('repeat_every_week'),
-            subtitle: s.taskDetailText('repeat_sub_on_weekday'),
+            subtitle: s.captureRepeatWeeklyOn(_startDay),
           ),
           const SizedBox(height: 8),
           _row(
             RepeatKind.monthly,
             s.taskDetailText('repeat_every_month'),
-            subtitle: s.taskDetailText('repeat_sub_on_day'),
+            subtitle: s.captureRepeatMonthlyOn(_startDay),
           ),
           const SizedBox(height: 12),
           _customCard(s, c),
+          if (_kind != RepeatKind.never) ...<Widget>[
+            const SizedBox(height: 12),
+            _endCard(s, c),
+          ],
           if (next.isNotEmpty) ...<Widget>[
             const SizedBox(height: 12),
             Row(
@@ -178,27 +199,47 @@ class _RepeatSheetState extends State<RepeatSheet> {
               ],
             ],
           ),
-          const SizedBox(height: 16),
-          Text(
-            s.captureRepeatEnds,
-            style: AppTextStyles.bodyLargeRegular.copyWith(
-              color: c.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 8),
-          _endsSegment(s, c),
-          if (_end == RepeatEnd.onDate) ...<Widget>[
-            const SizedBox(height: 10),
-            _dateRow(s, c),
-          ],
-          if (_end == RepeatEnd.afterCount) ...<Widget>[
-            const SizedBox(height: 10),
-            _countRow(s, c),
-          ],
         ],
       ),
     );
   }
+
+  Widget _endCard(AppStrings s, AppSemanticColors c) => Container(
+    padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+    decoration: BoxDecoration(
+      color: c.bgSurface,
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      border: Border.all(color: c.borderSubtle),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          s.captureRepeatEnds,
+          style: AppTextStyles.bodyLargeRegular.copyWith(
+            color: c.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        _endsSegment(s, c),
+        if (_end == RepeatEnd.onDate) ...<Widget>[
+          const SizedBox(height: 10),
+          _dateRow(s, c),
+        ],
+        if (_end == RepeatEnd.afterCount) ...<Widget>[
+          const SizedBox(height: 10),
+          _countRow(s, c),
+          const SizedBox(height: 6),
+          Text(
+            s.captureRepeatCountHelp,
+            style: AppTextStyles.bodySmallRegular.copyWith(
+              color: c.textTertiary,
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
 
   Widget _dateRow(AppStrings s, AppSemanticColors c) => Semantics(
     button: true,
@@ -298,8 +339,8 @@ class _RepeatSheetState extends State<RepeatSheet> {
         onTap: enabled ? onTap : null,
         behavior: HitTestBehavior.opaque,
         child: SizedBox(
-          width: 36,
-          height: 36,
+          width: 44,
+          height: 44,
           child: Icon(
             icon,
             size: 18,
@@ -327,7 +368,7 @@ class _RepeatSheetState extends State<RepeatSheet> {
           }
         }),
         child: Container(
-          height: 40,
+          height: 44,
           decoration: BoxDecoration(
             color: selected ? c.bgPrimary : c.bgSubtle,
             borderRadius: BorderRadius.circular(AppRadius.sm + 2),
@@ -391,23 +432,30 @@ class _RepeatSheetState extends State<RepeatSheet> {
   }
 }
 
-/// 今天之后按重复规则取三次；「从不」返回空，调用方据此隐藏 Next 行。
-List<DateTime> _nextOccurrences(RepeatSetting repeat, DateTime today) {
+/// 从任务开始日之后按重复规则取三次；开始日本身就是第一次。
+List<DateTime> _nextOccurrences(RepeatSetting repeat, DateTime startOn) {
   final List<DateTime> result = <DateTime>[];
   if (repeat.kind == RepeatKind.never) return result;
+  final int remaining = repeat.count - 1;
+  final int limit = repeat.end == RepeatEnd.afterCount && remaining < 3
+      ? remaining
+      : 3;
+  if (limit <= 0) return result;
 
-  DateTime cursor = today;
-  final DateTime? endOn = repeat.endOn;
+  final DateTime? endOn = repeat.end == RepeatEnd.onDate
+      ? repeat.endOn
+      : null;
+  DateTime cursor = startOn;
   // 最多找 400 天：覆盖每月 31 日跨过 2 月的情况。
-  for (int i = 0; i < 400 && result.length < 3; i++) {
+  for (int i = 0; i < 400 && result.length < limit; i++) {
     cursor = cursor.add(const Duration(days: 1));
     if (endOn != null && cursor.isAfter(endOn)) break;
     final bool match = switch (repeat.kind) {
       RepeatKind.never => false,
       RepeatKind.daily => true,
       RepeatKind.weekdays => cursor.weekday <= DateTime.friday,
-      RepeatKind.weekly => cursor.weekday == today.weekday,
-      RepeatKind.monthly => cursor.day == today.day,
+      RepeatKind.weekly => cursor.weekday == startOn.weekday,
+      RepeatKind.monthly => cursor.day == startOn.day,
       RepeatKind.custom => repeat.weekdays.contains(cursor.weekday),
     };
     if (match) result.add(cursor);

@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -28,6 +29,7 @@ import 'package:anchor_app/core/login_provider.dart';
 import 'package:anchor_app/core/membership_api.dart';
 import 'package:anchor_app/core/membership_store.dart';
 import 'package:anchor_app/core/wechat_auth.dart';
+import 'package:anchor_app/core/xiaomi_auth.dart';
 import 'package:anchor_app/features/assistant/assistant_breakdown_page.dart';
 import 'package:anchor_app/features/assistant/assistant_brain_dump_page.dart';
 import 'package:anchor_app/features/assistant/assistant_chat_page.dart';
@@ -49,6 +51,7 @@ import 'package:anchor_app/features/capture/priority_labels_sheet.dart';
 import 'package:anchor_app/features/capture/repeat_sheet.dart';
 import 'package:anchor_app/features/capture/schedule_sheet.dart';
 import 'package:anchor_app/features/capture/task_activity_page.dart';
+import 'package:anchor_app/features/capture/task_detail_bridge.dart';
 import 'package:anchor_app/features/capture/task_detail_data.dart';
 import 'package:anchor_app/features/capture/task_detail_page.dart';
 import 'package:anchor_app/features/capture/task_subtasks_page.dart';
@@ -479,6 +482,19 @@ class _FakeAuthApi implements AuthApi {
         wechat: false,
       );
 
+  int xiaomiLoginCalls = 0;
+  String? lastXiaomiAuthCode;
+  ApiException? xiaomiError;
+
+  @override
+  Future<AuthTokens> loginWithXiaomi({required String authCode}) async {
+    xiaomiLoginCalls++;
+    lastXiaomiAuthCode = authCode;
+    final ApiException? error = xiaomiError;
+    if (error != null) throw error;
+    return _tokens;
+  }
+
   @override
   Future<String> alipayAuthInfo() async => 'apiname=com.alipay.account.auth';
 
@@ -649,6 +665,21 @@ class _FakeWechatNotInstalled implements WechatAuthorizer {
     String? universalLink,
   }) async {
     throw const WechatAuthException(WechatAuthFailure.notInstalled);
+  }
+}
+
+class _FakeXiaomi implements XiaomiAuthorizer {
+  _FakeXiaomi({this.failure});
+
+  final XiaomiAuthFailure? failure;
+  int calls = 0;
+
+  @override
+  Future<String> authorize() async {
+    calls++;
+    final XiaomiAuthFailure? error = failure;
+    if (error != null) throw XiaomiAuthException(error, 'test detail');
+    return 'xiaomi-auth-code-123456';
   }
 }
 
@@ -1106,6 +1137,7 @@ Future<MembershipStore> _membershipStore({DateTime? expiresAt}) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   // 记录卡 / Ask 打开后会在后台预热模型，测试里关掉，别真去读 160MB 资源。
   setUp(() {
     SherpaAsrModel.warmupEnabled = false;
@@ -1381,6 +1413,207 @@ void main() {
     ]);
   });
 
+  test('小米一键登录入口要求 Android 11 及以上', () {
+    expect(
+      LoginProviders.pick(isApple: false, vendor: 'Xiaomi', androidSdkInt: 29),
+      LoginProviders.fallback,
+    );
+    expect(
+      LoginProviders.pick(isApple: false, vendor: 'Xiaomi', androidSdkInt: 30),
+      contains(LoginProvider.xiaomi),
+    );
+  });
+
+  test('小米授权码按服务端契约提交并解析会话', () async {
+    final Dio dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'));
+    RequestOptions? captured;
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (RequestOptions options, RequestInterceptorHandler handler) {
+          captured = options;
+          handler.resolve(
+            Response<dynamic>(
+              requestOptions: options,
+              statusCode: 200,
+              data: <String, Object?>{
+                'access_token': 'access-token',
+                'refresh_token': 'refresh-token',
+                'user': <String, Object?>{
+                  'id': 'user-1',
+                  'phone': '13800138000',
+                  'display_name': 'Riley',
+                },
+              },
+            ),
+          );
+        },
+      ),
+    );
+    final DioAuthApi api = DioAuthApi(
+      dio: dio,
+      deviceLabel: () async => 'Xiaomi 15 Ultra',
+    );
+
+    final AuthTokens tokens = await api.loginWithXiaomi(authCode: 'auth-code');
+
+    expect(captured?.method, 'POST');
+    expect(captured?.path, '/auth/oauth/xiaomi/one-click');
+    expect(captured?.data, <String, Object?>{
+      'code': 'auth-code',
+      'device_name': 'Xiaomi 15 Ultra',
+    });
+    expect(tokens.accessToken, 'access-token');
+    expect(tokens.refreshToken, 'refresh-token');
+    expect(tokens.user.id, 'user-1');
+  });
+
+  test('小米 SDK 包装生成合法 state/nonce 并校验回调', () async {
+    const MethodChannel channel = MethodChannel(
+      XiaomiSdkAuthorizer.channelName,
+    );
+    final TestDefaultBinaryMessenger messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    Map<Object?, Object?>? arguments;
+    messenger.setMockMethodCallHandler(channel, (MethodCall call) async {
+      expect(call.method, 'login');
+      arguments = call.arguments as Map<Object?, Object?>;
+      final Object? state = arguments?['state'];
+      final Object? nonce = arguments?['nonce'];
+      return <String, Object?>{
+        'auth_code': 'xiaomi-code',
+        'state': state,
+        'nonce': nonce,
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final String code = await XiaomiSdkAuthorizer(channel: channel).authorize();
+    expect(code, 'xiaomi-code');
+    final String state = arguments?['state'] as String;
+    final String nonce = arguments?['nonce'] as String;
+    final RegExp token = RegExp(r'^[0-9a-zA-Z:/\.\-_]{1,255}$');
+    expect(token.hasMatch(state), isTrue);
+    expect(token.hasMatch(nonce), isTrue);
+    expect(state, isNot(nonce));
+  });
+
+  test('小米 SDK 包装拒绝 state 不匹配的回调', () async {
+    const MethodChannel channel = MethodChannel(
+      XiaomiSdkAuthorizer.channelName,
+    );
+    final TestDefaultBinaryMessenger messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (MethodCall call) async {
+      final Map<Object?, Object?> arguments =
+          call.arguments as Map<Object?, Object?>;
+      return <String, Object?>{
+        'auth_code': 'xiaomi-code',
+        'state': 'wrong-state',
+        'nonce': arguments['nonce'],
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await expectLater(
+      XiaomiSdkAuthorizer(channel: channel).authorize(),
+      throwsA(
+        isA<XiaomiAuthException>().having(
+          (XiaomiAuthException error) => error.failure,
+          'failure',
+          XiaomiAuthFailure.failed,
+        ),
+      ),
+    );
+  });
+
+  for (final MapEntry<String, XiaomiAuthFailure> entry
+      in <String, XiaomiAuthFailure>{
+        'cancelled': XiaomiAuthFailure.cancelled,
+        'unsupported': XiaomiAuthFailure.unsupported,
+        'sdk_error': XiaomiAuthFailure.failed,
+      }.entries) {
+    test('小米 SDK 包装映射 ${entry.key} 错误', () async {
+      const MethodChannel channel = MethodChannel(
+        XiaomiSdkAuthorizer.channelName,
+      );
+      final TestDefaultBinaryMessenger messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (MethodCall call) async {
+        throw PlatformException(
+          code: entry.key,
+          message: 'test message',
+          details: <String, Object?>{
+            'sdk_code': -1002,
+            'sub_error_code': 10004,
+            'sdk_message': 'test detail',
+          },
+        );
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      await expectLater(
+        XiaomiSdkAuthorizer(channel: channel).authorize(),
+        throwsA(
+          isA<XiaomiAuthException>()
+              .having(
+                (XiaomiAuthException error) => error.failure,
+                'failure',
+                entry.value,
+              )
+              .having(
+                (XiaomiAuthException error) => error.detail,
+                'detail',
+                contains('test detail'),
+              ),
+        ),
+      );
+    });
+  }
+
+  test('后台启用小米时非小米机型仍不展示', () {
+    const OAuthProviderAvailability allEnabled = OAuthProviderAvailability(
+      xiaomi: true,
+      alipay: true,
+      douyin: true,
+      wechat: true,
+    );
+
+    for (final String vendor in <String>[
+      'samsung SM-G998B',
+      'HUAWEI Mate 70',
+      'OPPO Find X8',
+      'vivo X200',
+      'OnePlus 13',
+      'Google Pixel 9',
+      '',
+    ]) {
+      final List<LoginProvider> resolved = LoginProviders.enabled(
+        LoginProviders.pick(isApple: false, vendor: vendor),
+        allEnabled,
+      );
+      expect(resolved, <LoginProvider>[
+        LoginProvider.wechat,
+        LoginProvider.alipay,
+        LoginProvider.douyin,
+      ], reason: '"$vendor" 即使后台启用小米也不应显示小米登录');
+    }
+
+    for (final String vendor in <String>['Xiaomi', 'Redmi', 'POCO']) {
+      expect(
+        LoginProviders.enabled(
+          LoginProviders.pick(isApple: false, vendor: vendor),
+          allEnabled,
+        ),
+        <LoginProvider>[
+          LoginProvider.xiaomi,
+          LoginProvider.wechat,
+          LoginProvider.alipay,
+          LoginProvider.douyin,
+        ],
+      );
+    }
+  });
+
   test('后台未启用的登录渠道不展示', () {
     const List<LoginProvider> xiaomiDevice = <LoginProvider>[
       LoginProvider.xiaomi,
@@ -1438,7 +1671,12 @@ void main() {
     addTearDown(() => LoginProviders.debugForceDesktop = null);
     final AuthRepository auth = await _auth();
 
-    await tester.pumpWidget(_app(const Locale('zh'), SplashPage(auth: auth)));
+    await tester.pumpWidget(
+      _app(
+        const Locale('zh'),
+        SplashPage(auth: auth, isAppInstalled: (_) async => true),
+      ),
+    );
     await tester.pump(const Duration(milliseconds: 1500));
     await tester.pump(const Duration(milliseconds: 350));
 
@@ -1449,6 +1687,48 @@ void main() {
     expect(find.byKey(LoginButton.keyOf(LoginProvider.wechat)), findsNothing);
     expect(find.byKey(LoginButton.keyOf(LoginProvider.xiaomi)), findsNothing);
     expect(find.byType(LoginButton), findsNWidgets(2));
+  });
+
+  testWidgets('Splash 只展示本机已安装且后台启用的登录入口', (WidgetTester tester) async {
+    LoginProviders.debugForceDesktop = false;
+    addTearDown(() => LoginProviders.debugForceDesktop = null);
+    final AuthRepository auth = await _auth();
+
+    await tester.pumpWidget(
+      _app(
+        const Locale('zh'),
+        SplashPage(
+          auth: auth,
+          isAppInstalled: (LoginProvider provider) async =>
+              provider == LoginProvider.alipay,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 1500));
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.byKey(LoginButton.keyOf(LoginProvider.alipay)), findsOneWidget);
+    expect(find.byKey(LoginButton.keyOf(LoginProvider.douyin)), findsNothing);
+    expect(find.byKey(LoginButton.keyOf(LoginProvider.wechat)), findsNothing);
+    expect(find.byType(LoginButton), findsOneWidget);
+  });
+
+  testWidgets('Splash 未安装微信、支付宝和抖音时隐藏第三方登录入口', (WidgetTester tester) async {
+    LoginProviders.debugForceDesktop = false;
+    addTearDown(() => LoginProviders.debugForceDesktop = null);
+    final AuthRepository auth = await _auth();
+
+    await tester.pumpWidget(
+      _app(
+        const Locale('zh'),
+        SplashPage(auth: auth, isAppInstalled: (_) async => false),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 1500));
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.byType(LoginButton), findsNothing);
+    expect(find.text('通过邮箱或手机号继续'), findsOneWidget);
   });
 
   testWidgets('Welcome 登录入口按机型切换文案', (WidgetTester tester) async {
@@ -1837,6 +2117,127 @@ void main() {
     expect(find.text('请先安装微信 App 后再登录'), findsOneWidget);
   });
 
+  testWidgets('小米授权码直接换会话并进入主页面', (WidgetTester tester) async {
+    final _FakeAuthApi api = _FakeAuthApi();
+    final AuthRepository auth = await _auth(api: api);
+    final AppSettings settings = AppSettings()..acceptLegalConsent();
+    final _FakeXiaomi xiaomi = _FakeXiaomi();
+
+    await _pumpDesign(
+      tester,
+      WelcomePage(
+        auth: auth,
+        logins: const <LoginProvider>[LoginProvider.xiaomi],
+        xiaomi: xiaomi,
+      ),
+      settings: settings,
+      locale: const Locale('zh'),
+    );
+    await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.xiaomi)));
+    await tester.pumpAndSettle();
+
+    expect(xiaomi.calls, 1);
+    expect(api.xiaomiLoginCalls, 1);
+    expect(api.lastXiaomiAuthCode, 'xiaomi-auth-code-123456');
+    expect(find.byType(HomePage), findsOneWidget);
+    expect(find.text('该小米账号还未关联 HostBox'), findsNothing);
+  });
+
+  testWidgets('小米授权取消时停留并提示', (WidgetTester tester) async {
+    final AuthRepository auth = await _auth();
+    final AppSettings settings = AppSettings()..acceptLegalConsent();
+
+    await _pumpDesign(
+      tester,
+      WelcomePage(
+        auth: auth,
+        logins: const <LoginProvider>[LoginProvider.xiaomi],
+        xiaomi: _FakeXiaomi(failure: XiaomiAuthFailure.cancelled),
+      ),
+      settings: settings,
+      locale: const Locale('zh'),
+    );
+    await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.xiaomi)));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(WelcomePage), findsOneWidget);
+    expect(find.byType(HomePage), findsNothing);
+    expect(find.text('已取消小米登录'), findsOneWidget);
+  });
+
+  testWidgets('小米设备不支持时停留并提示', (WidgetTester tester) async {
+    final AuthRepository auth = await _auth();
+    final AppSettings settings = AppSettings()..acceptLegalConsent();
+
+    await _pumpDesign(
+      tester,
+      WelcomePage(
+        auth: auth,
+        logins: const <LoginProvider>[LoginProvider.xiaomi],
+        xiaomi: _FakeXiaomi(failure: XiaomiAuthFailure.unsupported),
+      ),
+      settings: settings,
+      locale: const Locale('zh'),
+    );
+    await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.xiaomi)));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(WelcomePage), findsOneWidget);
+    expect(find.byType(HomePage), findsNothing);
+    expect(find.text('当前设备或小米账号版本不支持此登录方式'), findsOneWidget);
+  });
+
+  testWidgets('小米服务端错误详情直接展示', (WidgetTester tester) async {
+    final _FakeAuthApi api = _FakeAuthApi()
+      ..xiaomiError = const ApiException(statusCode: 400, detail: '仅支持中国大陆手机号');
+    final AuthRepository auth = await _auth(api: api);
+    final AppSettings settings = AppSettings()..acceptLegalConsent();
+
+    await _pumpDesign(
+      tester,
+      WelcomePage(
+        auth: auth,
+        logins: const <LoginProvider>[LoginProvider.xiaomi],
+        xiaomi: _FakeXiaomi(),
+      ),
+      settings: settings,
+      locale: const Locale('zh'),
+    );
+    await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.xiaomi)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('仅支持中国大陆手机号'), findsOneWidget);
+    expect(find.byType(WelcomePage), findsOneWidget);
+    expect(find.byType(HomePage), findsNothing);
+  });
+
+  testWidgets('小米 SDK 只在同意隐私协议后调用', (WidgetTester tester) async {
+    final AuthRepository auth = await _auth();
+    final AppSettings settings = AppSettings();
+    final _FakeXiaomi xiaomi = _FakeXiaomi();
+
+    await _pumpDesign(
+      tester,
+      WelcomePage(
+        auth: auth,
+        logins: const <LoginProvider>[LoginProvider.xiaomi],
+        xiaomi: xiaomi,
+      ),
+      settings: settings,
+      locale: const Locale('zh'),
+    );
+    expect(find.byType(PrivacyConsentSheet), findsOneWidget);
+    expect(xiaomi.calls, 0);
+
+    await tester.tap(find.text('同意并继续'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(LoginButton.keyOf(LoginProvider.xiaomi)));
+    await tester.pumpAndSettle();
+
+    expect(xiaomi.calls, 1);
+    expect(find.byType(HomePage), findsOneWidget);
+  });
+
   testWidgets('Welcome 两个登录按钮左右并排，第三方登录暂不进入主页面', (WidgetTester tester) async {
     await _pumpDesign(
       tester,
@@ -2000,7 +2401,12 @@ void main() {
   ) async {
     final AuthRepository auth = await _auth();
 
-    await tester.pumpWidget(_app(const Locale('en'), SplashPage(auth: auth)));
+    await tester.pumpWidget(
+      _app(
+        const Locale('en'),
+        SplashPage(auth: auth, isAppInstalled: (_) async => true),
+      ),
+    );
 
     expect(find.byType(SplashLogo), findsOneWidget);
     expect(find.byType(HomeIndicator), findsOneWidget);
@@ -2026,7 +2432,12 @@ void main() {
       },
     );
 
-    await tester.pumpWidget(_app(const Locale('en'), SplashPage(auth: auth)));
+    await tester.pumpWidget(
+      _app(
+        const Locale('en'),
+        SplashPage(auth: auth, isAppInstalled: (_) async => true),
+      ),
+    );
     await tester.pump(const Duration(milliseconds: 1500));
     await tester.pump(const Duration(milliseconds: 350));
 
@@ -4757,7 +5168,7 @@ void main() {
     await tester.tap(find.byKey(SettingsPage.privacySettingsRowKey));
     await tester.pumpAndSettle();
     expect(find.byType(PrivacySettingsPage), findsOneWidget);
-    expect(find.byType(AnchorSwitch), findsNWidgets(3));
+    expect(find.byType(AnchorSwitch), findsNWidgets(2));
     await tester.tap(find.byType(AnchorSwitch).at(1));
     await tester.pumpAndSettle();
     expect(settings.usageAnalytics, isFalse);
@@ -4774,7 +5185,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(LegalPage), findsOneWidget);
     // 条款正文改为加载官网页面，测试环境没有 WebView 时展示地址入口。
-    expect(find.text('https://hostbox.virtheart.com/terms/embed'), findsOneWidget);
+    expect(
+      find.text('https://hostbox.virtheart.com/terms/embed'),
+      findsOneWidget,
+    );
     // 网页版条款页顶栏用的是通用顶栏，直接弹栈返回。
     Navigator.of(tester.element(find.byType(LegalPage))).pop();
     await tester.pumpAndSettle();
@@ -4785,7 +5199,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(SettingsPage.privacyPolicyRowKey));
     await tester.pumpAndSettle();
-    expect(find.text('https://hostbox.virtheart.com/privacy/embed'), findsOneWidget);
+    expect(
+      find.text('https://hostbox.virtheart.com/privacy/embed'),
+      findsOneWidget,
+    );
   });
 
   // 传的是「标准时间偏移」（不含夏令时），由 1 月 / 7 月两个月反推：
@@ -5169,7 +5586,7 @@ void main() {
     final DateTime wed = DateTime(2025, 11, 12);
     final AppStrings en = AppStrings(const Locale('en'));
 
-    testWidgets('C03 安排：快捷行 / 真实月历 / 摘要联动', (WidgetTester tester) async {
+    testWidgets('C03 安排：快捷行 / 真实月历 / 时间联动', (WidgetTester tester) async {
       await _pumpDesign(
         tester,
         ScheduleSheet(
@@ -5183,7 +5600,15 @@ void main() {
       );
 
       expect(find.text('Schedule'), findsOneWidget);
-      expect(find.text('Wed 4pm for 1h'), findsOneWidget);
+      expect(find.byIcon(Icons.event_note_outlined), findsNothing);
+      await tester.ensureVisible(find.byKey(ScheduleSheet.timeRowKey));
+      expect(
+        find.descendant(
+          of: find.byKey(ScheduleSheet.timeRowKey),
+          matching: find.text('4:00 - 5:00 PM'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('November'), findsOneWidget);
       expect(find.text('Next week'), findsOneWidget);
       expect(find.text('Mon, Nov 17'), findsOneWidget);
@@ -5216,9 +5641,16 @@ void main() {
 
       await tester.tap(find.byKey(ScheduleSheet.tomorrowKey));
       await tester.pumpAndSettle();
-      expect(find.text('Thu 4pm for 1h'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(ScheduleSheet.timeRowKey));
+      expect(
+        find.descendant(
+          of: find.byKey(ScheduleSheet.timeRowKey),
+          matching: find.text('4:00 - 5:00 PM'),
+        ),
+        findsOneWidget,
+      );
 
-      // 时间行打开 C04，选 30m 后回到 C03 摘要。
+      // 时间行打开 C04，选 30m 后保持日期并回填时长。
       await tester.ensureVisible(find.byKey(ScheduleSheet.timeRowKey));
       await tester.tap(find.byKey(ScheduleSheet.timeRowKey));
       await tester.pumpAndSettle();
@@ -5232,10 +5664,260 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Thu 4pm for 30m'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(ScheduleSheet.timeRowKey));
+      expect(
+        find.descendant(
+          of: find.byKey(ScheduleSheet.timeRowKey),
+          matching: find.text('4:00 - 4:30 PM'),
+        ),
+        findsOneWidget,
+      );
     });
 
-    testWidgets('C04 时间与提醒：滚轮、时长胶囊、提醒单选与地点行', (WidgetTester tester) async {
+    testWidgets('C03 安排：各模式状态值统一右对齐', (WidgetTester tester) async {
+      await _pumpDesign(
+        tester,
+        ScheduleSheet(
+          strings: en,
+          now: wed,
+          initial: ScheduleSelection(
+            date: wed,
+            time: const TimeOfDay(hour: 16, minute: 0),
+            reminder: ReminderOption.atTime,
+          ),
+        ),
+      );
+
+      Rect valueRect(Key rowKey) {
+        final Finder values = find.descendant(
+          of: find.byKey(rowKey),
+          matching: find.byType(Text),
+        );
+        return tester.getRect(values.last);
+      }
+
+      void expectAligned(List<Key> rows) {
+        final List<Rect> rects = <Rect>[
+          for (final Key row in rows) valueRect(row),
+        ];
+        final double right = rects.first.right;
+        for (final Rect rect in rects) {
+          expect(rect.right, closeTo(right, 0.01));
+        }
+      }
+
+      await tester.ensureVisible(find.byKey(ScheduleSheet.timeRowKey));
+      expectAligned(<Key>[
+        ScheduleSheet.timeRowKey,
+        ScheduleSheet.reminderRowKey,
+      ]);
+
+      await tester.ensureVisible(find.byKey(ScheduleSheet.repeatModeKey));
+      await tester.tap(find.byKey(ScheduleSheet.repeatModeKey));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(ScheduleSheet.repeatRowKey));
+      expectAligned(<Key>[
+        ScheduleSheet.timeRowKey,
+        ScheduleSheet.reminderRowKey,
+        ScheduleSheet.repeatRowKey,
+      ]);
+
+      await tester.ensureVisible(find.byKey(ScheduleSheet.spanModeKey));
+      await tester.tap(find.byKey(ScheduleSheet.spanModeKey));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(ScheduleSheet.dailyReminderRowKey));
+      expect(find.byKey(ScheduleSheet.dailyReminderRowKey), findsOneWidget);
+    });
+
+    test('安排模式在保存前互斥，并清理无日期依赖', () {
+      final ScheduleSelection span = ScheduleSelection(
+        date: wed,
+        time: const TimeOfDay(hour: 16, minute: 0),
+        reminder: ReminderOption.atTime,
+        endDate: DateTime(2025, 11, 13),
+      ).normalized;
+      expect(span.mode, ScheduleMode.span);
+      expect(span.time, isNull);
+      expect(span.dailyReminderTime, const TimeOfDay(hour: 16, minute: 0));
+      expect(span.repeat.kind, RepeatKind.never);
+
+      final ScheduleSelection repeat = ScheduleSelection(
+        date: wed,
+        time: const TimeOfDay(hour: 16, minute: 0),
+        reminder: ReminderOption.none,
+        endDate: DateTime(2025, 11, 13),
+        dailyReminderTime: const TimeOfDay(hour: 9, minute: 0),
+        repeat: const RepeatSetting(kind: RepeatKind.weekly),
+      ).normalized;
+      expect(repeat.mode, ScheduleMode.repeat);
+      expect(repeat.endDate, isNull);
+      expect(repeat.dailyReminderTime, isNull);
+      expect(repeat.repeat.kind, RepeatKind.weekly);
+
+      final ScheduleSelection noDate = ScheduleSelection(
+        time: const TimeOfDay(hour: 16, minute: 0),
+        reminder: ReminderOption.atTime,
+        repeat: const RepeatSetting(kind: RepeatKind.daily),
+      ).normalized;
+      expect(noDate.date, isNull);
+      expect(noDate.time, isNull);
+      expect(noDate.reminder, ReminderOption.none);
+      expect(noDate.repeat.kind, RepeatKind.never);
+    });
+
+    test('提醒线格式完整映射，详情保存不会同时写区间和重复', () {
+      expect(reminderFromWire('none'), ReminderOption.none);
+      expect(
+        reminderFromWire('ten_minutes_before'),
+        ReminderOption.tenMinutesBefore,
+      );
+      final Map<String, dynamic> patch = detailPatch(
+        TaskDetail(
+          id: 'task',
+          titleKey: 'Task',
+          date: wed,
+          time: const TimeOfDay(hour: 16, minute: 0),
+          reminder: ReminderOption.none,
+          endDate: DateTime(2025, 11, 13),
+          dailyReminderTime: const TimeOfDay(hour: 9, minute: 0),
+          repeat: const RepeatSetting(kind: RepeatKind.daily),
+        ),
+        fallbackDate: wed,
+        strings: en,
+      );
+      expect(patch['reminder'], 'none');
+      expect(patch['end_on'], isNull);
+      expect(patch['daily_reminder_time'], isNull);
+      expect(patch['repeat_kind'], 'daily');
+      expect(patch['scheduled_time'], '16:00');
+    });
+
+    testWidgets('C03 三种模式只显示对应字段，无日期时禁用依赖项', (WidgetTester tester) async {
+      await _pumpDesign(
+        tester,
+        ScheduleSheet(
+          strings: en,
+          now: wed,
+          initial: ScheduleSelection(date: wed),
+        ),
+      );
+
+      await tester.ensureVisible(find.byKey(ScheduleSheet.spanModeKey));
+      await tester.tap(find.byKey(ScheduleSheet.spanModeKey));
+      await tester.pumpAndSettle();
+      expect(find.byKey(ScheduleSheet.dailyReminderRowKey), findsOneWidget);
+      expect(find.byKey(ScheduleSheet.timeRowKey), findsNothing);
+      expect(find.byKey(ScheduleSheet.repeatRowKey), findsNothing);
+      expect(find.byKey(ScheduleSheet.todayKey), findsNothing);
+      expect(find.byKey(ScheduleSheet.tomorrowKey), findsNothing);
+      expect(find.byKey(ScheduleSheet.noDateKey), findsNothing);
+      expect(find.byIcon(Icons.event_note_outlined), findsNothing);
+      expect(
+        tester.getTopLeft(find.byKey(ScheduleSheet.dailyReminderRowKey)).dy,
+        lessThan(tester.getTopLeft(find.byKey(ScheduleSheet.calendarKey)).dy),
+      );
+
+      await tester.ensureVisible(find.byKey(ScheduleSheet.repeatModeKey));
+      await tester.tap(find.byKey(ScheduleSheet.repeatModeKey));
+      await tester.pumpAndSettle();
+      expect(find.byKey(ScheduleSheet.repeatRowKey), findsOneWidget);
+      expect(find.byKey(ScheduleSheet.dailyReminderRowKey), findsNothing);
+      expect(find.byKey(ScheduleSheet.todayKey), findsNothing);
+      expect(find.byKey(ScheduleSheet.tomorrowKey), findsNothing);
+      expect(find.byKey(ScheduleSheet.noDateKey), findsNothing);
+
+      await tester.ensureVisible(find.byKey(ScheduleSheet.singleModeKey));
+      await tester.tap(find.byKey(ScheduleSheet.singleModeKey));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(ScheduleSheet.noDateKey));
+      await tester.tap(find.byKey(ScheduleSheet.noDateKey));
+      await tester.pumpAndSettle();
+      expect(find.text('No date'), findsWidgets);
+      expect(find.text('Pick a date to set time and reminder'), findsOneWidget);
+      expect(find.byKey(ScheduleSheet.timeRowKey), findsNothing);
+      expect(find.byKey(ScheduleSheet.reminderRowKey), findsNothing);
+      expect(find.byKey(ScheduleSheet.repeatRowKey), findsNothing);
+      expect(
+        tester
+            .widget<GestureDetector>(find.byKey(ScheduleSheet.repeatModeKey))
+            .onTap,
+        isNotNull,
+      );
+      await tester.ensureVisible(find.byKey(ScheduleSheet.repeatModeKey));
+      await tester.tap(find.byKey(ScheduleSheet.repeatModeKey));
+      await tester.pumpAndSettle();
+      expect(find.byKey(ScheduleSheet.repeatModeKey), findsOneWidget);
+      expect(find.text('Pick a date to set time and reminder'), findsOneWidget);
+      expect(find.byKey(ScheduleSheet.repeatRowKey), findsNothing);
+      expect(find.byKey(ScheduleSheet.todayKey), findsNothing);
+    });
+
+    testWidgets('C03 可以先选连续多日，再选开始日期', (WidgetTester tester) async {
+      await _pumpDesign(
+        tester,
+        ScheduleSheet(
+          strings: en,
+          now: wed,
+          initial: const ScheduleSelection(),
+        ),
+      );
+
+      await tester.tap(find.byKey(ScheduleSheet.spanModeKey));
+      await tester.pumpAndSettle();
+      expect(find.text('Pick a date to set time and reminder'), findsOneWidget);
+      expect(find.byKey(ScheduleSheet.todayKey), findsNothing);
+      expect(find.byKey(ScheduleSheet.tomorrowKey), findsNothing);
+      expect(find.byKey(ScheduleSheet.noDateKey), findsNothing);
+    });
+
+    testWidgets('C03 连续多日可在日历上点选开始与结束日期', (WidgetTester tester) async {
+      await _pumpDesign(
+        tester,
+        ScheduleSheet(
+          strings: en,
+          now: wed,
+          initial: const ScheduleSelection(),
+        ),
+      );
+
+      Color? dayColor(String day) {
+        final Container cell = tester.widget<Container>(
+          find
+              .ancestor(of: find.text(day), matching: find.byType(Container))
+              .first,
+        );
+        return (cell.decoration! as BoxDecoration).color;
+      }
+
+      await tester.tap(find.byKey(ScheduleSheet.spanModeKey));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('12'));
+      await tester.tap(find.text('12'));
+      await tester.pumpAndSettle();
+      expect(dayColor('12'), AppSemanticColors.light.bgPrimary);
+      expect(dayColor('13'), isNull);
+
+      await tester.ensureVisible(find.text('16'));
+      await tester.tap(find.text('16'));
+      await tester.pumpAndSettle();
+      expect(dayColor('12'), AppSemanticColors.light.bgPrimary);
+      expect(dayColor('13'), AppSemanticColors.light.bgPrimarySubtle);
+      expect(dayColor('16'), AppSemanticColors.light.accentPurple);
+      final Rect middleA = tester.getRect(
+        find
+            .ancestor(of: find.text('13'), matching: find.byType(Container))
+            .first,
+      );
+      final Rect middleB = tester.getRect(
+        find
+            .ancestor(of: find.text('14'), matching: find.byType(Container))
+            .first,
+      );
+      expect(middleA.right, closeTo(middleB.left, 0.01));
+      expect(find.byIcon(Icons.event_note_outlined), findsNothing);
+    });
+
+    testWidgets('C04 时间与提醒：滚轮、时长胶囊与提醒单选', (WidgetTester tester) async {
       await _pumpDesign(
         tester,
         TimeReminderSheet(
@@ -5245,13 +5927,23 @@ void main() {
           time: const TimeOfDay(hour: 13, minute: 0),
           durationMinutes: 60,
           reminder: ReminderOption.tenMinutesBefore,
-          remindAtPlace: false,
         ),
       );
 
       expect(find.text('Time & reminder'), findsOneWidget);
       expect(find.byKey(TimeReminderSheet.timeWheelKey), findsOneWidget);
       expect(find.text('1:00 - 2:00 PM'), findsOneWidget);
+      expect(find.text('No reminder'), findsOneWidget);
+      await tester.tap(find.text('No reminder'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<CaptureRadioRow>(
+              find.widgetWithText(CaptureRadioRow, 'No reminder'),
+            )
+            .selected,
+        isTrue,
+      );
 
       // 五枚时长胶囊按内容宽度排成多行，不能被 Wrap 拉满整行。
       final Rect chip = tester.getRect(
@@ -5277,10 +5969,8 @@ void main() {
         isTrue,
       );
 
-      await tester.ensureVisible(find.byKey(TimeReminderSheet.placeRowKey));
-      await tester.tap(find.byKey(TimeReminderSheet.placeRowKey));
-      await tester.pumpAndSettle();
-      expect(find.text('When I arrive at the office'), findsOneWidget);
+      await tester.ensureVisible(find.text('1 hour before'));
+      expect(find.text('Remind me at a place'), findsNothing);
     });
 
     testWidgets('C04 时间太近：提前提醒置灰并回落到到点提醒', (WidgetTester tester) async {
@@ -5294,7 +5984,6 @@ void main() {
           time: const TimeOfDay(hour: 13, minute: 0),
           durationMinutes: 60,
           reminder: ReminderOption.tenMinutesBefore,
-          remindAtPlace: false,
         ),
       );
 
@@ -5349,6 +6038,12 @@ void main() {
       );
     });
 
+    test('C05 重复副标题使用任务开始日且中文不重复「周」', () {
+      final AppStrings zh = AppStrings(const Locale('zh'));
+      expect(zh.captureRepeatWeeklyOn(wed), '每周三');
+      expect(zh.captureRepeatMonthlyOn(wed), '每月 12 日');
+    });
+
     testWidgets('C05 重复：工作日选中，接下来三次跳过周末', (WidgetTester tester) async {
       await _pumpDesign(
         tester,
@@ -5380,6 +6075,48 @@ void main() {
       );
     });
 
+    testWidgets('C05 重复规则与预览锚定任务开始日，而不是今天', (WidgetTester tester) async {
+      await _pumpDesign(
+        tester,
+        RepeatSheet(
+          strings: en,
+          now: wed,
+          startOn: DateTime(2025, 11, 14),
+          initial: const RepeatSetting(kind: RepeatKind.weekly),
+        ),
+      );
+      expect(find.text('Every Friday'), findsOneWidget);
+      expect(find.text('On Wednesday'), findsNothing);
+      expect(
+        find.text('Next: Fri Nov 21, Fri Nov 28, Fri Dec 5'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Every month'));
+      await tester.pumpAndSettle();
+      expect(find.text('On day 14'), findsOneWidget);
+      expect(find.text('On the 12th'), findsNothing);
+    });
+
+    testWidgets('C05 总次数包含开始日，预览不再多算一次', (WidgetTester tester) async {
+      await _pumpDesign(
+        tester,
+        RepeatSheet(
+          strings: en,
+          now: wed,
+          startOn: wed,
+          initial: const RepeatSetting(
+            kind: RepeatKind.daily,
+            end: RepeatEnd.afterCount,
+            count: 2,
+          ),
+        ),
+      );
+      expect(find.text('Next: Thu Nov 13'), findsOneWidget);
+      expect(find.text('Next: Thu Nov 13, Fri Nov 14'), findsNothing);
+      expect(find.text('Includes the first occurrence'), findsOneWidget);
+    });
+
     testWidgets('C05 结束条件：指定日期与次数控件可编辑', (WidgetTester tester) async {
       await _pumpDesign(
         tester,
@@ -5401,16 +6138,17 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(find.text('After 10'));
+      await tester.tap(find.text('10 total'));
       await tester.pumpAndSettle();
       expect(find.byKey(RepeatSheet.endDateKey), findsNothing);
       expect(find.byKey(RepeatSheet.countPlusKey), findsOneWidget);
       expect(find.text('10'), findsOneWidget);
+      expect(find.text('Includes the first occurrence'), findsOneWidget);
 
       await tester.tap(find.byKey(RepeatSheet.countPlusKey));
       await tester.pumpAndSettle();
       expect(find.text('11'), findsOneWidget);
-      expect(find.text('After 11'), findsOneWidget);
+      expect(find.text('11 total'), findsOneWidget);
     });
 
     testWidgets('C06 优先级与标签：默认两枚选中，可搜索与新建', (WidgetTester tester) async {
@@ -5521,6 +6259,35 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(TaskSubtasksPage), findsOneWidget);
       expect(find.text('Files & links'), findsOneWidget);
+    });
+
+    testWidgets('C07 任务详情：当前焦点入选理由展示全文', (WidgetTester tester) async {
+      final TodayTask task = todaySampleTasks().first;
+      final TaskDetailStore store = TaskDetailStore(now: wed);
+      const String reason = 'P1 适配任务，直接安排在今天下午，完成后再提交商店版本';
+      await _pumpDesign(
+        tester,
+        TaskDetailPage(task: task, store: store, now: wed, focusReason: reason),
+      );
+
+      final Finder focusReasonCard = find.byKey(TaskDetailPage.focusReasonKey);
+      expect(focusReasonCard, findsOneWidget);
+      expect(find.text(en.taskDetailFocusReason), findsOneWidget);
+      expect(find.text(reason), findsOneWidget);
+      expect(tester.widget<Text>(find.text(reason)).maxLines, isNull);
+
+      final Container card = tester.widget<Container>(focusReasonCard);
+      expect(
+        (card.decoration! as BoxDecoration).color,
+        AppSemanticColors.light.accentSkySubtle,
+      );
+      final Icon icon = tester.widget<Icon>(
+        find.descendant(
+          of: focusReasonCard,
+          matching: find.byIcon(Icons.auto_awesome_outlined),
+        ),
+      );
+      expect(icon.color, AppSemanticColors.light.accentSky);
     });
 
     testWidgets('C07 任务详情：点标题就地改名，点描述进入编辑', (WidgetTester tester) async {
@@ -5744,6 +6511,56 @@ void main() {
 
       expect(find.byKey(const Key('capture_chip_date')), findsOneWidget);
       expect(find.text('1 detail found'), findsOneWidget);
+    });
+
+    testWidgets('C01 重新打开安排保留时长与重复规则', (WidgetTester tester) async {
+      await _pumpDesign(tester, const HomePage());
+      await tester.tap(find.byKey(AnchorTabBar.captureKey));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(CaptureInput.fieldKey),
+        'Weekly review',
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('capture_chip_schedule')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ScheduleSheet), findsOneWidget);
+      await tester.tap(find.byKey(ScheduleSheet.todayKey));
+      await tester.pumpAndSettle();
+      expect(find.byKey(ScheduleSheet.timeRowKey), findsOneWidget);
+      await tester.ensureVisible(find.byKey(ScheduleSheet.timeRowKey));
+      await tester.tap(find.byKey(ScheduleSheet.timeRowKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('30m'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(TimeReminderSheet),
+          matching: find.byKey(CaptureSheetScaffold.doneKey),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(ScheduleSheet.repeatModeKey));
+      await tester.tap(find.byKey(ScheduleSheet.repeatModeKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(CaptureSheetScaffold.doneKey));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('capture_chip_date')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(ScheduleSheet.repeatRowKey));
+      expect(
+        find.descendant(
+          of: find.byKey(ScheduleSheet.repeatRowKey),
+          matching: find.text('Every day'),
+        ),
+        findsOneWidget,
+      );
+      final Finder timeValues = find.descendant(
+        of: find.byKey(ScheduleSheet.timeRowKey),
+        matching: find.byType(Text),
+      );
+      expect(tester.widget<Text>(timeValues.last).data, '9:00 - 9:30 AM');
     });
 
     testWidgets('B01 点任务卡进入 C07，勾选完成后返回同步 Today', (WidgetTester tester) async {

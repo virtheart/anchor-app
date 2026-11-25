@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 
 import 'package:anchor_app/core/auth_api.dart';
 import 'package:anchor_app/core/task_api.dart';
 import 'package:anchor_app/core/task_store.dart';
+import 'package:anchor_app/core/task_offline.dart';
 import 'package:anchor_app/features/inbox/inbox_data.dart';
 
 final DateTime _now = DateTime(2026, 11, 17, 9, 30);
@@ -23,6 +25,17 @@ TaskData _task(
   String? projectId,
   String? projectName,
   String todayGroup = 'later',
+  String? seriesId,
+  DateTime? seriesStartOn,
+  DateTime? contextOn,
+  DateTime? missedOn,
+  List<TaskRecurrenceStateData> recurrenceStates =
+      const <TaskRecurrenceStateData>[],
+  String repeatKind = 'never',
+  List<int> repeatWeekdays = const <int>[],
+  String repeatEnd = 'never',
+  DateTime? repeatEndOn,
+  int? repeatCount,
 }) => TaskData(
   id: id,
   title: title,
@@ -31,16 +44,22 @@ TaskData _task(
   projectName: projectName,
   priority: priority,
   done: done,
+  seriesId: seriesId,
+  seriesStartOn: seriesStartOn,
+  contextOn: contextOn,
+  missedOn: missedOn,
+  recurrenceStates: recurrenceStates,
   triaged: triaged,
   todayGroup: todayGroup,
   isHighlighted: highlighted,
   scheduledOn: scheduledOn,
   scheduledTime: scheduledTime,
   reminder: 'ten_minutes_before',
-  remindAtPlace: false,
-  repeatKind: 'never',
-  repeatWeekdays: const <int>[],
-  repeatEnd: 'never',
+  repeatKind: repeatKind,
+  repeatWeekdays: repeatWeekdays,
+  repeatEnd: repeatEnd,
+  repeatEndOn: repeatEndOn,
+  repeatCount: repeatCount,
   labels: const <String>[],
   position: 0,
   subtasks: const <SubtaskData>[],
@@ -82,6 +101,8 @@ class _FakeTaskApi implements TaskApi {
   int taskListCalls = 0;
   Completer<void>? projectsGate;
   Map<String, dynamic>? lastCreatePayload;
+  Map<String, dynamic>? lastUpdatePayload;
+  bool failUpdates = false;
 
   @override
   Future<List<ProjectData>> listProjects() async {
@@ -167,8 +188,41 @@ class _FakeTaskApi implements TaskApi {
 
   @override
   Future<TaskData> updateTask(String taskId, Map<String, dynamic> patch) async {
+    lastUpdatePayload = Map<String, dynamic>.of(patch);
+    if (failUpdates) {
+      throw const ApiException(detail: 'offline');
+    }
     final int index = tasks.indexWhere((TaskData t) => t.id == taskId);
     final TaskData current = tasks[index];
+    if (current.isRecurring &&
+        (patch.containsKey('done') || patch.containsKey('skipped'))) {
+      final DateTime day = parseApiDate(patch['on'] as String?) ?? _now;
+      final bool done = patch['done'] as bool? ?? false;
+      final bool skipped = patch['skipped'] as bool? ?? false;
+      final List<TaskRecurrenceStateData> states = <TaskRecurrenceStateData>[
+        for (final TaskRecurrenceStateData state in current.recurrenceStates)
+          if (formatApiDate(state.date) != formatApiDate(day)) state,
+        if (done || skipped)
+          TaskRecurrenceStateData(
+            date: day,
+            done: done,
+            skipped: skipped,
+            markedAt: _now,
+          ),
+      ];
+      final TaskData updated = current.copyWith(
+        contextOn: day,
+        done: done,
+        skipped: skipped,
+        completedAt: done ? _now : null,
+        clearCompletedAt: !done,
+        skippedAt: skipped ? _now : null,
+        clearSkippedAt: !skipped,
+        recurrenceStates: states,
+      );
+      tasks[index] = updated;
+      return updated;
+    }
     final DateTime? scheduled = patch.containsKey('scheduled_on')
         ? parseApiDate(patch['scheduled_on'] as String?)
         : current.scheduledOn;
@@ -204,6 +258,10 @@ class _FakeTaskApi implements TaskApi {
       skipped: patch['skipped'] as bool? ?? updated.skipped,
       skippedAt: updated.skippedAt,
       seriesId: updated.seriesId,
+      seriesStartOn: updated.seriesStartOn,
+      contextOn: updated.contextOn,
+      missedOn: updated.missedOn,
+      recurrenceStates: updated.recurrenceStates,
       occurrenceOn: updated.occurrenceOn,
       occurrenceIndex: updated.occurrenceIndex,
       triaged: updated.triaged,
@@ -214,7 +272,6 @@ class _FakeTaskApi implements TaskApi {
       scheduledTime: updated.scheduledTime,
       durationMinutes: updated.durationMinutes,
       reminder: updated.reminder,
-      remindAtPlace: updated.remindAtPlace,
       repeatKind: updated.repeatKind,
       repeatWeekdays: updated.repeatWeekdays,
       repeatEnd: updated.repeatEnd,
@@ -336,6 +393,128 @@ void main() {
       expect(store.taskById('b')!.isHighlighted, isTrue);
     });
 
+    test('重复规则把开始日计为第一次，即使不匹配星期选择', () {
+      final TaskData custom = _task(
+        'custom',
+        seriesId: 'custom-series',
+        scheduledOn: DateTime(2026, 11, 15),
+        seriesStartOn: DateTime(2026, 11, 15),
+        repeatKind: 'custom',
+        repeatWeekdays: const <int>[2],
+      );
+      expect(custom.coversDay(DateTime(2026, 11, 15)), isTrue);
+      expect(custom.coversDay(DateTime(2026, 11, 16)), isFalse);
+      expect(custom.coversDay(DateTime(2026, 11, 24)), isTrue);
+    });
+
+    test('重复任务按日期完成，补做昨天不会完成今天', () async {
+      final TaskData recurring = _task(
+        'daily',
+        scheduledOn: DateTime(2026, 11, 16),
+        seriesId: 'series-daily',
+        seriesStartOn: DateTime(2026, 11, 16),
+        contextOn: DateTime(2026, 11, 17),
+        missedOn: DateTime(2026, 11, 16),
+        repeatKind: 'daily',
+      );
+      final _FakeTaskApi api = _FakeTaskApi(tasks: <TaskData>[recurring]);
+      final TaskStore store = TaskStore(api, clock: () => _now);
+      addTearDown(store.dispose);
+      await store.load();
+
+      await store.setDone('daily', true, on: DateTime(2026, 11, 16));
+      expect(api.lastUpdatePayload!['on'], '2026-11-16');
+      expect(store.taskById('daily')!.doneOn(DateTime(2026, 11, 16)), isTrue);
+      expect(store.taskById('daily')!.doneOn(DateTime(2026, 11, 17)), isFalse);
+      expect(store.allTasks.single.missedOn, isNull);
+      expect(store.todayTasks.map((TaskData t) => t.id), <String>['daily']);
+
+      await store.setDone('daily', true);
+      expect(api.lastUpdatePayload!['on'], '2026-11-17');
+      expect(store.taskById('daily')!.doneOn(DateTime(2026, 11, 17)), isTrue);
+      expect(store.todayTasks.single.id, 'daily');
+      expect(store.allTasks.single.doneOn(DateTime(2026, 11, 18)), isFalse);
+    });
+
+    test('跨日后重复任务恢复为未完成', () async {
+      DateTime current = _now;
+      final _FakeTaskApi api = _FakeTaskApi(
+        tasks: <TaskData>[
+          _task(
+            'daily',
+            scheduledOn: DateTime(2026, 11, 17),
+            seriesId: 'series-daily',
+            seriesStartOn: DateTime(2026, 11, 17),
+            repeatKind: 'daily',
+          ),
+        ],
+      );
+      final TaskStore store = TaskStore(api, clock: () => current);
+      addTearDown(store.dispose);
+      await store.load();
+      await store.setDone('daily', true);
+      expect(store.taskById('daily')!.doneOn(DateTime(2026, 11, 17)), isTrue);
+
+      current = DateTime(2026, 11, 18, 9, 30);
+      store.refreshToday();
+      expect(store.taskById('daily')!.doneOn(store.today), isFalse);
+      expect(store.todayTasks.single.id, 'daily');
+    });
+
+    test('跳过今天仍保留未来日历和提醒使用的任务', () async {
+      final _FakeTaskApi api = _FakeTaskApi(
+        tasks: <TaskData>[
+          _task(
+            'daily',
+            scheduledOn: DateTime(2026, 11, 17),
+            seriesId: 'series-daily',
+            seriesStartOn: DateTime(2026, 11, 17),
+            repeatKind: 'daily',
+          ),
+        ],
+      );
+      final TaskStore store = TaskStore(api, clock: () => _now);
+      addTearDown(store.dispose);
+      await store.load();
+
+      await store.setSkipped('daily');
+      expect(store.tasks, isEmpty);
+      expect(store.allTasks.single.id, 'daily');
+      expect(store.allTasks.single.skippedOn(DateTime(2026, 11, 17)), isTrue);
+      expect(store.allTasks.single.coversDay(DateTime(2026, 11, 18)), isTrue);
+    });
+
+    test('离线完成保留目标日期到待回放队列', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final TaskOutbox outbox = TaskOutbox(prefs: prefs);
+      final _FakeTaskApi api = _FakeTaskApi(
+        tasks: <TaskData>[
+          _task(
+            'daily',
+            scheduledOn: DateTime(2026, 11, 16),
+            seriesId: 'series-daily',
+            seriesStartOn: DateTime(2026, 11, 16),
+            missedOn: DateTime(2026, 11, 16),
+            repeatKind: 'daily',
+          ),
+        ],
+      )..failUpdates = true;
+      final TaskStore store = TaskStore(api, clock: () => _now, outbox: outbox);
+      addTearDown(store.dispose);
+      store.bindUser('user-offline');
+      await store.load();
+
+      await store.setDone('daily', true, on: DateTime(2026, 11, 16));
+      expect(store.offline, isTrue);
+      expect(store.taskById('daily')!.doneOn(DateTime(2026, 11, 16)), isTrue);
+      expect(store.taskById('daily')!.doneOn(DateTime(2026, 11, 17)), isFalse);
+      expect(store.allTasks.single.missedOn, isNull);
+      final List<PendingTaskOp> pending = outbox.read('user-offline');
+      expect(pending.single.payload['on'], '2026-11-16');
+      expect(pending.single.payload['done'], isTrue);
+    });
+
     test('skipped occurrences disappear from every open list', () async {
       final _FakeTaskApi api = _FakeTaskApi(
         tasks: <TaskData>[
@@ -415,12 +594,16 @@ void main() {
           priority: InboxPriority.p1,
           scheduledOn: DateTime(2026, 11, 17),
           scheduledTime: const TimeOfDay(hour: 9, minute: 30),
+          durationMinutes: 90,
+          reminder: 'ten_minutes_before',
         );
 
         expect(captured.titleKey, 'Call the bank');
         expect(api.lastCreatePayload!['title'], 'Call the bank');
         expect(api.lastCreatePayload!['scheduled_on'], '2026-11-17');
         expect(api.lastCreatePayload!['priority'], 1);
+        expect(api.lastCreatePayload!['duration_minutes'], 90);
+        expect(api.lastCreatePayload!['reminder'], 'ten_minutes_before');
         expect(api.lastCreatePayload!['triaged'], isFalse);
         expect(store.tasks, hasLength(2));
         // 带日期 = 已经有归宿，不进入整理队列。
@@ -510,6 +693,32 @@ void main() {
       );
       expect(api.lastCreatePayload!['scheduled_on'], '2026-11-18');
       expect(api.lastCreatePayload!['scheduled_time'], '09:00');
+    });
+
+    test('manual no-date capture clears time and recurrence fields', () async {
+      final _FakeTaskApi api = _FakeTaskApi();
+      final TaskStore store = TaskStore(api, clock: () => _now);
+      await store.load();
+      final InboxStore inbox = InboxStore(remote: store);
+      addTearDown(inbox.dispose);
+      addTearDown(store.dispose);
+
+      await inbox.addCaptured(
+        title: 'Unscheduled',
+        scheduledTime: const TimeOfDay(hour: 15, minute: 0),
+        endOn: DateTime(2026, 11, 20),
+        dailyReminderTime: '09:00',
+        repeatKind: 'daily',
+        reminder: 'at_time',
+        inferDateFromTime: false,
+      );
+
+      expect(api.lastCreatePayload!['scheduled_on'], isNull);
+      expect(api.lastCreatePayload!['scheduled_time'], isNull);
+      expect(api.lastCreatePayload!['end_on'], isNull);
+      expect(api.lastCreatePayload!['daily_reminder_time'], isNull);
+      expect(api.lastCreatePayload!['repeat_kind'], 'never');
+      expect(api.lastCreatePayload!['reminder'], 'none');
     });
 
     test('creating and deleting a project stays in sync', () async {

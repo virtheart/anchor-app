@@ -22,9 +22,10 @@ import 'package:anchor_app/widgets/home_indicator.dart';
 /// 页面只负责「停留 1500ms → 检查登录态 → 分流」；Symbol 的入场动画独立放在
 /// features/splash/widgets/splash_logo.dart，动画结束后画面回到设计稿静止态。
 class SplashPage extends StatefulWidget {
-  const SplashPage({super.key, required this.auth});
+  const SplashPage({super.key, required this.auth, this.isAppInstalled});
 
   final AuthRepository auth;
+  final Future<bool> Function(LoginProvider provider)? isAppInstalled;
 
   @override
   State<SplashPage> createState() => _SplashPageState();
@@ -41,14 +42,19 @@ class _SplashPageState extends State<SplashPage> {
   }
 
   Future<void> _checkSession() async {
-    // 会话恢复、机型判断与后台渠道开关并行跑，但至少完整展示 1500ms 的入场动画。
+    // 会话恢复、机型判断、后台渠道开关与 App 安装状态并行跑，
+    // 但至少完整展示 1500ms 的入场动画。
     final Future<AuthSessionState> session = widget.auth.restoreSession();
     final Future<List<LoginProvider>> logins = LoginProviders.resolve();
     final Future<OAuthProviderAvailability?> availability =
         _providerAvailability();
+    final Future<Set<LoginProvider>> installedApps = LoginProviders.installed(
+      isInstalled: widget.isAppInstalled,
+    );
     await Future<void>.delayed(_minSplash);
     final List<LoginProvider> deviceLogins = await logins;
     final OAuthProviderAvailability? enabled = await availability;
+    final Set<LoginProvider> installed = await installedApps;
 
     AuthSessionState state;
     try {
@@ -58,10 +64,12 @@ class _SplashPageState extends State<SplashPage> {
     }
     if (!mounted) return;
 
-    // 拿不到后台开关时退回按机型的完整列表，避免网络波动把入口全部藏掉。
-    final List<LoginProvider> resolved = enabled == null
-        ? deviceLogins
-        : LoginProviders.enabled(deviceLogins, enabled);
+    // 拿不到后台开关时退回按机型的完整列表；外部 App 未安装时始终隐藏入口。
+    final List<LoginProvider> resolved = LoginProviders.visible(
+      deviceLogins,
+      enabled,
+      installed,
+    );
 
     final Widget target = switch (state) {
       AuthSessionState.signedOut => WelcomePage(

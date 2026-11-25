@@ -42,8 +42,16 @@ extension TaskPriorityX on TaskPriority {
   };
 }
 
-/// C04 的三个提醒选项。
-enum ReminderOption { atTime, tenMinutesBefore, oneHourBefore }
+enum ReminderOption { none, atTime, tenMinutesBefore, oneHourBefore }
+
+extension ReminderOptionX on ReminderOption {
+  String get apiValue => switch (this) {
+    ReminderOption.none => 'none',
+    ReminderOption.atTime => 'at_time',
+    ReminderOption.tenMinutesBefore => 'ten_minutes_before',
+    ReminderOption.oneHourBefore => 'one_hour_before',
+  };
+}
 
 /// C05 的重复方式。
 enum RepeatKind { never, daily, weekdays, weekly, monthly, custom }
@@ -131,7 +139,6 @@ class TaskDetail {
     this.time,
     this.durationMinutes = 60,
     this.reminder = ReminderOption.atTime,
-    this.remindAtPlace = false,
     this.endDate,
     this.dailyReminderTime,
     this.priority = TaskPriority.p4,
@@ -150,7 +157,6 @@ class TaskDetail {
   final TimeOfDay? time;
   final int durationMinutes;
   final ReminderOption reminder;
-  final bool remindAtPlace;
   final DateTime? endDate;
   final TimeOfDay? dailyReminderTime;
   final TaskPriority priority;
@@ -173,12 +179,13 @@ class TaskDetail {
     DateTime? date,
     bool replaceDate = false,
     TimeOfDay? time,
+    bool replaceTime = false,
     int? durationMinutes,
     ReminderOption? reminder,
-    bool? remindAtPlace,
     DateTime? endDate,
     bool replaceEndDate = false,
     TimeOfDay? dailyReminderTime,
+    bool replaceDailyReminderTime = false,
     bool clearSpan = false,
     TaskPriority? priority,
     List<String>? labels,
@@ -192,15 +199,17 @@ class TaskDetail {
     titleKey: titleKey ?? this.titleKey,
     descriptionKey: descriptionKey ?? this.descriptionKey,
     date: replaceDate ? date : (date ?? this.date),
-    time: time ?? this.time,
+    time: replaceTime ? time : (time ?? this.time),
     durationMinutes: durationMinutes ?? this.durationMinutes,
     reminder: reminder ?? this.reminder,
-    remindAtPlace: remindAtPlace ?? this.remindAtPlace,
     endDate: clearSpan
         ? null
         : (replaceEndDate ? endDate : (endDate ?? this.endDate)),
-    dailyReminderTime:
-        clearSpan ? null : (dailyReminderTime ?? this.dailyReminderTime),
+    dailyReminderTime: clearSpan
+        ? null
+        : (replaceDailyReminderTime
+              ? dailyReminderTime
+              : (dailyReminderTime ?? this.dailyReminderTime)),
     priority: priority ?? this.priority,
     labels: labels ?? this.labels,
     subtasks: subtasks ?? this.subtasks,

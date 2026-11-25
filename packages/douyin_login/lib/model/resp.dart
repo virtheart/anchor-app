@@ -2,11 +2,13 @@ class DouYinResp {
   final dynamic code;
   final dynamic permission;
   final dynamic authCode;
+  final dynamic state;
 
   const DouYinResp({
     required this.code,
     required this.permission,
     required this.authCode,
+    required this.state,
   });
 
   factory DouYinResp.fromJson(Map<String, dynamic> json) {
@@ -14,6 +16,7 @@ class DouYinResp {
       code: json['code'],
       permission: json['permission'],
       authCode: json['authCode'],
+      state: json['state'],
     );
   }
 
@@ -22,6 +25,7 @@ class DouYinResp {
       'code': code,
       'permission': permission,
       'authCode': authCode,
+      'state': state,
     };
   }
 }

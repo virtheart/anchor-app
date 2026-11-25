@@ -89,7 +89,6 @@ TaskData _task(String id, {DateTime? on, bool done = false}) => TaskData(
   isHighlighted: false,
   scheduledOn: on,
   reminder: 'ten_minutes_before',
-  remindAtPlace: false,
   repeatKind: 'never',
   repeatWeekdays: const <int>[],
   repeatEnd: 'never',

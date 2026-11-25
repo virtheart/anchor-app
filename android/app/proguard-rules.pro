@@ -1,0 +1,4 @@
+-keep class com.xiaomi.ecosys.account.** {*;}
+-keep class com.google.gson.** {*;}
+-keep class com.bytedance.sdk.open.** {*;}
+-keep class com.postliu.douyin_login.DouyinCallbackActivity {*;}

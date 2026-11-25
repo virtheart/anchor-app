@@ -12,6 +12,7 @@ class Top3Suggestion {
     required this.tier,
     this.overdueDays = 0,
     this.advanceDays,
+    this.missedDays = 0,
   });
 
   final TaskData task;
@@ -23,16 +24,18 @@ class Top3Suggestion {
   /// 还有几天到期（仅 [Top3Tier.advance]）；无日期任务为 null。
   final int? advanceDays;
 
+  /// 重复任务最近一次未完成距今几天；0 表示没有漏记。
+  final int missedDays;
+
   /// 一句话入选理由，直接展示在弹窗和空态推荐里。
   String reason(AppStrings strings) {
+    if (missedDays > 0) return strings.top3ReasonMissed(missedDays);
     switch (tier) {
       case Top3Tier.overdue:
         return strings.top3ReasonOverdue(overdueDays);
       case Top3Tier.timedToday:
         final TimeOfDay? at = task.scheduledAt;
-        return strings.top3ReasonTimed(
-          at == null ? '' : strings.top3Clock(at),
-        );
+        return strings.top3ReasonTimed(at == null ? '' : strings.top3Clock(at));
       case Top3Tier.dueToday:
         return task.priority < 4
             ? strings.top3ReasonPriority(task.priority)
@@ -45,8 +48,7 @@ class Top3Suggestion {
   }
 }
 
-DateTime _dayOf(DateTime value) =>
-    DateTime(value.year, value.month, value.day);
+DateTime _dayOf(DateTime value) => DateTime(value.year, value.month, value.day);
 
 int _priorityRank(TaskData task) => task.priority.clamp(1, 4);
 
@@ -90,13 +92,20 @@ List<Top3Suggestion> buildTop3Suggestions({
   final Set<String> seen = <String>{};
 
   for (final TaskData task in tasks) {
-    if (task.done || task.skipped || excludeIds.contains(task.id)) continue;
+    if (task.doneOn(day) ||
+        task.skippedOn(day) ||
+        excludeIds.contains(task.id)) {
+      continue;
+    }
     if (seen.contains(task.id)) continue;
 
+    final int missedDays = task.isRecurring && task.missedOn != null
+        ? day.difference(_dayOf(task.missedOn!)).inDays.clamp(0, 366)
+        : 0;
     final DateTime? start = task.scheduledOn;
     final DateTime? end = task.endOn ?? start;
     final bool overdueTask =
-        end != null && _dayOf(end).isBefore(day);
+        !task.isRecurring && end != null && _dayOf(end).isBefore(day);
     if (overdueTask) {
       seen.add(task.id);
       overdue.add(
@@ -113,10 +122,20 @@ List<Top3Suggestion> buildTop3Suggestions({
       seen.add(task.id);
       if (task.scheduledAt != null) {
         timedToday.add(
-          Top3Suggestion(task: task, tier: Top3Tier.timedToday),
+          Top3Suggestion(
+            task: task,
+            tier: Top3Tier.timedToday,
+            missedDays: missedDays,
+          ),
         );
       } else {
-        dueToday.add(Top3Suggestion(task: task, tier: Top3Tier.dueToday));
+        dueToday.add(
+          Top3Suggestion(
+            task: task,
+            tier: Top3Tier.dueToday,
+            missedDays: missedDays,
+          ),
+        );
       }
       continue;
     }

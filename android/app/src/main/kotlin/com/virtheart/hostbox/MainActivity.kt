@@ -8,6 +8,7 @@ import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
@@ -26,6 +27,7 @@ class MainActivity : FlutterActivity() {
     private var pendingResult: MethodChannel.Result? = null
     private var launchChannel: MethodChannel? = null
     private var pendingLaunch: Map<String, Any?>? = null
+    private var xiaomiAccountBridge: XiaomiAccountBridge? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // 冷启动时先把提醒 payload 收好，Dart 初始化完成后主动来取。
@@ -51,6 +53,10 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        xiaomiAccountBridge = XiaomiAccountBridge(
+            activity = this,
+            messenger = flutterEngine.dartExecutor.binaryMessenger,
+        )
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "anchor_app/files")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -105,6 +111,22 @@ class MainActivity : FlutterActivity() {
                             result.error("bad_key", "unsupported property", null)
                         } else {
                             result.success(readSystemProperty(key))
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "anchor_app/installed_apps")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "isInstalled" -> {
+                        val packages = call.argument<List<*>>("packages")
+                            ?.mapNotNull { it as? String }
+                            .orEmpty()
+                        if (packages.isEmpty()) {
+                            result.error("bad_arguments", "缺少包名", null)
+                        } else {
+                            result.success(packages.any(::isPackageInstalled))
                         }
                     }
                     else -> result.notImplemented()
@@ -182,6 +204,15 @@ class MainActivity : FlutterActivity() {
             (get.invoke(null, key) as? String)?.trim()?.takeIf { it.isNotEmpty() }
         } catch (_: Throwable) {
             null
+        }
+    }
+
+    private fun isPackageInstalled(packageName: String): Boolean {
+        return try {
+            packageManager.getPackageInfo(packageName, 0)
+            true
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
         }
     }
 
@@ -479,6 +510,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        xiaomiAccountBridge?.dispose()
+        xiaomiAccountBridge = null
         stopAlarmSound()
         super.onDestroy()
     }

@@ -18,7 +18,6 @@ TaskData _task(String id, DateTime remindAt) => TaskData(
   todayGroup: 'later',
   isHighlighted: false,
   reminder: 'ten_minutes_before',
-  remindAtPlace: false,
   remindAt: remindAt,
   repeatKind: 'never',
   repeatWeekdays: const <int>[],

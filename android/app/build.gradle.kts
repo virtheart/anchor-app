@@ -13,9 +13,10 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
-// 个推凭证在构建时注入，例如：
+// 厂商凭证在构建时注入，例如：
 //   ./gradlew assembleRelease -PGETUI_APPID=xxx -PXIAOMI_APP_ID=xxx -PXIAOMI_APP_KEY=xxx
-// 也可写进 ~/.gradle/gradle.properties。缺失时 App 仍可构建，只是收不到厂商推送。
+// 也可写进 ~/.gradle/gradle.properties。推送凭证缺失时 App 仍可构建；
+// 小米推送与账号登录共用开放平台的应用 AppID。
 fun pushProperty(name: String): String =
     (project.findProperty(name) as String?) ?: System.getenv(name) ?: ""
 
@@ -56,13 +57,14 @@ android {
                 "GETUI_APP_ID" to pushProperty("GETUI_APPID"),
                 "XIAOMI_APP_ID" to pushProperty("XIAOMI_APP_ID"),
                 "XIAOMI_APP_KEY" to pushProperty("XIAOMI_APP_KEY"),
+                "XIAOMI_ACCOUNT_DEBUG" to "false",
                 "MEIZU_APP_ID" to "",
                 "MEIZU_APP_KEY" to "",
                 "HUAWEI_APP_ID" to "",
-                "OPPO_APP_KEY" to "",
-                "OPPO_APP_SECRET" to "",
-                "VIVO_APP_ID" to "",
-                "VIVO_APP_KEY" to "",
+                "OPPO_APP_KEY" to pushProperty("OPPO_APP_KEY"),
+                "OPPO_APP_SECRET" to pushProperty("OPPO_APP_SECRET"),
+                "VIVO_APP_ID" to pushProperty("VIVO_APP_ID"),
+                "VIVO_APP_KEY" to pushProperty("VIVO_APP_KEY"),
             )
         )
     }
@@ -77,8 +79,16 @@ android {
     }
 
     buildTypes {
+        debug {
+            manifestPlaceholders["XIAOMI_ACCOUNT_DEBUG"] = "true"
+        }
         release {
             signingConfig = signingConfigs.getByName("release")
+            manifestPlaceholders["XIAOMI_ACCOUNT_DEBUG"] = "false"
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 }
@@ -97,4 +107,11 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     implementation("com.getui:gtsdk:3.3.16.0")
     implementation("com.getui:gtc:3.3.4.0")
+    implementation("com.getui.opt:xmp:3.3.7")
+    implementation("com.assist-v3:oppo:3.6.0")
+    implementation("com.assist-v3:vivo:3.3.0")
+    implementation("com.google.code.gson:gson:2.6.2")
+    implementation("commons-codec:commons-codec:1.6")
+    implementation("com.android.support:support-annotations:28.0.0")
+    implementation("com.xiaomi.ecosys:account:1.3.0")
 }

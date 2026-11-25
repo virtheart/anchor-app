@@ -14,11 +14,13 @@ Future<String> registerDouyinApp({required String apiKey});
 
 授权登录
 
-⚠️`scopeKey`多个类型需要用英文逗号隔开,如`trial.whitelist,user_info`
+正式应用使用 `user_info` 授权域；多个类型用英文逗号隔开。
 
 ```dart
-Future<String> authorLogin({required String scopeKey});
+Future<String> authorLogin({required String scopeKey, String? state});
 ```
+
+Android 授权应传入随机 `state`，并在回调中校验原样返回的值；iOS SDK 不支持此参数。
 
 监听授权登录回调
 
@@ -106,6 +108,7 @@ import DouyinOpenSDK
 
 ```dart
 import 'dart:async';
+import 'dart:math';
 
 import 'package:douyin_login/douyin.dart';
 import 'package:flutter/material.dart';
@@ -126,6 +129,11 @@ class _MyAppState extends State<MyApp> {
   String _code = "";
   String _clientKey = "xxx";
   final _douyinPlugin = Douyin();
+  final Random _random = Random.secure();
+  late final String _state = List<String>.generate(
+    16,
+    (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ).join();
 
   @override
   void initState() {
@@ -136,6 +144,7 @@ class _MyAppState extends State<MyApp> {
 
   void authorResultState() {
     _douyinPlugin.respStream().listen((event) {
+      if (event.state != null && event.state != _state) return;
       setState(() {
         _code = event.authCode;
       });
@@ -168,7 +177,8 @@ class _MyAppState extends State<MyApp> {
               child: ElevatedButton(
                   onPressed: () {
                     _douyinPlugin.authorLogin(
-                      scopeKey: "trial.whitelist,user_info",
+                      scopeKey: "user_info",
+                      state: _state,
                     );
                   },
                   child: const Text('授权登录')),

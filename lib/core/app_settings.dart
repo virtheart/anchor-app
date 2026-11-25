@@ -151,7 +151,6 @@ class AppSettings extends ChangeNotifier {
   // ── 隐私设置（本地保存） ──────────────────────────────────────────────────
   bool _personalizedContent = true;
   bool _usageAnalytics = true;
-  bool _locationReminders = false;
 
   // ── 设备日历同步（本地保存） ──────────────────────────────────────────────
   bool _calendarSync = false;
@@ -214,7 +213,6 @@ class AppSettings extends ChangeNotifier {
 
   bool get personalizedContent => _personalizedContent;
   bool get usageAnalytics => _usageAnalytics;
-  bool get locationReminders => _locationReminders;
   bool get calendarSync => _calendarSync;
   DateTime? get calendarLastSync => _calendarLastSync;
   String get reminderSoundUri => _reminderSoundUri;
@@ -267,8 +265,6 @@ class AppSettings extends ChangeNotifier {
   void setPersonalizedContent(bool value) =>
       _update(() => _personalizedContent = value);
   void setUsageAnalytics(bool value) => _update(() => _usageAnalytics = value);
-  void setLocationReminders(bool value) =>
-      _update(() => _locationReminders = value);
 
   void setCalendarSync(bool value) => _update(() => _calendarSync = value);
   void setCalendarLastSync(DateTime? value) =>
@@ -363,7 +359,6 @@ class AppSettings extends ChangeNotifier {
 
     _personalizedContent = p.getBool('${_prefix}personalized_content') ?? true;
     _usageAnalytics = p.getBool('${_prefix}usage_analytics') ?? true;
-    _locationReminders = p.getBool('${_prefix}location_reminders') ?? false;
     _calendarSync = p.getBool('${_prefix}calendar_sync') ?? false;
     final String? lastSync = p.getString('${_prefix}calendar_last_sync');
     _calendarLastSync = lastSync == null ? null : DateTime.tryParse(lastSync);
@@ -431,7 +426,6 @@ class AppSettings extends ChangeNotifier {
     );
     await p.setBool('${_prefix}personalized_content', _personalizedContent);
     await p.setBool('${_prefix}usage_analytics', _usageAnalytics);
-    await p.setBool('${_prefix}location_reminders', _locationReminders);
     await p.setBool('${_prefix}calendar_sync', _calendarSync);
     final DateTime? lastSync = _calendarLastSync;
     if (lastSync == null) {

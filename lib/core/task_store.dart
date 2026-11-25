@@ -27,7 +27,7 @@ class TaskStore extends ChangeNotifier {
   /// 自己创建的。写操作会把两份缓存一起更新，避免切页后数字不一致。
   final Map<String, List<TaskData>> _projectTasks = <String, List<TaskData>>{};
   final Map<String, Future<void>?> _projectLoads = <String, Future<void>>{};
-  DateTime _today = _dateOnly(DateTime.now());
+  late DateTime _today = _dateOnly(_clock());
 
   /// 用户档案时区（IANA）。为空或无法解析时，日期判断回退设备本地时区。
   String? _timeZone;
@@ -47,7 +47,13 @@ class TaskStore extends ChangeNotifier {
   int _annotationRetries = 0;
 
   List<TaskData> get tasks => List<TaskData>.unmodifiable(
-    _tasks.where((TaskData task) => !task.skipped),
+    _tasks
+        .map((TaskData task) => _taskOn(task, _today))
+        .where((TaskData task) => !task.skippedOn(_today)),
+  );
+
+  List<TaskData> get allTasks => List<TaskData>.unmodifiable(
+    _tasks.map((TaskData task) => _taskOn(task, _today)),
   );
   List<ProjectData> get projects => List<ProjectData>.unmodifiable(_projects);
   DateTime get today => _today;
@@ -133,8 +139,9 @@ class TaskStore extends ChangeNotifier {
   int get pendingChanges =>
       _userId == null ? 0 : (outbox?.count(_userId!) ?? 0);
 
-  List<TaskData> get openTasks =>
-      tasks.where((TaskData task) => !task.done).toList(growable: false);
+  List<TaskData> get openTasks => tasks
+      .where((TaskData task) => !task.doneOn(_today))
+      .toList(growable: false);
 
   List<TaskData> get todayTasks => tasks
       .where((TaskData task) => task.isScheduledOn(_today))
@@ -143,16 +150,20 @@ class TaskStore extends ChangeNotifier {
   /// 某一天的 Top 3，按服务端保存的顺序返回；逾期任务也会包含在内。
   List<TaskData> top3For(DateTime day) {
     final DateTime target = _dateOnly(day);
-    final List<TaskData> list = tasks.where((TaskData task) {
-      if (task.todayGroup != 'top3') return false;
-      // 旧服务端只有 today_group，没有 top3_on，按原计划日期兼容。
-      final DateTime? membership = task.top3On ?? task.scheduledOn;
-      return membership != null && _dateOnly(membership) == target;
-    }).toList(growable: false)
-      ..sort(
-        (TaskData a, TaskData b) =>
-            (a.top3Position ?? 99).compareTo(b.top3Position ?? 99),
-      );
+    final List<TaskData> list =
+        _tasks
+            .map((TaskData task) => _taskOn(task, target))
+            .where((TaskData task) {
+              if (task.todayGroup != 'top3') return false;
+              // 旧服务端只有 today_group，没有 top3_on，按原计划日期兼容。
+              final DateTime? membership = task.top3On ?? task.scheduledOn;
+              return membership != null && _dateOnly(membership) == target;
+            })
+            .toList(growable: false)
+          ..sort(
+            (TaskData a, TaskData b) =>
+                (a.top3Position ?? 99).compareTo(b.top3Position ?? 99),
+          );
     return list;
   }
 
@@ -205,8 +216,9 @@ class TaskStore extends ChangeNotifier {
     }
   }
 
-  List<TaskData> get inboxTasks =>
-      tasks.where((TaskData task) => !task.done).toList(growable: false);
+  List<TaskData> get inboxTasks => tasks
+      .where((TaskData task) => !task.doneOn(_today))
+      .toList(growable: false);
 
   /// 明天起 7 天内的未完成任务，按日期 + 时间排序；全天任务排在当天最前。
   List<TaskData> get upcomingTasks {
@@ -249,7 +261,9 @@ class TaskStore extends ChangeNotifier {
   }
 
   List<TaskData> projectTasks(String projectId) => List<TaskData>.unmodifiable(
-    _projectTasks[projectId] ?? const <TaskData>[],
+    (_projectTasks[projectId] ?? const <TaskData>[]).map(
+      (TaskData task) => _taskOn(task, _today),
+    ),
   );
 
   bool projectTasksLoaded(String projectId) =>
@@ -425,7 +439,6 @@ class TaskStore extends ChangeNotifier {
     bool? isHighlighted,
     bool isTriaged = false,
     String reminder = 'at_time',
-    bool remindAtPlace = false,
     DateTime? endOn,
     String? dailyReminderTime,
     String repeatKind = 'never',
@@ -457,7 +470,6 @@ class TaskStore extends ChangeNotifier {
       'is_highlighted': ?isHighlighted,
       'triaged': isTriaged,
       'reminder': reminder,
-      'remind_at_place': remindAtPlace,
       'end_on': endOn == null ? null : formatApiDate(endOn),
       'daily_reminder_time': dailyReminderTime,
       'repeat_kind': repeatKind,
@@ -488,7 +500,8 @@ class TaskStore extends ChangeNotifier {
         isHighlighted: isHighlighted ?? false,
         triaged: isTriaged,
         reminder: reminder,
-        remindAtPlace: remindAtPlace,
+        endOn: endOn,
+        dailyReminderTime: dailyReminderTime,
         repeatKind: repeatKind,
         repeatWeekdays: repeatWeekdays,
         repeatEnd: repeatEnd,
@@ -526,17 +539,24 @@ class TaskStore extends ChangeNotifier {
 
   Future<TaskData> updateTask(String taskId, Map<String, dynamic> patch) async {
     final TaskData? before = taskById(taskId);
+    final Map<String, dynamic> request = Map<String, dynamic>.of(patch);
+    if (before?.isRecurring == true &&
+        (request.containsKey('done') || request.containsKey('skipped'))) {
+      request['on'] = formatApiDate(
+        parseApiDate(request['on'] as String?) ?? _today,
+      );
+    }
     final TaskData updated;
     try {
-      updated = await _api.updateTask(taskId, patch);
+      updated = await _api.updateTask(taskId, request);
     } on ApiException catch (error) {
       if (!_isNetworkError(error) || before == null) rethrow;
-      final TaskData optimistic = _applyPatch(before, patch);
+      final TaskData optimistic = _applyPatch(before, request);
       _offline = true;
       _replaceTask(optimistic);
       notifyListeners();
       await _enqueue(
-        PendingTaskOp(kind: 'update', taskId: taskId, payload: patch),
+        PendingTaskOp(kind: 'update', taskId: taskId, payload: request),
       );
       _saveCache();
       return optimistic;
@@ -565,15 +585,18 @@ class TaskStore extends ChangeNotifier {
       _replaceTask(updated);
     }
     notifyListeners();
-    if (_needsOccurrenceReload(before, patch)) {
+    if (_needsOccurrenceReload(before, request)) {
       await _reloadTasksQuietly();
     }
     _reloadProjectsQuietly();
     return updated;
   }
 
-  Future<TaskData> setDone(String taskId, bool done) =>
-      updateTask(taskId, <String, dynamic>{'done': done});
+  Future<TaskData> setDone(String taskId, bool done, {DateTime? on}) =>
+      updateTask(taskId, <String, dynamic>{
+        'done': done,
+        if (on != null) 'on': formatApiDate(on),
+      });
 
   /// 原子保存某一天的 Top 3；[taskIds] 顺序即展示顺序。
   Future<void> setTop3(DateTime day, List<String> taskIds) async {
@@ -582,14 +605,16 @@ class TaskStore extends ChangeNotifier {
     final Map<String, TaskData> savedById = <String, TaskData>{
       for (final TaskData task in saved) task.id: task,
     };
-    List<TaskData> apply(List<TaskData> list) => list.map((TaskData task) {
-      final TaskData? updated = savedById[task.id];
-      if (updated != null) return updated;
-      if (task.top3On != null && _dateOnly(task.top3On!) == target) {
-        return task.copyWith(todayGroup: 'later', clearTop3: true);
-      }
-      return task;
-    }).toList(growable: false);
+    List<TaskData> apply(List<TaskData> list) => list
+        .map((TaskData task) {
+          final TaskData? updated = savedById[task.id];
+          if (updated != null) return updated;
+          if (task.top3On != null && _dateOnly(task.top3On!) == target) {
+            return task.copyWith(todayGroup: 'later', clearTop3: true);
+          }
+          return task;
+        })
+        .toList(growable: false);
     _tasks = apply(_tasks);
     for (final MapEntry<String, List<TaskData>> entry
         in _projectTasks.entries) {
@@ -605,8 +630,10 @@ class TaskStore extends ChangeNotifier {
     _reloadProjectsQuietly();
   }
 
-  Future<TaskData> setSkipped(String taskId) =>
-      updateTask(taskId, <String, dynamic>{'skipped': true});
+  Future<TaskData> setSkipped(String taskId, {DateTime? on}) => updateTask(
+    taskId,
+    <String, dynamic>{'skipped': true, if (on != null) 'on': formatApiDate(on)},
+  );
 
   Future<void> deleteTask(String taskId, {String scope = 'this'}) async {
     final TaskData? removed = taskById(taskId);
@@ -677,15 +704,10 @@ class TaskStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 完成 / 跳过 / 修改重复规则都会让后端推进或重算下一次 occurrence；
-  /// 本地只有当前这条的返回值，必须重新拉取才能看到新生成的任务。
+  /// 重复规则或作用域变化后重新拉取，保证缓存里的虚拟日期口径一致。
   bool _needsOccurrenceReload(TaskData? before, Map<String, dynamic> patch) {
     if (patch['scope'] == 'future') return true;
     if (before == null) return false;
-    if ((patch['done'] == true || patch['skipped'] == true) &&
-        before.seriesId != null) {
-      return true;
-    }
     if (patch.containsKey('repeat_kind') &&
         patch['repeat_kind'] != before.repeatKind) {
       return true;
@@ -728,7 +750,7 @@ class TaskStore extends ChangeNotifier {
       }
       notifyListeners();
     } on ApiException {
-      // 写入已成功；下一次加载会补齐新生成的 occurrence。
+      // 写入已成功；下一次加载会补齐最新任务状态。
     }
   }
 
@@ -755,7 +777,8 @@ class TaskStore extends ChangeNotifier {
     required bool isHighlighted,
     required bool triaged,
     required String reminder,
-    required bool remindAtPlace,
+    required DateTime? endOn,
+    required String? dailyReminderTime,
     required String repeatKind,
     required List<int> repeatWeekdays,
     required String repeatEnd,
@@ -782,7 +805,8 @@ class TaskStore extends ChangeNotifier {
       scheduledTime: scheduledTime,
       durationMinutes: durationMinutes,
       reminder: reminder,
-      remindAtPlace: remindAtPlace,
+      endOn: endOn,
+      dailyReminderTime: dailyReminderTime,
       repeatKind: repeatKind,
       repeatWeekdays: repeatWeekdays,
       repeatEnd: repeatEnd,
@@ -797,9 +821,61 @@ class TaskStore extends ChangeNotifier {
     );
   }
 
+  TaskData _taskOn(TaskData task, DateTime day) {
+    if (!task.isRecurring) return task;
+    final TaskRecurrenceStateData? state = task.recurrenceStateOn(day);
+    final DateTime? missedOn = _missedRecurrenceOn(task, day);
+    return task.copyWith(
+      contextOn: day,
+      missedOn: missedOn,
+      clearMissedOn: missedOn == null,
+      done: state?.done ?? false,
+      skipped: state?.skipped ?? false,
+      completedAt: state?.done == true ? state?.markedAt : null,
+      clearCompletedAt: state?.done != true,
+      skippedAt: state?.skipped == true ? state?.markedAt : null,
+      clearSkippedAt: state?.skipped != true,
+    );
+  }
+
+  DateTime? _missedRecurrenceOn(TaskData task, DateTime before) {
+    final DateTime? start = task.seriesStartOn ?? task.scheduledOn;
+    if (start == null) return task.missedOn;
+    for (int offset = 1; offset <= 366; offset++) {
+      final DateTime day = DateTime(
+        before.year,
+        before.month,
+        before.day - offset,
+      );
+      if (day.isBefore(start)) break;
+      if (task.coversDay(day) && !task.doneOn(day) && !task.skippedOn(day)) {
+        return day;
+      }
+    }
+    return null;
+  }
+
   /// 离线写入后的乐观视图：只覆盖补丁里出现的字段，其余保持原样。
   TaskData _applyPatch(TaskData before, Map<String, dynamic> patch) {
     final bool? done = patch['done'] as bool?;
+    final bool? skipped = patch['skipped'] as bool?;
+    final DateTime? on = parseApiDate(patch['on'] as String?);
+    List<TaskRecurrenceStateData> states = List<TaskRecurrenceStateData>.of(
+      before.recurrenceStates,
+    );
+    if (before.isRecurring && on != null && (done != null || skipped != null)) {
+      states.removeWhere((TaskRecurrenceStateData state) => state.date == on);
+      if (done == true || skipped == true) {
+        states.add(
+          TaskRecurrenceStateData(
+            date: on,
+            done: done == true,
+            skipped: skipped == true,
+            markedAt: _clock(),
+          ),
+        );
+      }
+    }
     final List<SubtaskData>? subtasks = patch['subtasks'] is List<dynamic>
         ? <SubtaskData>[
             for (final dynamic item in patch['subtasks'] as List<dynamic>)
@@ -812,7 +888,7 @@ class TaskStore extends ChangeNotifier {
                 ),
           ]
         : null;
-    return TaskData(
+    final TaskData updated = TaskData(
       id: before.id,
       title: patch['title'] as String? ?? before.title,
       description: patch['description'] as String? ?? before.description,
@@ -824,11 +900,23 @@ class TaskStore extends ChangeNotifier {
       sectionId: before.sectionId,
       sectionName: before.sectionName,
       priority: patch['priority'] as int? ?? before.priority,
-      done: done ?? before.done,
-      completedAt: done == null ? before.completedAt : (done ? _clock() : null),
-      skipped: patch['skipped'] as bool? ?? before.skipped,
-      skippedAt: before.skippedAt,
+      done: before.isRecurring && on != null
+          ? (done ?? false)
+          : (done ?? before.done),
+      completedAt: before.isRecurring && on != null
+          ? (done == true ? _clock() : null)
+          : (done == null ? before.completedAt : (done ? _clock() : null)),
+      skipped: before.isRecurring && on != null
+          ? (skipped ?? false)
+          : (patch['skipped'] as bool? ?? before.skipped),
+      skippedAt: before.isRecurring && on != null
+          ? (skipped == true ? _clock() : null)
+          : before.skippedAt,
       seriesId: before.seriesId,
+      seriesStartOn: before.seriesStartOn,
+      contextOn: before.isRecurring && on != null ? on : before.contextOn,
+      missedOn: before.missedOn,
+      recurrenceStates: states,
       occurrenceOn: before.occurrenceOn,
       occurrenceIndex: before.occurrenceIndex,
       triaged: patch['triaged'] as bool? ?? before.triaged,
@@ -845,8 +933,14 @@ class TaskStore extends ChangeNotifier {
           ? patch['duration_minutes'] as int?
           : before.durationMinutes,
       reminder: patch['reminder'] as String? ?? before.reminder,
-      remindAtPlace: patch['remind_at_place'] as bool? ?? before.remindAtPlace,
       remindAt: before.remindAt,
+      dailyReminds: before.dailyReminds,
+      endOn: patch.containsKey('end_on')
+          ? parseApiDate(patch['end_on'] as String?)
+          : before.endOn,
+      dailyReminderTime: patch.containsKey('daily_reminder_time')
+          ? patch['daily_reminder_time'] as String?
+          : before.dailyReminderTime,
       repeatKind: patch['repeat_kind'] as String? ?? before.repeatKind,
       repeatWeekdays: patch['repeat_weekdays'] is List<dynamic>
           ? (patch['repeat_weekdays'] as List<dynamic>).whereType<int>().toList(
@@ -872,6 +966,7 @@ class TaskStore extends ChangeNotifier {
       createdAt: before.createdAt,
       updatedAt: _clock(),
     );
+    return before.isRecurring ? _taskOn(updated, _today) : updated;
   }
 
   Future<void> _enqueue(PendingTaskOp op) async {
@@ -915,13 +1010,7 @@ class TaskStore extends ChangeNotifier {
         processed = index + 1;
       }
     }
-    final List<PendingTaskOp> remaining = retryable
-        ? <PendingTaskOp>[
-            for (final PendingTaskOp op in ops.sublist(processed))
-              op.mapTaskId(map),
-          ]
-        : const <PendingTaskOp>[];
-    await outbox.replace(userId, remaining);
+    await outbox.removeFirst(userId, processed);
     if (processed > 0) {
       _offline = retryable;
       notifyListeners();

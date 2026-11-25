@@ -5,15 +5,14 @@ import 'package:anchor_app/core/app_strings.dart';
 import 'package:anchor_app/core/app_theme.dart';
 import 'package:anchor_app/features/profile/widgets/settings_kit.dart';
 
-/// 隐私设置：三颗开关都写进 [AppSettings]，重开 App 保持选择。
+/// 隐私设置：两颗开关都写进 [AppSettings]，重开 App 保持选择。
 ///
-/// 没有埋点 / 定位能力，开关只表达用户意愿；后续接入 SDK 时以这里为准。
+/// 没有埋点能力，开关只表达用户意愿；后续接入 SDK 时以这里为准。
 class PrivacySettingsPage extends StatelessWidget {
   const PrivacySettingsPage({super.key});
 
   static const Key personalizedKey = Key('privacy_personalized');
   static const Key analyticsKey = Key('privacy_analytics');
-  static const Key locationKey = Key('privacy_location');
 
   @override
   Widget build(BuildContext context) {
@@ -50,18 +49,6 @@ class PrivacySettingsPage extends StatelessWidget {
                 value: settings.usageAnalytics,
                 onChanged: settings.setUsageAnalytics,
                 label: s.privacyAnalytics,
-              ),
-            ),
-            SettingsRow(
-              key: locationKey,
-              icon: Icons.my_location,
-              title: s.privacyLocation,
-              subtitle: s.privacyLocationSub,
-              height: 62,
-              trailing: AnchorSwitch(
-                value: settings.locationReminders,
-                onChanged: settings.setLocationReminders,
-                label: s.privacyLocation,
               ),
             ),
           ],
